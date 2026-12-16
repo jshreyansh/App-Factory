@@ -11,7 +11,7 @@ Instagram creators, photographers and small businesses who want a curated, "seam
 ## Core flow
 
 1. **First launch**: one intro screen showing a seamless carousel, then a soft paywall with a close button.
-2. **Home**: a grid of templates. Each card previews every slide side by side. Pro templates carry a PRO badge.
+2. **Home**: a "Your 2026 recap" card on top, then a list of 19 templates. Each card previews every slide side by side. Pro templates carry a PRO badge. The recap card opens the photo picker straight away (up to 14 photos: a cover, one a month and a closing photo).
 3. **Pick a template**: free templates open the editor straight away, filled with bundled sample photos so the user sees the result before doing anything. Pro templates open the paywall first for free users.
 4. **Add your photos**: the iOS photo picker, multi-select, limited to the number of photo slots in the template. No photo-library permission is needed to pick. If they pick fewer photos than slots, the photos repeat.
 5. **Edit**: a swipeable preview of all slides, joined so the seamless effect is visible. Tools:
@@ -19,14 +19,17 @@ Instagram creators, photographers and small businesses who want a curated, "seam
    - Shuffle photo order
    - Background colour (6 swatches per template)
    - Edit headline text (templates that have text)
-   - Slide shape: 4:5 (default), 3:4 or 1:1
-6. **Export**: renders each slide at 1080 px wide, saves them to Photos in order (slide 1 first), then offers "Open Instagram". Saving asks for add-only Photos access.
+   - Stickers: 11 drawn stickers (bow, heart, star, tape and more). Tap to add to the slide in view, drag anywhere (even across slides), make bigger or smaller, turn, remove
+   - Photo frames for any template: original, border, polaroid, rounded
+   - Layout: slide count from the template's own up to 10 (extra slides repeat the layout with more photos), and slide shape 4:5 (default), 3:4 or 1:1
+6. **Export**: renders each slide at 1080 px wide, saves them to Photos in order (slide 1 first), then offers "Open Instagram" and "Share to your story". Saving asks for add-only Photos access. The story is a 1080 by 1920 image (slide 1 large, slide 2 peeking in, "new post") shared through the share sheet, where Instagram offers Stories.
 
 ## Free vs Pro
 
 | | Free | Pro |
 | --- | --- | --- |
-| Templates | 3 | All 9 |
+| Templates | 6, plus the 2026 recap | All 20 |
+| Stickers, frames, up to 10 slides, story share | Yes | Yes |
 | Watermark | Small "Seamly" mark on the last slide | None |
 | Slide shapes, editing, export | Yes | Yes |
 
@@ -45,7 +48,7 @@ Product ids: `carousel_pro_weekly`, `carousel_pro_yearly`.
 
 ## Out of scope for v1
 
-Accounts are optional (sign-in lives in Settings and is off until Supabase keys are set), no saved drafts, no video, no AI, no Android release, no per-photo crop or zoom (photos fill their slot from the centre), no direct multi-image posting to Instagram (Instagram's app only accepts one image by URL, so we save to Photos and open Instagram).
+Accounts are optional (sign-in lives in Settings and is off until Supabase keys are set), no saved drafts, no video, no AI, no Android release, no per-photo crop or zoom (photos fill their slot from the centre), no direct multi-image posting to Instagram (Instagram's app only accepts one image by URL, so we save to Photos and open Instagram), no one-tap Stories share (that needs a Meta developer app id; the share sheet works without one).
 
 ## Success this week
 
