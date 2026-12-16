@@ -55,3 +55,8 @@ Accounts are optional (sign-in lives in Settings and is off until Supabase keys 
 - TestFlight build in his hands
 - App Store submission with the subscription
 - First paying user; we also watch paywall views, trial starts and exports
+
+## Build log
+
+- 1.0.0 (5): launched unstyled and closed within a second on iPhone. Metro resolved Uniwind's web build into the iPhone bundle, so styles were missing and theme colours came back empty, which the animation library rejects on the UI thread.
+- 1.0.0 (6): Metro no longer uses the browser condition on native, and a plain error screen wraps the whole app so a JS error shows "Something went wrong" instead of closing it.
