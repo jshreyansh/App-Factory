@@ -1,5 +1,12 @@
 # Starts Expo (EAS) cloud builds and over-the-air updates from GitHub, so no Mac is needed.
-# Run it from the Actions tab: "EAS build and update" > Run workflow.
+# Two ways to start it:
+#   1. Actions tab: "EAS build and update" > Run workflow (works once this file is on main).
+#   2. Push a commit, on any branch, whose message contains a tag such as
+#        [eas build]                                   template, preview, ios
+#        [eas build profile=production]
+#        [eas build app=carousel profile=preview platform=all]
+#        [eas update profile=preview]
+#      Builds started by a push wait for Expo and fail here if the build fails.
 # Needs one repository secret: EXPO_TOKEN (see README, "Build in the cloud").
 name: EAS build and update
 
@@ -32,9 +39,16 @@ on:
         description: "Update message (only for action = update)"
         required: false
         default: ""
+      wait:
+        description: "Wait for the build to finish and fail this run if it fails"
+        required: false
+        type: boolean
+        default: false
+  push:
+    branches: ["**"]
 
 concurrency:
-  group: eas-${{ github.event.inputs.app }}-${{ github.event.inputs.action }}-${{ github.event.inputs.profile }}
+  group: eas-${{ github.ref }}-${{ github.event_name }}-${{ inputs.app }}-${{ inputs.action }}-${{ inputs.profile }}
   cancel-in-progress: false
 
 permissions:
@@ -42,15 +56,56 @@ permissions:
 
 jobs:
   eas:
+    # On a push, run only when the newest commit message has an [eas build ...] or [eas update ...] tag.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[eas ')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      APP: ${{ inputs.app }}
-      ACTION: ${{ inputs.action }}
-      PROFILE: ${{ inputs.profile }}
-      PLATFORM: ${{ inputs.platform }}
-      MESSAGE: ${{ inputs.message }}
+    timeout-minutes: 180
     steps:
+      - name: Read settings from the run form
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          IN_APP: ${{ inputs.app }}
+          IN_ACTION: ${{ inputs.action }}
+          IN_PROFILE: ${{ inputs.profile }}
+          IN_PLATFORM: ${{ inputs.platform }}
+          IN_MESSAGE: ${{ inputs.message }}
+          IN_WAIT: ${{ inputs.wait }}
+        run: |
+          {
+            echo "APP=$IN_APP"; echo "ACTION=$IN_ACTION"; echo "PROFILE=$IN_PROFILE"; echo "PLATFORM=$IN_PLATFORM"
+            echo "MESSAGE=$(printf '%s' "$IN_MESSAGE" | tr '\n' ' ')"; echo "WAIT=$IN_WAIT"
+          } >> "$GITHUB_ENV"
+
+      - name: Read settings from the commit message
+        if: github.event_name == 'push'
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          TAG="$(printf '%s' "$COMMIT_MESSAGE" | grep -oE '\[eas (build|update)[^]]*\]' | head -n 1 || true)"
+          if [ -z "$TAG" ]; then
+            echo "::error::Use [eas build ...] or [eas update ...] in the commit message."
+            exit 1
+          fi
+          set -f
+          set -- $(printf '%s' "$TAG" | tr -d '[]')
+          ACTION="$2"; shift 2
+          APP=template; PROFILE=preview; PLATFORM=ios; MESSAGE=""
+          for pair in "$@"; do
+            case "$pair" in
+              app=*) APP="${pair#app=}" ;;
+              profile=*) PROFILE="${pair#profile=}" ;;
+              platform=*) PLATFORM="${pair#platform=}" ;;
+              *) echo "::error::Unknown setting '$pair'. Use app=, profile= or platform=."; exit 1 ;;
+            esac
+          done
+          case "$PROFILE" in development|development:device|preview|production) ;; *) echo "::error::Unknown profile '$PROFILE'."; exit 1 ;; esac
+          case "$PLATFORM" in ios|android|all) ;; *) echo "::error::Unknown platform '$PLATFORM'."; exit 1 ;; esac
+          {
+            echo "APP=$APP"; echo "ACTION=$ACTION"; echo "PROFILE=$PROFILE"; echo "PLATFORM=$PLATFORM"
+            echo "MESSAGE=Update from ${GITHUB_SHA::7}"; echo "WAIT=true"
+          } >> "$GITHUB_ENV"
+          echo "::notice::$ACTION for $APP, profile $PROFILE, platform $PLATFORM"
+
       - name: Check inputs and secret
         env:
           HAS_TOKEN: ${{ secrets.EXPO_TOKEN != '' }}
@@ -90,13 +145,51 @@ jobs:
 
       - name: Start EAS build
         if: env.ACTION == 'build'
-        working-directory: apps/${{ inputs.app }}
-        # --no-wait: GitHub only starts the build; it runs on Expo's servers and shows up at expo.dev.
-        run: eas build --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --no-wait
+        working-directory: apps/${{ env.APP }}
+        # The build runs on Expo's servers and shows up at expo.dev. With WAIT=true this step
+        # also follows it and fails if it fails, so the result shows on the commit in GitHub.
+        run: |
+          if ! eas build --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --no-wait --json > builds.json 2> eas.log; then
+            cat eas.log
+            echo "::error title=EAS build did not start::$(grep -v '^\s*$' eas.log | tail -n 8 | tr '\n' ' ')"
+            exit 1
+          fi
+          cat eas.log builds.json
+          OWNER="$(node -p "require('./app.json').expo.owner || ''")"
+          SLUG="$(node -p "require('./app.json').expo.slug")"
+          IDS="$(node -p "require('./builds.json').map(b => b.id).join(' ')")"
+          for ID in $IDS; do
+            URL="https://expo.dev/accounts/$OWNER/projects/$SLUG/builds/$ID"
+            echo "::notice title=EAS build page::$URL"
+            echo "- [$PROFILE $PLATFORM build]($URL)" >> "$GITHUB_STEP_SUMMARY"
+          done
+          if [ "$WAIT" != "true" ]; then exit 0; fi
+          FAILED=0
+          for ID in $IDS; do
+            while true; do
+              sleep 60
+              eas build:view "$ID" --json > build.json 2>/dev/null || continue
+              STATUS="$(node -p "require('./build.json').status")"
+              case "$STATUS" in
+                FINISHED)
+                  echo "::notice title=EAS build finished::$ID"
+                  echo "  - finished" >> "$GITHUB_STEP_SUMMARY"
+                  break ;;
+                ERRORED|CANCELED)
+                  REASON="$(node -p "const b=require('./build.json'); (b.error && (b.error.errorCode + ': ' + b.error.message)) || b.status")"
+                  echo "::error title=EAS build $STATUS::$REASON"
+                  echo "  - $STATUS: $REASON" >> "$GITHUB_STEP_SUMMARY"
+                  FAILED=1
+                  break ;;
+                *) echo "$ID: $STATUS" ;;
+              esac
+            done
+          done
+          exit $FAILED
 
       - name: Publish EAS update
         if: env.ACTION == 'update'
-        working-directory: apps/${{ inputs.app }}
+        working-directory: apps/${{ env.APP }}
         run: |
           # Channels can't contain ":", so the development:device profile uses the development-device channel.
           CHANNEL="${PROFILE//:/-}"

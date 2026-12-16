@@ -75,6 +75,17 @@ Nothing in this repo creates accounts or holds real keys. Keys go in each app's 
 
 iOS builds run on Expo's servers (EAS Build), and JavaScript-only changes reach installed apps as over-the-air updates (EAS Update). You start both from GitHub: **Actions > EAS build and update > Run workflow**, then pick the app, `build` or `update`, the profile and the platform.
 
+You can also start one by pushing a commit, on any branch, with a tag in its message:
+
+| Tag in the commit message | What it does |
+| --- | --- |
+| `[eas build]` | Builds `template` with the `preview` profile for iOS |
+| `[eas build profile=production]` | Production iOS build of `template` |
+| `[eas build app=carousel profile=preview platform=all]` | Any app, profile and platform |
+| `[eas update profile=preview]` | Over-the-air update to the `preview` channel |
+
+A build started this way waits for Expo and the run fails if the build fails, so the result shows on the commit. The **Run workflow** button only appears once the workflow file is on `main`; the commit tag works on any branch.
+
 | Profile              | What you get                                                 | Update channel |
 | -------------------- | ------------------------------------------------------------ | -------------- |
 | `development`        | Dev client for the iOS simulator                             | `development`  |
