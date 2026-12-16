@@ -28,7 +28,7 @@ supabase functions deploy delete-account
 
 In the Supabase dashboard:
 
-1. **Authentication > Providers > Apple**: turn it on. For native iOS sign-in, put every app's bundle id in **Client IDs**, comma-separated (for example `com.yourco.carousel,com.yourco.dancemirror`). Add each new app's bundle id here before its release.
+1. **Authentication > Providers > Apple**: turn it on. For native iOS sign-in, put every app's bundle id in **Client IDs**, comma-separated (for example `com.feynest.appfactory.carousel,com.feynest.appfactory.dancemirror`). Add each new app's bundle id here before its release.
 2. **Authentication > Providers > Email**: keep it on. The apps sign in with a 6-digit code, so edit **Authentication > Emails > Magic Link** to include `{{ .Token }}` (for example "Your code is {{ .Token }}"). The default template only sends a link.
 3. **Authentication > Emails > SMTP**: add your own email provider before launch; Supabase's built-in sender is rate-limited and meant for testing.
 4. Copy **Project URL** and the **anon / publishable key** into each app's `.env`. Never put the service role key in an app.

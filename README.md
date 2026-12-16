@@ -39,7 +39,7 @@ With no keys the template still runs: sign-in and payments show "not set up yet"
 ## Start a new app
 
 ```sh
-pnpm new-app carousel --name "Carousel Studio" --bundle com.yourco.carousel --mode subscription
+pnpm new-app carousel --name "Carousel Studio" --bundle com.feynest.appfactory.carousel --mode subscription
 pnpm install
 cp apps/carousel/.env.example apps/carousel/.env
 ```
@@ -78,7 +78,7 @@ iOS builds run on Expo's servers (EAS Build), and JavaScript-only changes reach 
 | Profile              | What you get                                                 | Update channel |
 | -------------------- | ------------------------------------------------------------ | -------------- |
 | `development`        | Dev client for the iOS simulator                             | `development`  |
-| `development:device` | Dev client for your registered iPhone                        | `development`  |
+| `development:device` | Dev client for your registered iPhone                        | `development-device` |
 | `preview`            | Release-like build for registered iPhones                    | `preview`      |
 | `production`         | App Store / TestFlight build, build number goes up by itself | `production`   |
 

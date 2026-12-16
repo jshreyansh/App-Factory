@@ -98,6 +98,8 @@ jobs:
         if: env.ACTION == 'update'
         working-directory: apps/${{ inputs.app }}
         run: |
-          CHANNEL="${PROFILE%%:*}"
+          # Channels can't contain ":", so the development:device profile uses the development-device channel.
+          CHANNEL="${PROFILE//:/-}"
+          ENVIRONMENT="${PROFILE%%:*}"
           MSG="${MESSAGE:-Update from ${GITHUB_SHA::7}}"
-          eas update --channel "$CHANNEL" --environment "$CHANNEL" --platform "$PLATFORM" --message "$MSG" --non-interactive
+          eas update --channel "$CHANNEL" --environment "$ENVIRONMENT" --platform "$PLATFORM" --message "$MSG" --non-interactive

@@ -31,7 +31,7 @@ otp_length = 6
 otp_expiry = 3600
 
 # Sign in with Apple. For native iOS sign-in, client_id is a comma-separated list of the
-# bundle ids of every app (e.g. "com.yourco.carousel,com.yourco.dancemirror").
+# bundle ids of every app (e.g. "com.feynest.appfactory.carousel,com.feynest.appfactory.dancemirror").
 [auth.external.apple]
 enabled = true
 client_id = "env(SUPABASE_AUTH_EXTERNAL_APPLE_CLIENT_ID)"
