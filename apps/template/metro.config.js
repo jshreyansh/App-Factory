@@ -23,7 +23,11 @@ config.transformer.getTransformOptions = async () => ({
 // https://github.com/axios/axios/issues/6899
 // The solution was taken from the following issue:
 // https://github.com/facebook/metro/issues/1272
-config.resolver.unstable_conditionNames = ["require", "default", "browser"]
+// Only on web: Expo already adds "browser" for web and "react-native" for iOS and Android
+// (unstable_conditionsByPlatform). Listing "browser" for every platform makes iOS and Android
+// load the web builds of packages that ship both, Uniwind included, so className styles do
+// nothing on a phone even though the web preview looks right.
+config.resolver.unstable_conditionNames = ["require", "default"]
 
 // This helps support certain popular third-party libraries
 // such as Firebase that use the extension cjs.
