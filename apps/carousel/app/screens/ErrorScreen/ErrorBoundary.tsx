@@ -23,7 +23,12 @@ interface State {
  * @returns {JSX.Element} The rendered `ErrorBoundary` component.
  */
 export class ErrorBoundary extends Component<Props, State> {
-  state = { error: null, errorInfo: null }
+  state: State = { error: null, errorInfo: null }
+
+  // Switch to the error screen on the render that failed, before React tears the tree down.
+  static getDerivedStateFromError(error: Error): Partial<State> {
+    return { error }
+  }
 
   // If an error in a child is encountered, this will run
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
@@ -31,11 +36,8 @@ export class ErrorBoundary extends Component<Props, State> {
     if (!this.isEnabled()) {
       return
     }
-    // Catch errors in any components below and re-render with error message
-    this.setState({
-      error,
-      errorInfo,
-    })
+    // Keep the component stack for the error screen.
+    this.setState({ error, errorInfo })
 
     // You can also log error messages to an error reporting service here
     // This is a great place to put BugSnag, Sentry, crashlytics, etc:
@@ -49,7 +51,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   // To avoid unnecessary re-renders
   shouldComponentUpdate(nextProps: Readonly<Props>, nextState: Readonly<State>): boolean {
-    return nextState.error !== this.state.error
+    return nextState.error !== this.state.error || nextState.errorInfo !== this.state.errorInfo
   }
 
   // Only enable if we're catching errors in the right environment
@@ -63,12 +65,9 @@ export class ErrorBoundary extends Component<Props, State> {
 
   // Render an error UI if there's an error; otherwise, render children
   render() {
-    return this.isEnabled() && this.state.error ? (
-      <ErrorDetails
-        onReset={this.resetError}
-        error={this.state.error}
-        errorInfo={this.state.errorInfo}
-      />
+    const { error } = this.state
+    return this.isEnabled() && error ? (
+      <ErrorDetails onReset={this.resetError} error={error} errorInfo={this.state.errorInfo} />
     ) : (
       this.props.children
     )

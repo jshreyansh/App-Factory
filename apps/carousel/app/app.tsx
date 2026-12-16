@@ -29,10 +29,12 @@ import { OtaUpdates } from "@app-factory/updates"
 import { KeyboardProvider } from "react-native-keyboard-controller"
 import { initialWindowMetrics, SafeAreaProvider } from "react-native-safe-area-context"
 
+import Config from "./config"
 import { factoryConfig } from "./factory.config"
 import { initI18n } from "./i18n"
 import { AppNavigator } from "./navigators/AppNavigator"
 import { useNavigationPersistence } from "./navigators/navigationUtilities"
+import { ErrorBoundary } from "./screens/ErrorScreen/ErrorBoundary"
 import { supabase } from "./services/supabase"
 import { ThemeProvider } from "./theme/context"
 import { customFontsToLoad } from "./theme/typography"
@@ -97,27 +99,30 @@ export function App() {
     config,
   }
 
-  // otherwise, we're ready to render the app
+  // otherwise, we're ready to render the app. The outer ErrorBoundary catches errors in the
+  // providers themselves, so one bad render shows the error screen instead of closing the app.
   return (
-    <OtaUpdates config={factoryConfig.updates}>
-      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-        <UIProvider appearance="light">
-          <KeyboardProvider>
-            <AuthProvider client={supabase} appSlug={factoryConfig.appSlug}>
-              <PaywallProvider config={factoryConfig.paywall}>
-                <PurchasesIdentity />
-                <ThemeProvider>
-                  <AppNavigator
-                    linking={linking}
-                    initialState={initialNavigationState}
-                    onStateChange={onNavigationStateChange}
-                  />
-                </ThemeProvider>
-              </PaywallProvider>
-            </AuthProvider>
-          </KeyboardProvider>
-        </UIProvider>
-      </SafeAreaProvider>
-    </OtaUpdates>
+    <ErrorBoundary catchErrors={Config.catchErrors}>
+      <OtaUpdates config={factoryConfig.updates}>
+        <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+          <UIProvider appearance="light">
+            <KeyboardProvider>
+              <AuthProvider client={supabase} appSlug={factoryConfig.appSlug}>
+                <PaywallProvider config={factoryConfig.paywall}>
+                  <PurchasesIdentity />
+                  <ThemeProvider>
+                    <AppNavigator
+                      linking={linking}
+                      initialState={initialNavigationState}
+                      onStateChange={onNavigationStateChange}
+                    />
+                  </ThemeProvider>
+                </PaywallProvider>
+              </AuthProvider>
+            </KeyboardProvider>
+          </UIProvider>
+        </SafeAreaProvider>
+      </OtaUpdates>
+    </ErrorBoundary>
   )
 }

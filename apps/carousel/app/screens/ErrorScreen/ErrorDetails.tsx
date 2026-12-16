@@ -1,12 +1,9 @@
 import { ErrorInfo } from "react"
-import { ScrollView, TextStyle, View, ViewStyle } from "react-native"
-
-import { Button } from "@/components/Button"
-import { Icon } from "@/components/Icon"
-import { Screen } from "@/components/Screen"
-import { Text } from "@/components/Text"
-import { useAppTheme } from "@/theme/context"
-import type { ThemedStyle } from "@/theme/types"
+// The crash screen uses plain React Native text on purpose: it must still draw when the theme,
+// fonts or styling are what broke.
+// eslint-disable-next-line no-restricted-imports
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
+import { SafeAreaView } from "react-native-safe-area-context"
 
 export interface ErrorDetailsProps {
   error: Error
@@ -14,85 +11,65 @@ export interface ErrorDetailsProps {
   onReset(): void
 }
 
-/**
- * Renders the error details screen.
- * @param {ErrorDetailsProps} props - The props for the `ErrorDetails` component.
- * @returns {JSX.Element} The rendered `ErrorDetails` component.
- */
+// Plain React Native only: this screen must still draw when fonts, the theme or the
+// design system are what failed, so it uses no providers, no className and no custom fonts.
+const PAPER = "#f4efe7"
+const INK = "#16130f"
+const MUTED = "#8a8075"
+const CARD = "#ede6db"
+const ON_INK = "#fbf7f1"
+
+/** What people see instead of a crash when something in the app throws. */
 export function ErrorDetails(props: ErrorDetailsProps) {
-  const { themed } = useAppTheme()
+  const message = `${props.error?.message ?? props.error}`.trim()
   return (
-    <Screen
-      preset="fixed"
-      safeAreaEdges={["top", "bottom"]}
-      contentContainerStyle={themed($contentContainer)}
-    >
-      <View style={$topSection}>
-        <Icon icon="ladybug" size={64} />
-        <Text style={themed($heading)} preset="subheading" tx="errorScreen:title" />
-        <Text tx="errorScreen:friendlySubtitle" />
+    <SafeAreaView style={styles.root} edges={["top", "bottom"]}>
+      <View style={styles.top}>
+        <Text style={styles.title}>Something went wrong</Text>
+        <Text style={styles.body}>
+          Seamly hit a problem and stopped this screen. Your saved posts are safe. Tap below to
+          start again.
+        </Text>
       </View>
 
-      <ScrollView
-        style={themed($errorSection)}
-        contentContainerStyle={themed($errorSectionContentContainer)}
-      >
-        <Text style={themed($errorContent)} weight="bold" text={`${props.error}`.trim()} />
-        <Text
-          selectable
-          style={themed($errorBacktrace)}
-          text={`${props.errorInfo?.componentStack ?? ""}`.trim()}
-        />
+      <ScrollView style={styles.details} contentContainerStyle={styles.detailsContent}>
+        <Text selectable style={styles.message}>
+          {message}
+        </Text>
+        <Text selectable style={styles.stack}>
+          {`${props.errorInfo?.componentStack ?? ""}`.trim()}
+        </Text>
       </ScrollView>
 
-      <Button
-        preset="reversed"
-        style={themed($resetButton)}
-        onPress={props.onReset}
-        tx="errorScreen:reset"
-      />
-    </Screen>
+      <Pressable accessibilityRole="button" onPress={props.onReset} style={styles.button}>
+        <Text style={styles.buttonLabel}>Start again</Text>
+      </Pressable>
+    </SafeAreaView>
   )
 }
 
-const $contentContainer: ThemedStyle<ViewStyle> = ({ spacing }) => ({
-  alignItems: "center",
-  paddingHorizontal: spacing.lg,
-  paddingTop: spacing.xl,
-  flex: 1,
-})
-
-const $topSection: ViewStyle = {
-  flex: 1,
-  alignItems: "center",
-}
-
-const $heading: ThemedStyle<TextStyle> = ({ colors, spacing }) => ({
-  color: colors.error,
-  marginBottom: spacing.md,
-})
-
-const $errorSection: ThemedStyle<ViewStyle> = ({ colors, spacing }) => ({
-  flex: 2,
-  backgroundColor: colors.separator,
-  marginVertical: spacing.md,
-  borderRadius: 6,
-})
-
-const $errorSectionContentContainer: ThemedStyle<ViewStyle> = ({ spacing }) => ({
-  padding: spacing.md,
-})
-
-const $errorContent: ThemedStyle<TextStyle> = ({ colors }) => ({
-  color: colors.error,
-})
-
-const $errorBacktrace: ThemedStyle<TextStyle> = ({ colors, spacing }) => ({
-  marginTop: spacing.md,
-  color: colors.textDim,
-})
-
-const $resetButton: ThemedStyle<ViewStyle> = ({ colors, spacing }) => ({
-  backgroundColor: colors.error,
-  paddingHorizontal: spacing.xxl,
+const styles = StyleSheet.create({
+  body: { color: MUTED, fontSize: 16, lineHeight: 22, textAlign: "center" },
+  button: {
+    alignItems: "center",
+    backgroundColor: INK,
+    borderRadius: 999,
+    marginHorizontal: 24,
+    marginTop: 16,
+    paddingVertical: 16,
+  },
+  buttonLabel: { color: ON_INK, fontSize: 16, fontWeight: "600" },
+  details: {
+    backgroundColor: CARD,
+    borderRadius: 16,
+    flex: 1,
+    marginHorizontal: 24,
+    marginTop: 24,
+  },
+  detailsContent: { gap: 8, padding: 16 },
+  message: { color: INK, fontSize: 14, fontWeight: "600" },
+  root: { backgroundColor: PAPER, flex: 1, paddingBottom: 16 },
+  stack: { color: MUTED, fontSize: 11 },
+  title: { color: INK, fontSize: 26, fontWeight: "700", textAlign: "center" },
+  top: { alignItems: "center", gap: 10, paddingHorizontal: 32, paddingTop: 48 },
 })
