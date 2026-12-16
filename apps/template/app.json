@@ -8,14 +8,17 @@
   "icon": "./assets/images/app-icon-all.png",
   "updates": {
     "fallbackToCacheTimeout": 0,
-    "checkAutomatically": "ON_LOAD"
+    "checkAutomatically": "ON_LOAD",
+    "url": "https://u.expo.dev/c0197203-4b9c-4991-b6d1-0ae6d335c517"
   },
   "newArchEnabled": true,
   "jsEngine": "hermes",
-  "assetBundlePatterns": ["**/*"],
+  "assetBundlePatterns": [
+    "**/*"
+  ],
   "android": {
     "icon": "./assets/images/app-icon-android-legacy.png",
-    "package": "com.appfactory.template",
+    "package": "com.feynest.appfactory.template",
     "adaptiveIcon": {
       "foregroundImage": "./assets/images/app-icon-android-adaptive-foreground.png",
       "backgroundImage": "./assets/images/app-icon-android-adaptive-background.png"
@@ -26,13 +29,21 @@
   "ios": {
     "icon": "./assets/images/app-icon-ios.png",
     "supportsTablet": true,
-    "bundleIdentifier": "com.appfactory.template",
+    "bundleIdentifier": "com.feynest.appfactory.template",
     "usesAppleSignIn": true,
     "privacyManifests": {
       "NSPrivacyAccessedAPITypes": [
         {
           "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
-          "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]
+          "NSPrivacyAccessedAPITypeReasons": [
+            "CA92.1"
+          ]
+        },
+        {
+          "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+          "NSPrivacyAccessedAPITypeReasons": [
+            "CA92.1"
+          ]
         }
       ]
     }
@@ -71,9 +82,13 @@
   "extra": {
     "ignite": {
       "version": "11.5.0"
+    },
+    "eas": {
+      "projectId": "c0197203-4b9c-4991-b6d1-0ae6d335c517"
     }
   },
   "runtimeVersion": {
     "policy": "appVersion"
-  }
+  },
+  "owner": "jshreyansh34"
 }

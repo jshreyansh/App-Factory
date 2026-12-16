@@ -5,7 +5,8 @@
   },
   "build": {
     "base": {
-      "pnpm": "10.28.0"
+      "pnpm": "10.28.0",
+      "channel": "base"
     },
     "development": {
       "extends": "base",
@@ -25,7 +26,8 @@
       "extends": "development",
       "ios": {
         "simulator": false
-      }
+      },
+      "channel": "development-device"
     },
     "preview": {
       "extends": "base",
