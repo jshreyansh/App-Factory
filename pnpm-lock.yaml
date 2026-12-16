@@ -29,12 +29,21 @@ importers:
       '@expo-google-fonts/dm-serif-display':
         specifier: ^0.4.2
         version: 0.4.2
+      '@expo-google-fonts/instrument-serif':
+        specifier: ^0.4.1
+        version: 0.4.1
+      '@expo-google-fonts/manrope':
+        specifier: ^0.4.3
+        version: 0.4.3
       '@expo-google-fonts/space-grotesk':
         specifier: ^0.4.0
         version: 0.4.1
       '@expo/metro-runtime':
         specifier: ~55.0.6
         version: 55.0.12(@expo/dom-webview@55.0.6)(expo@55.0.5)(react-dom@19.2.0(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      '@expo/ui':
+        specifier: 55.0.1
+        version: 55.0.1(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
       '@lodev09/react-native-true-sheet':
         specifier: ^4.2.2
         version: 4.2.2(@radix-ui/react-dialog@1.3.4(@types/react@19.2.18)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(@radix-ui/react-presence@1.1.13(@types/react@19.2.18)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(@react-navigation/native@7.5.3(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(react-dom@19.2.0(react@19.2.0))(react-native-reanimated@4.2.1(react-native-worklets@0.7.2(@babel/core@7.29.20)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(react-native-worklets@0.7.2(@babel/core@7.29.20)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)(standard-navigation@0.0.9(react@19.2.0))
@@ -104,6 +113,9 @@ importers:
       expo-splash-screen:
         specifier: ~55.0.10
         version: 55.0.25(expo@55.0.5)(typescript@5.9.3)
+      expo-symbols:
+        specifier: ~55.0.9
+        version: 55.0.9(expo-font@55.0.8(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
       expo-system-ui:
         specifier: ~55.0.9
         version: 55.0.22(expo@55.0.5)(react-native-web@0.21.4(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))
@@ -119,9 +131,6 @@ importers:
       intl-pluralrules:
         specifier: ^2.0.1
         version: 2.0.1
-      lucide-react-native:
-        specifier: ^1.93.0
-        version: 1.93.0(@types/react@19.2.18)(react-native-svg@15.15.3(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
       react:
         specifier: 19.2.0
         version: 19.2.0
@@ -1510,6 +1519,15 @@ packages:
   '@expo-google-fonts/dm-serif-display@0.4.2':
     resolution: {integrity: sha512-onlO8xAzsgMbKcwUE+fAgJ5AFHhk06VtaDN7eQOJwjV65QIciDKTiSNu1ymHc4m6g/x6D9OqPIYPXdTNIfaEaA==}
 
+  '@expo-google-fonts/instrument-serif@0.4.1':
+    resolution: {integrity: sha512-1CgCrLbTSgE7RV8ZrTT7i06UAyNQDBrhxQuxkReNnfq5yvUhTmvpOK17grlEsXG5p04lJ1ZXGiIjPeHo6X0sXg==}
+
+  '@expo-google-fonts/manrope@0.4.3':
+    resolution: {integrity: sha512-Jvu9AYoSfjum1maq5JT01OLj1xlr90/tmb+6beHRhL1bC/lYzXMrieH6PzACP7YcE03PT9/Ks9l0WphoLEV/wg==}
+
+  '@expo-google-fonts/material-symbols@0.4.57':
+    resolution: {integrity: sha512-LMvHJBq8WUwSUOTJsO8Q18gJHnnY/IYwMgcNxMPZc6p3z2EhGOPKM1fBjwdz38Y6ce+Wgr6ZBLfTPGkqb5/sGw==}
+
   '@expo-google-fonts/space-grotesk@0.4.1':
     resolution: {integrity: sha512-ZVQYw4Ok/pgcSJiufP8oRZE3AVxS9xtmKEUfsurbHkHNdMc/GA1gDXP9G4Cr7KL4KqSc0haexR2TuMigotCn4Q==}
 
@@ -1681,6 +1699,13 @@ packages:
 
   '@expo/sudo-prompt@9.3.2':
     resolution: {integrity: sha512-HHQigo3rQWKMDzYDLkubN5WQOYXJJE2eNqIQC2axC2iO3mHdwnIR7FgZVvHWtBwAdzBgAP0ECp8KqS8TiMKvgw==}
+
+  '@expo/ui@55.0.1':
+    resolution: {integrity: sha512-j9UFdW2OaM4+dmk5UYzgwtwioreWJlGQUhBxPUH2/5U4ROS2JPyJo0jtwgM6bfawyYQfobKvp0utVoRQJ3Ul1A==}
+    peerDependencies:
+      expo: '*'
+      react: '*'
+      react-native: '*'
 
   '@expo/vector-icons@15.1.1':
     resolution: {integrity: sha512-Iu2VkcoI5vygbtYngm7jb4ifxElNVXQYdDrYkT7UCEIiKLeWnQY0wf2ZhHZ+Wro6Sc5TaumpKUOqDRpLi5rkvw==}
@@ -3663,6 +3688,14 @@ packages:
 
   expo-structured-headers@55.0.2:
     resolution: {integrity: sha512-KITovrWigTOtsII5hRQ9/3ydaNcxCux5g6O+eTPLyjnye9dpkDKl5GmCLVPVKIL/d7253OtbGtWMD4m0gha5pw==}
+
+  expo-symbols@55.0.9:
+    resolution: {integrity: sha512-F85C/8ExQjd2gYjasLVKMT8wPj+1+19TVTqg4jAeVjVZklqiQtLO72io9Ji1xAjYNgmDeUI0diVHlFMMTC4Ekg==}
+    peerDependencies:
+      expo: '*'
+      expo-font: '*'
+      react: '*'
+      react-native: '*'
 
   expo-system-ui@55.0.22:
     resolution: {integrity: sha512-/ma8XGdwXvWkeZN++pHQt66jEQ4ZsaV9B5nP/+PAmXa4hAukPxG2bXjZaNOOOlTssWlaJRclJgGeC+Wo2uJlXQ==}
@@ -7532,6 +7565,12 @@ snapshots:
 
   '@expo-google-fonts/dm-serif-display@0.4.2': {}
 
+  '@expo-google-fonts/instrument-serif@0.4.1': {}
+
+  '@expo-google-fonts/manrope@0.4.3': {}
+
+  '@expo-google-fonts/material-symbols@0.4.57': {}
+
   '@expo-google-fonts/space-grotesk@0.4.1': {}
 
   '@expo/cli@55.0.15(@expo/dom-webview@55.0.6)(@expo/metro-runtime@55.0.12)(expo-constants@55.0.17(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0)))(expo-font@55.0.8(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(expo@55.0.5)(react-dom@19.2.0(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)(typescript@5.9.3)':
@@ -7888,6 +7927,13 @@ snapshots:
       cross-spawn: 7.1.2
 
   '@expo/sudo-prompt@9.3.2': {}
+
+  '@expo/ui@55.0.1(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)':
+    dependencies:
+      expo: 55.0.5(@babel/core@7.29.20)(@expo/dom-webview@55.0.6)(@expo/metro-runtime@55.0.12)(react-dom@19.2.0(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
+      react: 19.2.0
+      react-native: 0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0)
+      sf-symbols-typescript: 2.2.0
 
   '@expo/vector-icons@15.1.1(expo-font@55.0.8(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)':
     dependencies:
@@ -10232,6 +10278,15 @@ snapshots:
       - typescript
 
   expo-structured-headers@55.0.2: {}
+
+  expo-symbols@55.0.9(expo-font@55.0.8(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0):
+    dependencies:
+      '@expo-google-fonts/material-symbols': 0.4.57
+      expo: 55.0.5(@babel/core@7.29.20)(@expo/dom-webview@55.0.6)(@expo/metro-runtime@55.0.12)(react-dom@19.2.0(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
+      expo-font: 55.0.8(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      react: 19.2.0
+      react-native: 0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0)
+      sf-symbols-typescript: 2.2.0
 
   expo-system-ui@55.0.22(expo@55.0.5)(react-native-web@0.21.4(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0)):
     dependencies:

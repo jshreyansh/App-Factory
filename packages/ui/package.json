@@ -13,7 +13,6 @@
     "expo-haptics": "*",
     "expo-linear-gradient": "*",
     "heroui-native": ">=1.1.2",
-    "lucide-react-native": "*",
     "react": "*",
     "react-native": "*",
     "react-native-gesture-handler": "*",
@@ -22,6 +21,9 @@
     "react-native-svg": "*",
     "tailwind-merge": "*",
     "tailwind-variants": "*",
-    "uniwind": ">=1.14"
+    "uniwind": ">=1.14",
+    "@expo/ui": ">=55",
+    "expo-symbols": ">=55",
+    "@lodev09/react-native-true-sheet": ">=4"
   }
 }

@@ -71,7 +71,7 @@ const AppStack = () => {
         </>
       )}
 
-      {/** 🔥 Your screens go here */}
+      {/** Your screens go here */}
       {/* IGNITE_GENERATOR_ANCHOR_APP_STACK_SCREENS */}
     </Stack.Navigator>
   )

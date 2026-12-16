@@ -3,6 +3,13 @@
 
 import { Platform } from "react-native"
 import { DMSerifDisplay_400Regular as dmSerifDisplay } from "@expo-google-fonts/dm-serif-display"
+import { InstrumentSerif_400Regular as instrumentSerif } from "@expo-google-fonts/instrument-serif"
+import {
+  Manrope_400Regular as manropeRegular,
+  Manrope_500Medium as manropeMedium,
+  Manrope_600SemiBold as manropeSemiBold,
+  Manrope_700Bold as manropeBold,
+} from "@expo-google-fonts/manrope"
 import {
   SpaceGrotesk_300Light as spaceGroteskLight,
   SpaceGrotesk_400Regular as spaceGroteskRegular,
@@ -11,7 +18,16 @@ import {
   SpaceGrotesk_700Bold as spaceGroteskBold,
 } from "@expo-google-fonts/space-grotesk"
 
+/**
+ * Google Fonts the app loads. Instrument Serif and Manrope are Seamly's interface fonts
+ * (named in theme.css); DM Serif Display and Space Grotesk are drawn inside the templates.
+ */
 export const customFontsToLoad = {
+  instrumentSerif,
+  manropeRegular,
+  manropeMedium,
+  manropeSemiBold,
+  manropeBold,
   spaceGroteskLight,
   spaceGroteskRegular,
   spaceGroteskMedium,

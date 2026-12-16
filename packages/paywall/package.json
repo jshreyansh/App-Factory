@@ -15,7 +15,6 @@
     "react-native-purchases": ">=9",
     "react-native-purchases-ui": ">=9",
     "@app-factory/ui": "*",
-    "lucide-react-native": "*",
     "react-native-reanimated": ">=4"
   },
   "devDependencies": {

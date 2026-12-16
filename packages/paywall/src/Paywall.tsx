@@ -2,7 +2,6 @@ import { useState, type ReactNode } from "react"
 import { ActivityIndicator, Alert, Linking, Pressable, View } from "react-native"
 import Animated from "react-native-reanimated"
 import type { PurchasesPackage } from "react-native-purchases"
-import { Check, Crown, X } from "lucide-react-native"
 import {
   Badge,
   Button,
@@ -123,7 +122,7 @@ export function Paywall({
         onClose ? (
           <View className="absolute right-4" style={{ top: 56 }}>
             <IconButton
-              icon={X}
+              icon="close"
               variant="glass"
               size="sm"
               onPress={onClose}
@@ -159,7 +158,7 @@ export function Paywall({
       <View className="gap-6 px-5 pt-4">
         <Animated.View entering={enterUp(0)} className="gap-3">
           <View className="flex-row">
-            <Badge label="Pro" tone="brand" icon={Crown} />
+            <Badge label="Pro" tone="brand" icon="crown" />
           </View>
           <Text variant="title">{title}</Text>
           {subtitle ? (
@@ -174,7 +173,7 @@ export function Paywall({
             {features.map((feature) => (
               <View key={feature} className="flex-row items-center gap-3">
                 <View className="h-6 w-6 items-center justify-center rounded-full bg-brand-soft">
-                  <Icon as={Check} size={14} tone="brand" strokeWidth={3} />
+                  <Icon name="check" size={14} tone="brand" weight="semibold" />
                 </View>
                 <Text variant="body" className="flex-1">
                   {feature}
@@ -256,7 +255,9 @@ function PlanCard({
             selected ? "border-brand bg-brand" : "border-border",
           )}
         >
-          {selected ? <Icon as={Check} size={14} tone="brand-foreground" strokeWidth={3} /> : null}
+          {selected ? (
+            <Icon name="check" size={14} tone="brand-foreground" weight="semibold" />
+          ) : null}
         </View>
         <View className="flex-1 gap-0.5">
           <View className="flex-row items-center gap-2">

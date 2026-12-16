@@ -13,7 +13,6 @@ import {
   Text,
   enterUp,
 } from "@app-factory/ui"
-import { ArrowRight, ChevronLeft, Images, LayoutTemplate, Send } from "lucide-react-native"
 import Animated, { FadeInRight, FadeOutLeft } from "react-native-reanimated"
 
 import { CarouselStrip } from "@/carousel/CarouselStrip"
@@ -54,7 +53,7 @@ export const OnboardingScreen: FC<OnboardingScreenProps> = function OnboardingSc
     <Button
       testID={step === 0 ? "get-started" : `onboarding-next-${step}`}
       label={step === 0 ? "Get started" : step === 1 ? "Continue" : "Start creating"}
-      iconRight={ArrowRight}
+      iconRight="arrow-right"
       isDisabled={step === 1 && !vibe}
       onPress={next}
     />
@@ -65,7 +64,7 @@ export const OnboardingScreen: FC<OnboardingScreenProps> = function OnboardingSc
       {step > 0 ? (
         <View className="flex-row items-center gap-4 px-5 pb-2 pt-1">
           <IconButton
-            icon={ChevronLeft}
+            icon="back"
             variant="ghost"
             accessibilityLabel="Back"
             onPress={() => setStep(step - 1)}
@@ -145,7 +144,7 @@ function VibeStep({ vibe, onPick }: { vibe: Vibe | null; onPick: (v: Vibe) => vo
         <Animated.View key={v.id} entering={enterUp(i)}>
           <OptionCard
             testID={`vibe-${v.id}`}
-            emoji={v.emoji}
+            icon={v.icon}
             title={v.title}
             description={v.description}
             selected={vibe === v.id}
@@ -159,12 +158,20 @@ function VibeStep({ vibe, onPick }: { vibe: Vibe | null; onPick: (v: Vibe) => vo
 
 const HOW = [
   {
-    icon: LayoutTemplate,
+    icon: "carousel" as const,
     title: "Pick a template",
     text: "Nine looks, from polaroids to big type.",
   },
-  { icon: Images, title: "Add your photos", text: "They flow across the slides on their own." },
-  { icon: Send, title: "Post in order", text: "We save each slide to Photos, numbered and ready." },
+  {
+    icon: "photos" as const,
+    title: "Add your photos",
+    text: "They flow across the slides on their own.",
+  },
+  {
+    icon: "send" as const,
+    title: "Post in order",
+    text: "We save each slide to Photos, numbered and ready.",
+  },
 ]
 
 function HowItWorks() {
@@ -190,7 +197,7 @@ function HowItWorks() {
         {HOW.map((item, i) => (
           <Animated.View key={item.title} entering={enterUp(i + 1)} className="flex-row gap-4">
             <View className="size-12 items-center justify-center rounded-2xl bg-surface">
-              <Icon as={item.icon} size={22} />
+              <Icon name={item.icon} size={22} />
             </View>
             <View className="flex-1 gap-0.5 pt-0.5">
               <Text variant="subheading">

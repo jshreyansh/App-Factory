@@ -1,9 +1,8 @@
 import type { ReactNode } from "react"
 import { View } from "react-native"
-import { ChevronRight } from "lucide-react-native"
 
 import { cn } from "./cn"
-import { Icon, type IconComponent } from "./Icon"
+import { Icon, type IconName } from "./Icon"
 import { PressableScale } from "./PressableScale"
 import { Text } from "./Text"
 
@@ -43,7 +42,7 @@ export function ListRow({
 }: {
   title: string
   description?: string
-  icon?: IconComponent
+  icon?: IconName
   value?: string
   trailing?: ReactNode
   onPress?: () => void
@@ -61,7 +60,7 @@ export function ListRow({
             destructive ? "bg-danger/10" : "bg-default",
           )}
         >
-          <Icon as={icon} size={18} tone={destructive ? "danger" : "foreground"} />
+          <Icon name={icon} size={18} tone={destructive ? "danger" : "foreground"} />
         </View>
       ) : null}
       <View className="flex-1 gap-0.5">
@@ -80,7 +79,7 @@ export function ListRow({
         </Text>
       ) : null}
       {trailing}
-      {onPress && chevron ? <Icon as={ChevronRight} size={18} tone="muted" /> : null}
+      {onPress && chevron ? <Icon name="chevron-right" size={18} tone="muted" /> : null}
     </View>
   )
   return (

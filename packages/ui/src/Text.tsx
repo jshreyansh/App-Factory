@@ -7,11 +7,11 @@ const text = tv({
   variants: {
     variant: {
       /** Big editorial headline, for onboarding and paywalls. */
-      display: "font-display text-[40px] leading-[44px] tracking-[-0.6px]",
+      display: "font-display text-[46px] leading-[48px] tracking-[-0.5px]",
       /** Screen titles. */
-      title: "font-display text-[32px] leading-[36px] tracking-[-0.4px]",
+      title: "font-display text-[36px] leading-[40px] tracking-[-0.3px]",
       /** Card and sheet titles. */
-      heading: "font-display text-[24px] leading-[28px]",
+      heading: "font-display text-[27px] leading-[31px]",
       subheading: "font-sans-semibold text-[17px] leading-[22px]",
       body: "font-sans text-[16px] leading-[23px]",
       label: "font-sans-medium text-[14px] leading-[19px]",

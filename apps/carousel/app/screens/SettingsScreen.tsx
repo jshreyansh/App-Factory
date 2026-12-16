@@ -14,17 +14,6 @@ import {
   TopBar,
   enterUp,
 } from "@app-factory/ui"
-import {
-  ArrowRight,
-  BadgeCheck,
-  Crown,
-  FileText,
-  LogIn,
-  LogOut,
-  RotateCcw,
-  Shield,
-  Trash2,
-} from "lucide-react-native"
 import Animated from "react-native-reanimated"
 
 import { factoryConfig } from "@/factory.config"
@@ -61,7 +50,7 @@ export const SettingsScreen: FC<SettingsScreenProps> = function SettingsScreen({
           {isActive ? (
             <View className="flex-row items-center gap-4 rounded-[28px] bg-surface p-5">
               <View className="size-12 items-center justify-center rounded-full bg-brand-soft">
-                <Icon as={BadgeCheck} size={24} tone="brand" />
+                <Icon name="verified" size={24} tone="brand" />
               </View>
               <View className="flex-1 gap-0.5">
                 <Text variant="subheading">You have Pro</Text>
@@ -76,7 +65,7 @@ export const SettingsScreen: FC<SettingsScreenProps> = function SettingsScreen({
                 <BrandGradient angle="diagonal" style={StyleSheet.absoluteFill} />
                 <View className="gap-4 p-6">
                   <View className="size-11 items-center justify-center rounded-full bg-white/20">
-                    <Icon as={Crown} size={22} tone="brand-foreground" />
+                    <Icon name="crown" size={22} tone="brand-foreground" />
                   </View>
                   <View className="gap-1">
                     <Text variant="heading" tone="onBrand">
@@ -90,7 +79,7 @@ export const SettingsScreen: FC<SettingsScreenProps> = function SettingsScreen({
                     <Text variant="label" tone="onBrand">
                       See plans
                     </Text>
-                    <Icon as={ArrowRight} size={16} tone="brand-foreground" />
+                    <Icon name="arrow-right" size={16} tone="brand-foreground" />
                   </View>
                 </View>
               </View>
@@ -103,7 +92,7 @@ export const SettingsScreen: FC<SettingsScreenProps> = function SettingsScreen({
             <ListRow
               title="Restore purchases"
               description={configured ? undefined : "Payments aren't set up in this build"}
-              icon={RotateCcw}
+              icon="restore"
               onPress={configured ? onRestore : undefined}
               chevron={false}
               divider={false}
@@ -120,13 +109,13 @@ export const SettingsScreen: FC<SettingsScreenProps> = function SettingsScreen({
                   <ListRow
                     title="Sign out"
                     description={user?.email ?? undefined}
-                    icon={LogOut}
+                    icon="sign-out"
                     onPress={() => signOut()}
                     chevron={false}
                   />
                   <ListRow
                     title="Delete account"
-                    icon={Trash2}
+                    icon="trash"
                     destructive
                     onPress={confirmDelete}
                     chevron={false}
@@ -137,7 +126,7 @@ export const SettingsScreen: FC<SettingsScreenProps> = function SettingsScreen({
                 <ListRow
                   title="Sign in"
                   description="Keep Pro across your devices"
-                  icon={LogIn}
+                  icon="sign-in"
                   onPress={() => navigation.navigate("SignIn")}
                   divider={false}
                 />
@@ -150,12 +139,12 @@ export const SettingsScreen: FC<SettingsScreenProps> = function SettingsScreen({
           <ListSection title="About">
             <ListRow
               title="Terms of use"
-              icon={FileText}
+              icon="document"
               onPress={() => Linking.openURL(factoryConfig.links.terms)}
             />
             <ListRow
               title="Privacy policy"
-              icon={Shield}
+              icon="privacy"
               onPress={() => Linking.openURL(factoryConfig.links.privacy)}
               divider={false}
             />

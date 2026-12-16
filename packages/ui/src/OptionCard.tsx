@@ -1,10 +1,9 @@
 import type { ReactNode } from "react"
 import { View } from "react-native"
-import { Check } from "lucide-react-native"
 import Animated, { ZoomIn, ZoomOut } from "react-native-reanimated"
 
 import { cn } from "./cn"
-import { Icon, type IconComponent } from "./Icon"
+import { Icon, type IconName } from "./Icon"
 import { PressableScale } from "./PressableScale"
 import { Text } from "./Text"
 
@@ -16,7 +15,6 @@ export function OptionCard({
   title,
   description,
   icon,
-  emoji,
   selected,
   onPress,
   trailing,
@@ -25,8 +23,7 @@ export function OptionCard({
 }: {
   title: string
   description?: string
-  icon?: IconComponent
-  emoji?: string
+  icon?: IconName
   selected: boolean
   onPress: () => void
   trailing?: ReactNode
@@ -49,14 +46,9 @@ export function OptionCard({
           className,
         )}
       >
-        {emoji ? (
-          <View className="size-11 items-center justify-center rounded-2xl bg-default">
-            <Text className="text-[22px] leading-[28px]">{emoji}</Text>
-          </View>
-        ) : null}
         {icon ? (
-          <View className="size-11 items-center justify-center rounded-2xl bg-default">
-            <Icon as={icon} size={21} />
+          <View className="size-11 items-center justify-center rounded-2xl bg-brand-soft">
+            <Icon name={icon} size={21} tone="brand" />
           </View>
         ) : null}
         <View className="flex-1 gap-0.5">
@@ -79,7 +71,7 @@ export function OptionCard({
               entering={ZoomIn.springify().damping(12)}
               exiting={ZoomOut.duration(120)}
             >
-              <Icon as={Check} size={14} tone="background" strokeWidth={3} />
+              <Icon name="check" size={14} tone="background" weight="semibold" />
             </Animated.View>
           ) : null}
         </View>

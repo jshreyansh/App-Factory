@@ -13,7 +13,6 @@ import {
   Text,
   enterUp,
 } from "@app-factory/ui"
-import { ArrowRight, Crown, Lock, Settings2 } from "lucide-react-native"
 import Animated from "react-native-reanimated"
 
 import { CarouselStrip } from "@/carousel/CarouselStrip"
@@ -63,7 +62,7 @@ export const HomeScreen: FC<HomeScreenProps> = function HomeScreen({ navigation 
             >
               <BrandGradient angle="horizontal">
                 <View className="h-11 flex-row items-center gap-1.5 px-4">
-                  <Icon as={Crown} size={16} tone="brand-foreground" strokeWidth={2.2} />
+                  <Icon name="crown" size={16} tone="brand-foreground" weight="medium" />
                   <Text variant="label" tone="onBrand" className="font-sans-semibold">
                     Go Pro
                   </Text>
@@ -72,7 +71,7 @@ export const HomeScreen: FC<HomeScreenProps> = function HomeScreen({ navigation 
             </PressableScale>
           ) : null}
           <IconButton
-            icon={Settings2}
+            icon="settings"
             accessibilityLabel="Settings"
             testID="open-settings"
             onPress={() => navigation.navigate("Settings")}
@@ -148,7 +147,7 @@ function TemplateCard({
           ) : null}
           {locked ? (
             <View className="absolute right-2.5 top-2.5">
-              <Badge label="Pro" tone="glass" icon={Lock} />
+              <Badge label="Pro" tone="glass" icon="lock" />
             </View>
           ) : null}
         </View>
@@ -162,7 +161,7 @@ function TemplateCard({
             </Text>
           </View>
           {template.pro ? (
-            <Badge label="Pro" icon={Crown} />
+            <Badge label="Pro" icon="crown" />
           ) : (
             <Badge label="Free" tone="neutral" />
           )}
@@ -184,7 +183,7 @@ function ProNudge({ onPress }: { onPress: () => void }) {
         <View className="size-11 items-center justify-center overflow-hidden rounded-2xl">
           <BrandGradient style={StyleSheet.absoluteFill} />
           <View>
-            <Icon as={Crown} size={20} tone="brand-foreground" strokeWidth={2.2} />
+            <Icon name="crown" size={20} tone="brand-foreground" weight="medium" />
           </View>
         </View>
         <View className="flex-1">
@@ -193,7 +192,7 @@ function ProNudge({ onPress }: { onPress: () => void }) {
             No watermark, and every new look we add.
           </Text>
         </View>
-        <Icon as={ArrowRight} size={20} tone="brand" />
+        <Icon name="arrow-right" size={20} tone="brand" />
       </View>
     </PressableScale>
   )

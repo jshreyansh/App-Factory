@@ -1,6 +1,5 @@
 import type { ReactNode } from "react"
 import { View } from "react-native"
-import { ChevronLeft } from "lucide-react-native"
 
 import { cn } from "./cn"
 import { IconButton } from "./IconButton"
@@ -21,9 +20,7 @@ export function TopBar({
   return (
     <View className={cn("h-14 flex-row items-center justify-between px-4", className)}>
       <View className="min-w-11 flex-row">
-        {onBack ? (
-          <IconButton icon={ChevronLeft} accessibilityLabel="Back" onPress={onBack} />
-        ) : null}
+        {onBack ? <IconButton icon="back" accessibilityLabel="Back" onPress={onBack} /> : null}
       </View>
       {title ? (
         <Text variant="subheading" numberOfLines={1} className="flex-1 text-center">

@@ -2,7 +2,7 @@ import { StyleSheet, View } from "react-native"
 import { BlurView } from "expo-blur"
 
 import { cn, tv, type VariantProps } from "./cn"
-import { Icon, type IconComponent, type IconTone } from "./Icon"
+import { Icon, type IconName, type IconTone } from "./Icon"
 import { PressableScale, type PressableScaleProps } from "./PressableScale"
 
 const button = tv({
@@ -30,7 +30,7 @@ const toneFor: Record<string, IconTone> = {
 
 export type IconButtonProps = Omit<PressableScaleProps, "children"> &
   VariantProps<typeof button> & {
-    icon: IconComponent
+    icon: IconName
     /** Read by screen readers, since the button has no text. */
     accessibilityLabel: string
   }
@@ -47,7 +47,7 @@ export function IconButton({ icon, variant, size, className, ...rest }: IconButt
         ) : null}
         {/* Its own view keeps the icon above the blur on web. */}
         <View>
-          <Icon as={icon} size={iconSize} tone={toneFor[v]} strokeWidth={2} />
+          <Icon name={icon} size={iconSize} tone={toneFor[v]} weight="medium" />
         </View>
       </View>
     </PressableScale>

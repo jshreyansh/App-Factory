@@ -2,7 +2,7 @@ import { View } from "react-native"
 
 import { BrandGradient } from "./BrandGradient"
 import { cn } from "./cn"
-import { Icon, type IconComponent, type IconTone } from "./Icon"
+import { Icon, type IconName, type IconTone } from "./Icon"
 import { Text } from "./Text"
 
 type Tone = "brand" | "neutral" | "inverse" | "soft" | "glass"
@@ -38,12 +38,12 @@ export function Badge({
 }: {
   label: string
   tone?: Tone
-  icon?: IconComponent
+  icon?: IconName
   className?: string
 }) {
   const content = (
     <>
-      {icon ? <Icon as={icon} size={11} tone={iconTone[tone]} strokeWidth={2.5} /> : null}
+      {icon ? <Icon name={icon} size={11} tone={iconTone[tone]} weight="semibold" /> : null}
       <Text variant="overline" tone={textTone[tone]} className="text-[10px] tracking-[1.2px]">
         {label}
       </Text>

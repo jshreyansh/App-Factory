@@ -3,7 +3,7 @@ import { Button as HeroButton } from "heroui-native"
 
 import { cn } from "./cn"
 import { haptics, type HapticKind } from "./haptics"
-import { Icon, useThemeColor, type IconComponent, type IconTone } from "./Icon"
+import { Icon, useThemeColor, type IconName, type IconTone } from "./Icon"
 
 type Variant = "primary" | "secondary" | "tertiary" | "outline" | "ghost" | "danger" | "brand"
 
@@ -16,8 +16,8 @@ export type ButtonProps = {
   testID?: string
   accessibilityLabel?: string
   variant?: Variant
-  icon?: IconComponent
-  iconRight?: IconComponent
+  icon?: IconName
+  iconRight?: IconName
   isLoading?: boolean
   haptic?: HapticKind | false
   labelClassName?: string
@@ -74,7 +74,7 @@ export function Button({
         <ActivityIndicator color={spinnerColor} />
       ) : (
         <>
-          {icon ? <Icon as={icon} size={iconSize} tone={tone} strokeWidth={2} /> : null}
+          {icon ? <Icon name={icon} size={iconSize} tone={tone} weight="medium" /> : null}
           <HeroButton.Label
             className={cn(
               "font-sans-semibold",
@@ -84,7 +84,7 @@ export function Button({
           >
             {label}
           </HeroButton.Label>
-          {iconRight ? <Icon as={iconRight} size={iconSize} tone={tone} strokeWidth={2} /> : null}
+          {iconRight ? <Icon name={iconRight} size={iconSize} tone={tone} weight="medium" /> : null}
         </>
       )}
     </HeroButton>

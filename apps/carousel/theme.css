@@ -1,14 +1,14 @@
 /*
  * Seamly's look: warm paper, ink-black buttons, a coral-to-pink brand gradient,
- * DM Serif Display headlines and Space Grotesk for everything else.
+ * Instrument Serif headlines and Manrope for everything else (both Google Fonts).
  * Only colours, fonts and radius live here; components come from @app-factory/ui.
  */
 @theme {
-  --font-display: "dmSerifDisplay";
-  --font-sans: "spaceGroteskRegular";
-  --font-sans-medium: "spaceGroteskMedium";
-  --font-sans-semibold: "spaceGroteskSemiBold";
-  --font-sans-bold: "spaceGroteskBold";
+  --font-display: "instrumentSerif";
+  --font-sans: "manropeRegular";
+  --font-sans-medium: "manropeMedium";
+  --font-sans-semibold: "manropeSemiBold";
+  --font-sans-bold: "manropeBold";
 
   --radius: 0.625rem;
   --field-radius: 1rem;

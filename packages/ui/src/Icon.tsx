@@ -1,12 +1,9 @@
-import type { ComponentType } from "react"
+import { SymbolView, type SymbolWeight } from "expo-symbols"
 import { useCSSVariable } from "uniwind"
 
-/** Any lucide-react-native icon (or one with the same props). */
-export type IconComponent = ComponentType<{
-  size?: number
-  color?: string
-  strokeWidth?: number
-}>
+import { ICONS, type IconName } from "./icons"
+
+export type { IconName } from "./icons"
 
 export type IconTone =
   | "foreground"
@@ -24,20 +21,34 @@ export function useThemeColor(tone: IconTone): string {
   return typeof value === "string" ? value : "#000"
 }
 
+/**
+ * A system icon: an SF Symbol on iPhone, a Material Symbol on Android and the web preview.
+ * Pick icons by name from icons.ts so both platforms stay matched.
+ */
 export function Icon({
-  as: Component,
+  name,
   size = 22,
   tone = "foreground",
   color,
-  strokeWidth = 1.75,
+  weight = "regular",
 }: {
-  as: IconComponent
+  name: IconName
   size?: number
   tone?: IconTone
   /** Overrides tone with a fixed colour. */
   color?: string
-  strokeWidth?: number
+  /** Stroke weight on iPhone. Android uses Material's regular weight. */
+  weight?: SymbolWeight
 }) {
   const themed = useThemeColor(tone)
-  return <Component size={size} color={color ?? themed} strokeWidth={strokeWidth} />
+  const icon = ICONS[name]
+  return (
+    <SymbolView
+      name={{ ios: icon.ios, android: icon.android, web: icon.android }}
+      size={size}
+      tintColor={color ?? themed}
+      weight={weight}
+      resizeMode="scaleAspectFit"
+    />
+  )
 }

@@ -28,16 +28,6 @@ import {
   haptics,
   useToast,
 } from "@app-factory/ui"
-import {
-  AlertCircle,
-  ArrowUpRight,
-  Check,
-  Crown,
-  Download,
-  ImagePlus,
-  Images,
-  Shuffle,
-} from "lucide-react-native"
 import Animated, { ZoomIn } from "react-native-reanimated"
 import { captureRef } from "react-native-view-shot"
 
@@ -178,7 +168,8 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
             onRetry={() => setExportState({ step: "rendering", done: 0 })}
             onRemoveWatermark={() => {
               setExportState({ step: "idle" })
-              navigation.navigate("Paywall")
+              // Let the system sheet finish closing before the paywall opens over it.
+              setTimeout(() => navigation.navigate("Paywall"), Platform.OS === "web" ? 0 : 350)
             }}
           />
         </>
@@ -192,7 +183,7 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
               testID="export-button"
               label="Export"
               size="sm"
-              icon={Download}
+              icon="download"
               onPress={startExport}
             />
           }
@@ -306,7 +297,7 @@ function PhotosPanel({
       <PressableScale testID="add-photos" onPress={onAdd} accessibilityLabel="Add your photos">
         <View className="items-center gap-3 rounded-3xl border-2 border-dashed border-separator bg-surface px-6 py-7">
           <View className="size-14 items-center justify-center rounded-full bg-brand-soft">
-            <Icon as={ImagePlus} size={26} tone="brand" />
+            <Icon name="add-photo" size={26} tone="brand" />
           </View>
           <View className="items-center gap-1">
             <Text variant="subheading">Add your photos</Text>
@@ -355,7 +346,7 @@ function PhotosPanel({
           label="Choose again"
           variant="secondary"
           size="md"
-          icon={Images}
+          icon="photos"
           onPress={onAdd}
           className="flex-1"
         />
@@ -363,7 +354,7 @@ function PhotosPanel({
           label="Shuffle"
           variant="secondary"
           size="md"
-          icon={Shuffle}
+          icon="shuffle"
           onPress={onShuffle}
           className="flex-1"
         />
@@ -499,7 +490,7 @@ function ExportSheet({
               >
                 {i < state.done ? (
                   <Animated.View entering={ZoomIn.springify().damping(12)}>
-                    <Icon as={Check} size={18} tone="background" strokeWidth={2.5} />
+                    <Icon name="check" size={18} tone="background" weight="semibold" />
                   </Animated.View>
                 ) : (
                   <Text variant="label" tone="muted">
@@ -517,7 +508,7 @@ function ExportSheet({
           <View className="items-center gap-3 pt-2">
             <Animated.View entering={ZoomIn.springify().damping(10)}>
               <View className="size-16 items-center justify-center rounded-full bg-success">
-                <Icon as={Check} size={32} tone="brand-foreground" strokeWidth={2.5} />
+                <Icon name="check" size={32} tone="brand-foreground" weight="semibold" />
               </View>
             </Animated.View>
             <Text variant="heading" align="center">
@@ -543,12 +534,12 @@ function ExportSheet({
             ))}
           </View>
           <View className="gap-2.5">
-            <Button label="Open Instagram" iconRight={ArrowUpRight} onPress={openInstagram} />
+            <Button label="Open Instagram" iconRight="arrow-up-right" onPress={openInstagram} />
             {watermark ? (
               <Button
                 label="Remove the watermark"
                 variant="secondary"
-                icon={Crown}
+                icon="crown"
                 onPress={onRemoveWatermark}
               />
             ) : null}
@@ -561,7 +552,7 @@ function ExportSheet({
         <View className="gap-5" testID="export-failed">
           <View className="items-center gap-3 pt-2">
             <View className="size-16 items-center justify-center rounded-full bg-danger/10">
-              <Icon as={AlertCircle} size={30} tone="danger" />
+              <Icon name="alert" size={30} tone="danger" />
             </View>
             <Text variant="heading" align="center">
               Couldn&apos;t save your slides
