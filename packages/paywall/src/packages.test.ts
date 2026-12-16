@@ -3,7 +3,7 @@ import { test } from "node:test"
 
 import type { PurchasesPackage } from "react-native-purchases"
 
-import { filterPackagesForMode, isOneTimePackage, packageLabel } from "./packages"
+import { filterPackagesForMode, freeTrialLabel, isOneTimePackage, packageLabel } from "./packages"
 
 function pkg(packageType: string, productCategory: string): PurchasesPackage {
   return {
@@ -35,4 +35,17 @@ test("isOneTimePackage and labels", () => {
   assert.equal(isOneTimePackage(lifetime), true)
   assert.equal(isOneTimePackage(weekly), false)
   assert.equal(packageLabel(annual), "Yearly")
+})
+
+test("spells out a free trial and the price after it", () => {
+  const withTrial = {
+    ...annual,
+    product: {
+      ...annual.product,
+      priceString: "$29.99",
+      introPrice: { price: 0, periodUnit: "DAY", periodNumberOfUnits: 3, cycles: 1 },
+    },
+  } as unknown as PurchasesPackage
+  assert.equal(freeTrialLabel(withTrial), "3-day free trial, then $29.99 a year")
+  assert.equal(freeTrialLabel(weekly), null)
 })

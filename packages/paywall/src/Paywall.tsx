@@ -12,7 +12,7 @@ import {
 } from "react-native"
 import type { PurchasesPackage } from "react-native-purchases"
 
-import { isOneTimePackage, packageLabel } from "./packages"
+import { freeTrialLabel, isOneTimePackage, packageLabel } from "./packages"
 import { usePaywall } from "./PaywallProvider"
 
 export interface PaywallProps {
@@ -103,7 +103,10 @@ export function Paywall({
               onPress={() => setSelected(pkg)}
               style={[styles.package, isChosen && { borderColor: accentColor, borderWidth: 2 }]}
             >
-              <Text style={styles.packageLabel}>{packageLabel(pkg)}</Text>
+              <View>
+                <Text style={styles.packageLabel}>{packageLabel(pkg)}</Text>
+                {freeTrialLabel(pkg) ? <Text style={styles.trial}>{freeTrialLabel(pkg)}</Text> : null}
+              </View>
               <Text style={styles.packagePrice}>
                 {pkg.product.priceString}
                 {isOneTimePackage(pkg) ? " once" : ""}
@@ -130,6 +133,7 @@ export function Paywall({
 
       {chosen && !isOneTimePackage(chosen) ? (
         <Text style={styles.small}>
+          {freeTrialLabel(chosen) ? `${freeTrialLabel(chosen)}. ` : ""}
           Renews automatically until you cancel. Cancel anytime in your App Store settings.
         </Text>
       ) : null}
@@ -167,6 +171,7 @@ const styles = StyleSheet.create({
   },
   packageLabel: { fontSize: 16, fontWeight: "600" },
   packagePrice: { fontSize: 16 },
+  trial: { fontSize: 13, opacity: 0.7, marginTop: 2 },
   notice: { fontSize: 14, opacity: 0.7, textAlign: "center" },
   buy: { borderRadius: 12, padding: 16, alignItems: "center" },
   buyText: { color: "#fff", fontSize: 17, fontWeight: "600" },

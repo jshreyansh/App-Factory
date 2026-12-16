@@ -65,3 +65,22 @@ export function packageLabel(pkg: PurchasesPackage): string {
       return pkg.product.title
   }
 }
+
+const UNIT: Record<string, string> = { DAY: "day", WEEK: "week", MONTH: "month", YEAR: "year" }
+
+/**
+ * Spells out a free trial, e.g. "3-day free trial, then $29.99 a year", so the price after the
+ * trial is never a surprise. Returns null when the package has no free trial.
+ */
+export function freeTrialLabel(pkg: PurchasesPackage): string | null {
+  const intro = pkg.product.introPrice
+  if (!intro || intro.price !== 0) return null
+  const unit = UNIT[intro.periodUnit] ?? intro.periodUnit.toLowerCase()
+  const length = intro.periodNumberOfUnits * Math.max(intro.cycles, 1)
+  const renews: Record<string, string> = {
+    WEEKLY: " a week",
+    MONTHLY: " a month",
+    ANNUAL: " a year",
+  }
+  return `${length}-${unit} free trial, then ${pkg.product.priceString}${renews[typeOf(pkg)] ?? ""}`
+}
