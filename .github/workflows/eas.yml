@@ -6,6 +6,7 @@
 #        [eas build profile=production]
 #        [eas build app=carousel profile=preview platform=all]
 #        [eas update profile=preview]
+#        [eas watch build=<build id>]                 follow a build started elsewhere
 #      Builds started by a push wait for Expo and fail here if the build fails.
 # Needs one repository secret: EXPO_TOKEN (see README, "Build in the cloud").
 name: EAS build and update
@@ -81,7 +82,7 @@ jobs:
         env:
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          TAG="$(printf '%s' "$COMMIT_MESSAGE" | grep -oE '\[eas (build|update)( [a-z]+=[A-Za-z0-9:_-]+)*\]' | head -n 1 || true)"
+          TAG="$(printf '%s' "$COMMIT_MESSAGE" | grep -oE '\[eas (build|update|watch)( [a-z]+=[A-Za-z0-9:_-]+)*\]' | head -n 1 || true)"
           if [ -z "$TAG" ]; then
             echo "::error::Use [eas build ...] or [eas update ...] in the commit message."
             exit 1
@@ -89,21 +90,26 @@ jobs:
           set -f
           set -- $(printf '%s' "$TAG" | tr -d '[]')
           ACTION="$2"; shift 2
-          APP=template; PROFILE=preview; PLATFORM=ios; MESSAGE=""
+          APP=template; PROFILE=preview; PLATFORM=ios; BUILD_IDS=""
           for pair in "$@"; do
             case "$pair" in
               app=*) APP="${pair#app=}" ;;
               profile=*) PROFILE="${pair#profile=}" ;;
               platform=*) PLATFORM="${pair#platform=}" ;;
-              *) echo "::error::Unknown setting '$pair'. Use app=, profile= or platform=."; exit 1 ;;
+              build=*) BUILD_IDS="${pair#build=}" ;;
+              *) echo "::error::Unknown setting '$pair'. Use app=, profile=, platform= or build=."; exit 1 ;;
             esac
           done
           case "$PROFILE" in development|development:device|preview|production) ;; *) echo "::error::Unknown profile '$PROFILE'."; exit 1 ;; esac
           case "$PLATFORM" in ios|android|all) ;; *) echo "::error::Unknown platform '$PLATFORM'."; exit 1 ;; esac
           {
             echo "APP=$APP"; echo "ACTION=$ACTION"; echo "PROFILE=$PROFILE"; echo "PLATFORM=$PLATFORM"
-            echo "MESSAGE=Update from ${GITHUB_SHA::7}"; echo "WAIT=true"
+            echo "MESSAGE=Update from ${GITHUB_SHA::7}"; echo "WAIT=true"; echo "BUILD_IDS=$BUILD_IDS"
           } >> "$GITHUB_ENV"
+          if [ "$ACTION" = watch ] && ! printf '%s' "$BUILD_IDS" | grep -Eq '^[0-9a-f-]{36}$'; then
+            echo "::error::Use [eas watch build=<build id>]."
+            exit 1
+          fi
           echo "::notice::$ACTION for $APP, profile $PROFILE, platform $PLATFORM"
 
       - name: Check inputs and secret
@@ -146,8 +152,7 @@ jobs:
       - name: Start EAS build
         if: env.ACTION == 'build'
         working-directory: apps/${{ env.APP }}
-        # The build runs on Expo's servers and shows up at expo.dev. With WAIT=true this step
-        # also follows it and fails if it fails, so the result shows on the commit in GitHub.
+        # The build runs on Expo's servers and shows up at expo.dev.
         run: |
           if ! eas build --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --no-wait --json > builds.json 2> eas.log; then
             cat eas.log
@@ -155,35 +160,43 @@ jobs:
             exit 1
           fi
           cat eas.log builds.json
-          OWNER="$(node -p "require('./app.json').expo.owner || ''")"
-          SLUG="$(node -p "require('./app.json').expo.slug")"
-          IDS="$(node -p "require('./builds.json').map(b => b.id).join(' ')")"
-          for ID in $IDS; do
-            URL="https://expo.dev/accounts/$OWNER/projects/$SLUG/builds/$ID"
-            echo "::notice title=EAS build page::$URL"
-            echo "- [$PROFILE $PLATFORM build]($URL)" >> "$GITHUB_STEP_SUMMARY"
-          done
-          if [ "$WAIT" != "true" ]; then exit 0; fi
+          echo "BUILD_IDS=$(node -p "require('./builds.json').map(b => b.id).join(' ')")" >> "$GITHUB_ENV"
+
+      - name: Follow EAS build
+        # Push-started builds (and runs with "wait" ticked) follow the build and fail if it fails,
+        # so the result shows on the commit. [eas watch build=<id>] follows a build started elsewhere.
+        if: (env.ACTION == 'build' && env.WAIT == 'true') || env.ACTION == 'watch'
+        working-directory: apps/${{ env.APP }}
+        run: |
           FAILED=0
-          for ID in $IDS; do
+          for ID in $BUILD_IDS; do
             while true; do
+              if eas build:view "$ID" --json > build.json 2> view.log; then
+                read -r STATUS URL < <(node -p "const b=require('./build.json'); const p=b.project || b.app || {}; b.status + ' https://expo.dev/accounts/' + ((p.ownerAccount && p.ownerAccount.name) || require('./app.json').owner) + '/projects/' + (p.slug || require('./app.json').slug) + '/builds/' + b.id")
+                if [ -z "${SHOWN:-}" ]; then
+                  echo "::notice title=EAS build page::$URL"
+                  echo "- [${PROFILE:-EAS} build $ID]($URL)" >> "$GITHUB_STEP_SUMMARY"
+                  SHOWN=1
+                fi
+                case "$STATUS" in
+                  FINISHED)
+                    echo "::notice title=EAS build finished::$URL"
+                    echo "  - finished" >> "$GITHUB_STEP_SUMMARY"
+                    break ;;
+                  ERRORED|CANCELED)
+                    REASON="$(node -p "const b=require('./build.json'); (b.error && (b.error.errorCode + ': ' + b.error.message)) || b.status")"
+                    echo "::error title=EAS build $STATUS::$REASON"
+                    echo "  - $STATUS: $REASON" >> "$GITHUB_STEP_SUMMARY"
+                    FAILED=1
+                    break ;;
+                  *) echo "$ID: $STATUS" ;;
+                esac
+              else
+                cat view.log
+              fi
               sleep 60
-              eas build:view "$ID" --json > build.json 2>/dev/null || continue
-              STATUS="$(node -p "require('./build.json').status")"
-              case "$STATUS" in
-                FINISHED)
-                  echo "::notice title=EAS build finished::$ID"
-                  echo "  - finished" >> "$GITHUB_STEP_SUMMARY"
-                  break ;;
-                ERRORED|CANCELED)
-                  REASON="$(node -p "const b=require('./build.json'); (b.error && (b.error.errorCode + ': ' + b.error.message)) || b.status")"
-                  echo "::error title=EAS build $STATUS::$REASON"
-                  echo "  - $STATUS: $REASON" >> "$GITHUB_STEP_SUMMARY"
-                  FAILED=1
-                  break ;;
-                *) echo "$ID: $STATUS" ;;
-              esac
             done
+            unset SHOWN
           done
           exit $FAILED
 

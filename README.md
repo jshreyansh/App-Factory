@@ -83,6 +83,7 @@ You can also start one by pushing a commit, on any branch, with a tag in its mes
 | `[eas build profile=production]` | Production iOS build of `template` |
 | `[eas build app=carousel profile=preview platform=all]` | Any app, profile and platform |
 | `[eas update profile=preview]` | Over-the-air update to the `preview` channel |
+| `[eas watch build=<build id>]` | Follows a build started elsewhere and shows its result on the commit |
 
 A build started this way waits for Expo and the run fails if the build fails, so the result shows on the commit. The **Run workflow** button only appears once the workflow file is on `main`; the commit tag works on any branch.
 
