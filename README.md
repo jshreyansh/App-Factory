@@ -7,6 +7,7 @@ One monorepo for shipping an iOS app a week. Every app starts from the same temp
 ```
 apps/
   template/          Ignite (Expo SDK 55, React Native 0.83) starter that every app is copied from
+  carousel/          Week 1: Carousel Studio, a seamless Instagram carousel maker (see apps/carousel/SPEC.md)
 packages/
   paywall/           RevenueCat paywall: subscriptions, one-time unlocks, or both
   auth/              Supabase sign-in (Apple + email code), user profile, account deletion

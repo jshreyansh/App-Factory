@@ -15,6 +15,223 @@ importers:
         specifier: ~5.9.3
         version: 5.9.3
 
+  apps/carousel:
+    dependencies:
+      '@app-factory/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
+      '@app-factory/paywall':
+        specifier: workspace:*
+        version: link:../../packages/paywall
+      '@expo-google-fonts/dm-serif-display':
+        specifier: ^0.4.2
+        version: 0.4.2
+      '@expo-google-fonts/space-grotesk':
+        specifier: ^0.4.0
+        version: 0.4.1
+      '@expo/metro-runtime':
+        specifier: ~55.0.6
+        version: 55.0.12(@expo/dom-webview@55.0.6)(expo@55.0.5)(react-dom@19.2.0(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      '@react-navigation/bottom-tabs':
+        specifier: ^7.2.0
+        version: 7.22.1(@react-navigation/native@7.5.3(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(react-native-safe-area-context@5.6.2(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(react-native-screens@4.23.0(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      '@react-navigation/native':
+        specifier: ^7.0.14
+        version: 7.5.3(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      '@react-navigation/native-stack':
+        specifier: ^7.2.0
+        version: 7.21.2(@react-navigation/native@7.5.3(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(react-native-safe-area-context@5.6.2(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(react-native-screens@4.23.0(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      '@supabase/supabase-js':
+        specifier: ^2.120.1
+        version: 2.120.1
+      apisauce:
+        specifier: 3.1.1
+        version: 3.1.1
+      date-fns:
+        specifier: ^4.1.0
+        version: 4.4.0
+      expo:
+        specifier: 55.0.5
+        version: 55.0.5(@babel/core@7.29.20)(@expo/dom-webview@55.0.6)(@expo/metro-runtime@55.0.12)(react-dom@19.2.0(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
+      expo-apple-authentication:
+        specifier: ~55.0.17
+        version: 55.0.17(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))
+      expo-application:
+        specifier: ~55.0.8
+        version: 55.0.19(expo@55.0.5)
+      expo-build-properties:
+        specifier: ~55.0.9
+        version: 55.0.18(expo@55.0.5)
+      expo-crypto:
+        specifier: ~55.0.19
+        version: 55.0.19(expo@55.0.5)
+      expo-dev-client:
+        specifier: ~55.0.11
+        version: 55.0.41(expo@55.0.5)
+      expo-font:
+        specifier: ~55.0.4
+        version: 55.0.8(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      expo-image-picker:
+        specifier: ~55.0.24
+        version: 55.0.24(expo@55.0.5)
+      expo-linking:
+        specifier: ~55.0.7
+        version: 55.0.17(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      expo-localization:
+        specifier: ~55.0.8
+        version: 55.0.19(expo@55.0.5)(react@19.2.0)
+      expo-media-library:
+        specifier: ~55.0.21
+        version: 55.0.21(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))
+      expo-splash-screen:
+        specifier: ~55.0.10
+        version: 55.0.25(expo@55.0.5)(typescript@5.9.3)
+      expo-system-ui:
+        specifier: ~55.0.9
+        version: 55.0.22(expo@55.0.5)(react-native-web@0.21.4(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))
+      expo-updates:
+        specifier: ~55.0.33
+        version: 55.0.33(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      i18next:
+        specifier: ^23.14.0
+        version: 23.16.8
+      intl-pluralrules:
+        specifier: ^2.0.1
+        version: 2.0.1
+      react:
+        specifier: 19.2.0
+        version: 19.2.0
+      react-dom:
+        specifier: 19.2.0
+        version: 19.2.0(react@19.2.0)
+      react-i18next:
+        specifier: ^15.0.1
+        version: 15.7.4(i18next@23.16.8)(react-dom@19.2.0(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
+      react-native:
+        specifier: 0.83.2
+        version: 0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0)
+      react-native-drawer-layout:
+        specifier: ^4.0.1
+        version: 4.2.14(react-native-gesture-handler@2.30.1(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(react-native-reanimated@4.2.1(react-native-worklets@0.7.2(@babel/core@7.29.20)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      react-native-edge-to-edge:
+        specifier: ~1.6.1
+        version: 1.6.2(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      react-native-gesture-handler:
+        specifier: ~2.30.0
+        version: 2.30.1(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      react-native-keyboard-controller:
+        specifier: 1.20.7
+        version: 1.20.7(react-native-reanimated@4.2.1(react-native-worklets@0.7.2(@babel/core@7.29.20)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      react-native-mmkv:
+        specifier: 3.3.3
+        version: 3.3.3(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      react-native-purchases:
+        specifier: 11.1.1
+        version: 11.1.1(react-native-web@0.21.4(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      react-native-purchases-ui:
+        specifier: 11.1.1
+        version: 11.1.1(react-native-purchases@11.1.1(react-native-web@0.21.4(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(react-native-web@0.21.4(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      react-native-reanimated:
+        specifier: 4.2.1
+        version: 4.2.1(react-native-worklets@0.7.2(@babel/core@7.29.20)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      react-native-safe-area-context:
+        specifier: ~5.6.2
+        version: 5.6.2(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      react-native-screens:
+        specifier: ~4.23.0
+        version: 4.23.0(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      react-native-url-polyfill:
+        specifier: ^3.0.0
+        version: 3.0.0(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))
+      react-native-view-shot:
+        specifier: 4.0.3
+        version: 4.0.3(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      react-native-web:
+        specifier: ~0.21.0
+        version: 0.21.4(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
+      react-native-worklets:
+        specifier: 0.7.2
+        version: 0.7.2(@babel/core@7.29.20)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      setimmediate:
+        specifier: ^1.0.5
+        version: 1.0.5
+    devDependencies:
+      '@babel/core':
+        specifier: ^7.20.0
+        version: 7.29.20
+      '@babel/preset-env':
+        specifier: ^7.20.0
+        version: 7.29.20(@babel/core@7.29.20)
+      '@babel/runtime':
+        specifier: ^7.20.0
+        version: 7.29.20
+      '@testing-library/react-native':
+        specifier: ^13.2.0
+        version: 13.3.3(jest@29.7.0(@types/node@26.6.12))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react-test-renderer@19.2.0(react@19.2.0))(react@19.2.0)
+      '@types/jest':
+        specifier: ^29.5.14
+        version: 29.5.14
+      '@types/react':
+        specifier: ~19.2.10
+        version: 19.2.18
+      babel-jest:
+        specifier: ^29.2.1
+        version: 29.7.0(@babel/core@7.29.20)
+      dependency-cruiser:
+        specifier: ^17.0.2
+        version: 17.4.3
+      eslint:
+        specifier: ^8.57.0
+        version: 8.57.1
+      eslint-config-expo:
+        specifier: ~55.0.0
+        version: 55.0.1(eslint@8.57.1)(typescript@5.9.3)
+      eslint-config-prettier:
+        specifier: ^9.1.0
+        version: 9.1.2(eslint@8.57.1)
+      eslint-plugin-prettier:
+        specifier: ^5.2.1
+        version: 5.5.7(eslint-config-prettier@9.1.2(eslint@8.57.1))(eslint@8.57.1)(prettier@3.10.3)
+      eslint-plugin-react-native:
+        specifier: ^4.1.0
+        version: 4.1.0(eslint@8.57.1)
+      eslint-plugin-reactotron:
+        specifier: ^0.1.2
+        version: 0.1.9(reactotron-core-client@2.10.0)
+      jest:
+        specifier: ~29.7.0
+        version: 29.7.0(@types/node@26.6.12)
+      jest-expo:
+        specifier: ~55.0.9
+        version: 55.0.22(@babel/core@7.29.20)(expo@55.0.5)(jest@29.7.0(@types/node@26.6.12))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
+      prettier:
+        specifier: ^3.3.3
+        version: 3.10.3
+      react-test-renderer:
+        specifier: 19.2.0
+        version: 19.2.0(react@19.2.0)
+      reactotron-core-client:
+        specifier: ^2.9.4
+        version: 2.10.0
+      reactotron-react-js:
+        specifier: ^3.3.11
+        version: 3.3.17
+      reactotron-react-native:
+        specifier: ^5.0.5
+        version: 5.3.1(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))
+      reactotron-react-native-mmkv:
+        specifier: ^0.2.6
+        version: 0.2.9(react-native-mmkv@3.3.3(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0))(reactotron-core-client@2.10.0)
+      ts-jest:
+        specifier: ^29.1.1
+        version: 29.4.15(@babel/core@7.29.20)(@jest/transform@29.7.0)(@jest/types@29.6.3)(babel-jest@29.7.0(@babel/core@7.29.20))(jest-util@29.7.0)(jest@29.7.0(@types/node@26.6.12))(typescript@5.9.3)
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.16
+      typescript:
+        specifier: ~5.9.2
+        version: 5.9.3
+
   apps/template:
     dependencies:
       '@app-factory/auth':
@@ -1196,6 +1413,9 @@ packages:
     resolution: {integrity: sha512-d9zaMRSTIKDLhctzH12MtXvJKSSUhaHcjV+2Z+GK+EEY7XKpP5yR4x+N3TAcHTcu963nIr+TMcCb4DBCYX1z6Q==}
     engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
 
+  '@expo-google-fonts/dm-serif-display@0.4.2':
+    resolution: {integrity: sha512-onlO8xAzsgMbKcwUE+fAgJ5AFHhk06VtaDN7eQOJwjV65QIciDKTiSNu1ymHc4m6g/x6D9OqPIYPXdTNIfaEaA==}
+
   '@expo-google-fonts/space-grotesk@0.4.1':
     resolution: {integrity: sha512-ZVQYw4Ok/pgcSJiufP8oRZE3AVxS9xtmKEUfsurbHkHNdMc/GA1gDXP9G4Cr7KL4KqSc0haexR2TuMigotCn4Q==}
 
@@ -2211,6 +2431,10 @@ packages:
     resolution: {integrity: sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==}
     engines: {node: 18 || 20 || >=22}
 
+  base64-arraybuffer@1.0.2:
+    resolution: {integrity: sha512-I3yl4r9QB5ZRY3XuJVEPfc2XhZO6YweFPI+UovAzn+8/hb3oJ6lnysaFcjVpkCPfVWFUDvoZ8kmVDP7WyRtYtQ==}
+    engines: {node: '>= 0.6.0'}
+
   base64-js@1.5.1:
     resolution: {integrity: sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==}
 
@@ -2438,6 +2662,9 @@ packages:
 
   css-in-js-utils@3.1.0:
     resolution: {integrity: sha512-fJAcud6B3rRu+KHYk+Bwf+WFL2MDCJJ1XG9x137tJQ0xYxor7XziQtuGFbWNdqrvF4Tk26O3H73nfVqXt/fW1A==}
+
+  css-line-break@2.1.0:
+    resolution: {integrity: sha512-FHcKFCZcAha3LwfVBhCQbW2nCNbkZXn7KVUJcsT5/P8YmfsVja0FMPJr0B903j/E69HUphKiV9iQArX8SDYA4w==}
 
   cssom@0.3.8:
     resolution: {integrity: sha512-b0tGHbfegbhPJpxpiBPU2sCkigAqtM9O121le6bbOlgyV+NyGyCmVfJ6QW9eRjz8CpNfWEOYBIMIGRYkLwsIYg==}
@@ -2926,6 +3153,16 @@ packages:
       react: '*'
       react-native: '*'
 
+  expo-image-loader@55.0.1:
+    resolution: {integrity: sha512-o8gCo1j59XpXDh0/llgNYPcnfecYQhafQAO0yw5pb+kukPizvNoEqea8tFQIIQmNYqxd6Ljgs7lLXed0gXpOdQ==}
+    peerDependencies:
+      expo: '*'
+
+  expo-image-picker@55.0.24:
+    resolution: {integrity: sha512-scbtvQIgiqiOxQx/lFEocJkWPzYANHjwFLnzfKjdZNWh3RJjjMmtHaEoeu7lM9RzqE3EwF+JQecgy+FATXNfiQ==}
+    peerDependencies:
+      expo: '*'
+
   expo-json-utils@55.0.2:
     resolution: {integrity: sha512-QJMOZOPOG7CTnKcrdVaiummn2va1MCO56z++eyWkDv3GBRODldM6MFMDf/jTREWthFc2Nxo6TuyWRrEV9S6n/Q==}
 
@@ -2951,6 +3188,12 @@ packages:
     resolution: {integrity: sha512-Eu27Ia6v2Ev4i7AoswypTcqhWTKmyjd8t8cwznK3HkDQqhfHsAQIeBxSwiLmErS25iD5NsQ4C3+w/2TZdLABhQ==}
     peerDependencies:
       expo: '*'
+
+  expo-media-library@55.0.21:
+    resolution: {integrity: sha512-3bUYbF/YQibRWUsCVY7HavzqUtmrPTFDZoaa8x6t7oXkZFMmj1MQPmkrIQD1nV04rxNh1iN3iGBdRf8+epiJTw==}
+    peerDependencies:
+      expo: '*'
+      react-native: '*'
 
   expo-modules-autolinking@55.0.8:
     resolution: {integrity: sha512-nrWB1pkNp7bR8ECUTgYUiJ2Pyh6AvxCBXZ+lyPlfl1TzEIGhwU1Yqr+d78eJDueXaW+9zKeE0HqrTZoLS3ve4A==}
@@ -3281,6 +3524,10 @@ packages:
 
   html-parse-stringify@3.1.0:
     resolution: {integrity: sha512-E0oAXcELOtsXe+BmpJ2EZyedbldPpriV5vICzEuo6xjC/D1lDukOI7KrpfQGF2Qc4wWEy0nk3bFORS2K5ZAhFQ==}
+
+  html2canvas@1.4.1:
+    resolution: {integrity: sha512-fPU6BHNpsyIhr8yyMpTLLxAbkaK8ArIBcmZIRiBLiDhjeqvXolaEmDGmELFuX9I4xDcaKKcJl+TKZLqruBbmWA==}
+    engines: {node: '>=8.0.0'}
 
   http-errors@2.0.1:
     resolution: {integrity: sha512-4FbRdAX+bSdmo4AUFuS0WNiPz8NgFt+r8ThgNWmlrjQjt1Q7ZR9+zTlce2859x4KSXrwIsaeTqDoKQmtP8pLmQ==}
@@ -4606,6 +4853,12 @@ packages:
     peerDependencies:
       react-native: '*'
 
+  react-native-view-shot@4.0.3:
+    resolution: {integrity: sha512-USNjYmED7C0me02c1DxKA0074Hw+y/nxo+xJKlffMvfUWWzL5ELh/TJA/pTnVqFurIrzthZDPtDM7aBFJuhrHQ==}
+    peerDependencies:
+      react: '*'
+      react-native: '*'
+
   react-native-web@0.21.4:
     resolution: {integrity: sha512-77B6KlalB4osNIck91TNFixPkYPsTbuNEvw8P7IV+4v4/5wZSBRKZnw0Zhx6YjuauDTz71gc8IW+fVhcBMjr5A==}
     peerDependencies:
@@ -5093,6 +5346,9 @@ packages:
     resolution: {integrity: sha512-cAGWPIyOHU6zlmg88jwm7VRyXnMN7iV68OGAbYDk/Mh/xC/pzVPlQtY6ngoIH/5/tciuhGfvESU8GrHrcxD56w==}
     engines: {node: '>=8'}
 
+  text-segmentation@1.0.3:
+    resolution: {integrity: sha512-iOiPUo/BGnZ6+54OsWxZidGCsdU8YbE4PSpdPinp7DeMtUJNJBoJ/ouUSTJjHkh1KntHaltHl/gDs2FC4i5+Nw==}
+
   text-table@0.2.0:
     resolution: {integrity: sha512-N+8UisAXDGk8PFXP4HAzVR9nbfmVJ3zYLAWiTIoqC5v5isinhr+r5uaO8+7r3BMfuNIufIsA7RdpVgacC2cSpw==}
 
@@ -5293,6 +5549,9 @@ packages:
   utils-merge@1.0.1:
     resolution: {integrity: sha512-pMZTvIkT1d+TFGvDOqodOclx0QWkkgi6Tdoa8gC8ffGAAqz9pzPTZWAybbsHHoED/ztMtkv/VoYTYyShUn81hA==}
     engines: {node: '>= 0.4.0'}
+
+  utrie@1.0.2:
+    resolution: {integrity: sha512-1MLa5ouZiOmQzUbjbu9VmjLzn1QLXBhwpUa7kdLUQK+KQ5KA9I1vk5U4YHe/X2Ch7PYnJfWuWT+VbuxbGwljhw==}
 
   v8-to-istanbul@9.3.0:
     resolution: {integrity: sha512-kiGUalWN+rgBJ/1OHZsBtU4rXZOfj/7rKQxULKlIzwzQSvMJUUNgPwJEEh7gU6xEVxC0ahoOBvN2YI8GH6FNgA==}
@@ -6544,6 +6803,8 @@ snapshots:
       - supports-color
 
   '@eslint/js@8.57.1': {}
+
+  '@expo-google-fonts/dm-serif-display@0.4.2': {}
 
   '@expo-google-fonts/space-grotesk@0.4.1': {}
 
@@ -8001,6 +8262,8 @@ snapshots:
 
   balanced-match@4.0.4: {}
 
+  base64-arraybuffer@1.0.2: {}
+
   base64-js@1.5.1: {}
 
   baseline-browser-mapping@2.11.44: {}
@@ -8250,6 +8513,10 @@ snapshots:
   css-in-js-utils@3.1.0:
     dependencies:
       hyphenate-style-name: 1.1.0
+
+  css-line-break@2.1.0:
+    dependencies:
+      utrie: 1.0.2
 
   cssom@0.3.8: {}
 
@@ -8892,6 +9159,15 @@ snapshots:
       react: 19.2.0
       react-native: 0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0)
 
+  expo-image-loader@55.0.1(expo@55.0.5):
+    dependencies:
+      expo: 55.0.5(@babel/core@7.29.20)(@expo/dom-webview@55.0.6)(@expo/metro-runtime@55.0.12)(react-dom@19.2.0(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
+
+  expo-image-picker@55.0.24(expo@55.0.5):
+    dependencies:
+      expo: 55.0.5(@babel/core@7.29.20)(@expo/dom-webview@55.0.6)(@expo/metro-runtime@55.0.12)(react-dom@19.2.0(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
+      expo-image-loader: 55.0.1(expo@55.0.5)
+
   expo-json-utils@55.0.2: {}
 
   expo-keep-awake@55.0.8(expo@55.0.5)(react@19.2.0):
@@ -8919,6 +9195,11 @@ snapshots:
     dependencies:
       expo: 55.0.5(@babel/core@7.29.20)(@expo/dom-webview@55.0.6)(@expo/metro-runtime@55.0.12)(react-dom@19.2.0(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
       expo-json-utils: 55.0.2
+
+  expo-media-library@55.0.21(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0)):
+    dependencies:
+      expo: 55.0.5(@babel/core@7.29.20)(@expo/dom-webview@55.0.6)(@expo/metro-runtime@55.0.12)(react-dom@19.2.0(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
+      react-native: 0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0)
 
   expo-modules-autolinking@55.0.8(typescript@5.9.3):
     dependencies:
@@ -9295,6 +9576,11 @@ snapshots:
   html-parse-stringify@3.1.0:
     dependencies:
       void-elements: 3.1.0
+
+  html2canvas@1.4.1:
+    dependencies:
+      css-line-break: 2.1.0
+      text-segmentation: 1.0.3
 
   http-errors@2.0.1:
     dependencies:
@@ -11014,6 +11300,12 @@ snapshots:
     dependencies:
       react-native: 0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0)
 
+  react-native-view-shot@4.0.3(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0):
+    dependencies:
+      html2canvas: 1.4.1
+      react: 19.2.0
+      react-native: 0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0)
+
   react-native-web@0.21.4(react-dom@19.2.0(react@19.2.0))(react@19.2.0):
     dependencies:
       '@babel/runtime': 7.29.20
@@ -11601,6 +11893,10 @@ snapshots:
       glob: 7.2.3
       minimatch: 3.1.5
 
+  text-segmentation@1.0.3:
+    dependencies:
+      utrie: 1.0.2
+
   text-table@0.2.0: {}
 
   throat@5.0.0: {}
@@ -11812,6 +12108,10 @@ snapshots:
       react: 19.2.0
 
   utils-merge@1.0.1: {}
+
+  utrie@1.0.2:
+    dependencies:
+      base64-arraybuffer: 1.0.2
 
   v8-to-istanbul@9.3.0:
     dependencies:

@@ -149,6 +149,21 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Link a new app to its Expo project
+        # A new app has no Expo project id yet. Create (or find) it under the app.json owner,
+        # set up its update URL, and print both so they can be committed to app.json.
+        if: env.ACTION != 'watch'
+        working-directory: apps/${{ env.APP }}
+        run: |
+          if node -e "process.exit(require('./app.json').extra?.eas?.projectId ? 0 : 1)"; then
+            exit 0
+          fi
+          eas init --non-interactive --force
+          eas update:configure --non-interactive --platform all || true
+          ID="$(node -p "require('./app.json').extra.eas.projectId")"
+          echo "::notice title=New Expo project for $APP::projectId $ID. Commit extra.eas.projectId and updates.url (https://u.expo.dev/$ID) to apps/$APP/app.json."
+          echo "- New Expo project for \`$APP\`: \`$ID\`" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Start EAS build
         if: env.ACTION == 'build'
         working-directory: apps/${{ env.APP }}
