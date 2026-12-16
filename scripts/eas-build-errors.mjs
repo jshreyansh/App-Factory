@@ -8,7 +8,8 @@
 import { readFileSync } from "node:fs"
 
 const build = JSON.parse(readFileSync(process.argv[2] ?? "build.json", "utf8"))
-const ERROR = /(error|failed|fatal|❌)/i
+// Compiler and fastlane failures, not compiler flags like -Werror.
+const ERROR = /(\berror:|\bfatal error\b|❌|\*\* (BUILD|ARCHIVE) FAILED|The following build commands failed|exited with|Killed|Terminated)/i
 const MAX_LINES = 120
 
 async function text(url) {
@@ -31,6 +32,8 @@ function lines(body) {
     }
   })
 }
+
+console.log(`Log sources in build.json: logFiles=${(build.logFiles ?? []).length}, xcode=${Boolean(build.artifacts?.xcodeBuildLogsUrl)}`)
 
 const sources = [
   ...(build.logFiles ?? []).map((url) => ["Build log", url]),
