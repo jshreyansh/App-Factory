@@ -3,6 +3,7 @@ import { Alert, Linking, StyleSheet, View } from "react-native"
 import * as Application from "expo-application"
 import { useAuth } from "@app-factory/auth"
 import { useEntitlement, usePaywall } from "@app-factory/paywall"
+import { useOtaUpdates } from "@app-factory/updates"
 import {
   BrandGradient,
   Icon,
@@ -24,6 +25,7 @@ interface SettingsScreenProps extends AppStackScreenProps<"Settings"> {}
 export const SettingsScreen: FC<SettingsScreenProps> = function SettingsScreen({ navigation }) {
   const { isActive } = useEntitlement()
   const { restore, configured } = usePaywall()
+  const updates = useOtaUpdates()
   const { enabled: authEnabled, isSignedIn, user, signOut, deleteAccount } = useAuth()
 
   async function onRestore() {
@@ -153,6 +155,10 @@ export const SettingsScreen: FC<SettingsScreenProps> = function SettingsScreen({
 
         <Text variant="caption" tone="muted" align="center">
           {factoryConfig.displayName} {Application.nativeApplicationVersion ?? "1.0.0"}
+          {Application.nativeBuildVersion ? ` (${Application.nativeBuildVersion})` : ""}
+        </Text>
+        <Text variant="caption" tone="muted" align="center" className="-mt-6">
+          {updates.info.label}
         </Text>
       </View>
     </Screen>

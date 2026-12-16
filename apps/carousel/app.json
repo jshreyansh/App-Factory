@@ -8,7 +8,7 @@
   "icon": "./assets/images/app-icon-all.png",
   "updates": {
     "fallbackToCacheTimeout": 0,
-    "checkAutomatically": "ON_LOAD",
+    "checkAutomatically": "NEVER",
     "url": "https://u.expo.dev/82794184-501a-41ac-af3e-9df59e004844"
   },
   "newArchEnabled": true,
@@ -60,10 +60,10 @@
     [
       "expo-splash-screen",
       {
-        "image": "./assets/images/app-icon-android-adaptive-foreground.png",
-        "imageWidth": 300,
+        "image": "./assets/images/splash-icon.png",
+        "imageWidth": 180,
         "resizeMode": "contain",
-        "backgroundColor": "#F4EFE7"
+        "backgroundColor": "#0D051C"
       }
     ],
     [
@@ -109,7 +109,7 @@
     }
   },
   "runtimeVersion": {
-    "policy": "appVersion"
+    "policy": "fingerprint"
   },
   "owner": "jshreyansh34"
 }

@@ -3,6 +3,7 @@
  * scripts/new-app.mjs fills in the slug and name when you create a new app.
  */
 import type { PaywallConfig, PaywallPresentation, PurchaseMode } from "@app-factory/paywall"
+import type { OtaConfig } from "@app-factory/updates"
 
 import { env } from "./config/env"
 
@@ -25,6 +26,14 @@ export const factoryConfig = {
     presentation: "custom" as PaywallPresentation,
     devUnlock: env.devUnlock,
   } satisfies PaywallConfig,
+
+  /** Over-the-air updates: see packages/updates/README.md. */
+  updates: {
+    /** How long launch may wait for a fresh update before opening the app as it is. */
+    launchWaitMs: 2500,
+    /** Shown for a moment while the app restarts into an update; match the splash. */
+    reloadScreen: { backgroundColor: "#0D051C" },
+  } satisfies OtaConfig,
 
   /** Apple requires these links on subscription paywalls. Replace before release. */
   links: {

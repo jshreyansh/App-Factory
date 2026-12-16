@@ -24,6 +24,7 @@ import { useFonts } from "expo-font"
 import * as Linking from "expo-linking"
 import { AuthProvider, useAuth } from "@app-factory/auth"
 import { PaywallProvider, usePurchasesUser } from "@app-factory/paywall"
+import { OtaUpdates } from "@app-factory/updates"
 import { UIProvider } from "@app-factory/ui"
 import { KeyboardProvider } from "react-native-keyboard-controller"
 import { initialWindowMetrics, SafeAreaProvider } from "react-native-safe-area-context"
@@ -98,6 +99,7 @@ export function App() {
 
   // otherwise, we're ready to render the app
   return (
+    <OtaUpdates config={factoryConfig.updates}>
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <UIProvider appearance="light">
         <KeyboardProvider>
@@ -116,5 +118,6 @@ export function App() {
         </KeyboardProvider>
       </UIProvider>
     </SafeAreaProvider>
+    </OtaUpdates>
   )
 }

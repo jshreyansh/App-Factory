@@ -34,6 +34,7 @@
     "@app-factory/auth": "workspace:*",
     "@app-factory/paywall": "workspace:*",
     "@app-factory/ui": "workspace:*",
+    "@app-factory/updates": "workspace:*",
     "@expo-google-fonts/dm-serif-display": "^0.4.2",
     "@expo-google-fonts/instrument-serif": "^0.4.1",
     "@expo-google-fonts/manrope": "^0.4.3",
