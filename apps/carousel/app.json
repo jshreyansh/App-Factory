@@ -8,7 +8,8 @@
   "icon": "./assets/images/app-icon-all.png",
   "updates": {
     "fallbackToCacheTimeout": 0,
-    "checkAutomatically": "ON_LOAD"
+    "checkAutomatically": "ON_LOAD",
+    "url": "https://u.expo.dev/82794184-501a-41ac-af3e-9df59e004844"
   },
   "newArchEnabled": true,
   "jsEngine": "hermes",
@@ -102,6 +103,9 @@
   "extra": {
     "ignite": {
       "version": "11.5.0"
+    },
+    "eas": {
+      "projectId": "82794184-501a-41ac-af3e-9df59e004844"
     }
   },
   "runtimeVersion": {
