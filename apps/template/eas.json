@@ -1,38 +1,47 @@
 {
   "cli": {
-    "version": ">= 3.15.1"
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
   },
   "build": {
+    "base": {
+      "pnpm": "10.28.0"
+    },
     "development": {
-      "extends": "production",
+      "extends": "base",
+      "developmentClient": true,
       "distribution": "internal",
-      "android": {
-        "gradleCommand": ":app:assembleDebug"
-      },
+      "channel": "development",
+      "environment": "development",
       "ios": {
         "buildConfiguration": "Debug",
         "simulator": true
+      },
+      "android": {
+        "gradleCommand": ":app:assembleDebug"
       }
     },
     "development:device": {
       "extends": "development",
-      "distribution": "internal",
       "ios": {
-        "buildConfiguration": "Debug",
         "simulator": false
       }
     },
     "preview": {
-      "extends": "production",
+      "extends": "base",
       "distribution": "internal",
-      "ios": { "simulator": true },
-      "android": { "buildType": "apk" }
+      "channel": "preview",
+      "environment": "preview",
+      "android": {
+        "buildType": "apk"
+      }
     },
-    "preview:device": {
-      "extends": "preview",
-      "ios": { "simulator": false }
-    },
-    "production": {}
+    "production": {
+      "extends": "base",
+      "channel": "production",
+      "environment": "production",
+      "autoIncrement": true
+    }
   },
   "submit": {
     "production": {}

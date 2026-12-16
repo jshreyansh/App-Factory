@@ -100,6 +100,10 @@ Next:
   cp apps/${slug}/.env.example apps/${slug}/.env   # then fill in the keys
   cd apps/${slug} && pnpm ios                     # builds a dev client on the iOS simulator
 
+For cloud builds, run once in apps/${slug}: eas init, eas update:configure,
+eas credentials --platform ios, and add its EXPO_PUBLIC_ keys with eas env:create
+(see "Build in the cloud" in the README).
+
 Before release: add ${bundleId} to the Supabase Apple provider's client IDs,
 create the app in App Store Connect and RevenueCat, and replace the terms/privacy links
 in app/factory.config.ts.`)

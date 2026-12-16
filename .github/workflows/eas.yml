@@ -1,0 +1,103 @@
+# Starts Expo (EAS) cloud builds and over-the-air updates from GitHub, so no Mac is needed.
+# Run it from the Actions tab: "EAS build and update" > Run workflow.
+# Needs one repository secret: EXPO_TOKEN (see README, "Build in the cloud").
+name: EAS build and update
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: "App folder under apps/ (for example: template, carousel)"
+        required: true
+        default: template
+      action:
+        description: "build = new binary (needed for native changes); update = push JS and assets to existing builds"
+        required: true
+        type: choice
+        options: [build, update]
+        default: build
+      profile:
+        description: "Build profile and update channel"
+        required: true
+        type: choice
+        options: [development, development:device, preview, production]
+        default: preview
+      platform:
+        description: "Platform"
+        required: true
+        type: choice
+        options: [ios, android, all]
+        default: ios
+      message:
+        description: "Update message (only for action = update)"
+        required: false
+        default: ""
+
+concurrency:
+  group: eas-${{ github.event.inputs.app }}-${{ github.event.inputs.action }}-${{ github.event.inputs.profile }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  eas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      APP: ${{ inputs.app }}
+      ACTION: ${{ inputs.action }}
+      PROFILE: ${{ inputs.profile }}
+      PLATFORM: ${{ inputs.platform }}
+      MESSAGE: ${{ inputs.message }}
+    steps:
+      - name: Check inputs and secret
+        env:
+          HAS_TOKEN: ${{ secrets.EXPO_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::error::Add the EXPO_TOKEN repository secret first (see README, 'Build in the cloud')."
+            exit 1
+          fi
+          if ! printf '%s' "$APP" | grep -Eq '^[a-z][a-z0-9-]*$'; then
+            echo "::error::app must be a folder name under apps/, like 'template'."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - name: Check the app folder exists
+        run: |
+          if [ ! -f "apps/$APP/eas.json" ]; then
+            echo "::error::apps/$APP/eas.json not found."
+            exit 1
+          fi
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Start EAS build
+        if: env.ACTION == 'build'
+        working-directory: apps/${{ inputs.app }}
+        # --no-wait: GitHub only starts the build; it runs on Expo's servers and shows up at expo.dev.
+        run: eas build --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --no-wait
+
+      - name: Publish EAS update
+        if: env.ACTION == 'update'
+        working-directory: apps/${{ inputs.app }}
+        run: |
+          CHANNEL="${PROFILE%%:*}"
+          MSG="${MESSAGE:-Update from ${GITHUB_SHA::7}}"
+          eas update --channel "$CHANNEL" --environment "$CHANNEL" --platform "$PLATFORM" --message "$MSG" --non-interactive

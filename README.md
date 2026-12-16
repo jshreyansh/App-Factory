@@ -29,8 +29,10 @@ The shared packages are plain TypeScript source. Apps import them as `@app-facto
 pnpm install
 cp apps/template/.env.example apps/template/.env   # fill in keys, or leave blank to run without them
 cd apps/template
-pnpm ios                                           # builds and opens the dev client on the iOS simulator
+pnpm ios                                           # on a Mac: builds and opens the dev client on the iOS simulator
 ```
+
+No Mac? Build in Expo's cloud instead (next section but one).
 
 With no keys the template still runs: sign-in and payments show "not set up yet" instead of crashing. Set `EXPO_PUBLIC_DEV_UNLOCK=true` to build paid features before RevenueCat is ready.
 
@@ -44,20 +46,20 @@ cp apps/carousel/.env.example apps/carousel/.env
 
 `--mode` is `subscription`, `one_time` or `both`. The script sets the app name, slug, scheme, bundle id and paywall mode. Everything else that's app-specific lives in `apps/<slug>/app/factory.config.ts`:
 
-| Setting | What it does |
-| --- | --- |
-| `appSlug` | Short id saved on each user's profile as `signup_app` |
-| `auth.required` | `true` makes users sign in before using the app; `false` offers sign-in from the home screen |
-| `paywall.mode` | Which products the built-in paywall shows |
+| Setting                | What it does                                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `appSlug`              | Short id saved on each user's profile as `signup_app`                                                               |
+| `auth.required`        | `true` makes users sign in before using the app; `false` offers sign-in from the home screen                        |
+| `paywall.mode`         | Which products the built-in paywall shows                                                                           |
 | `paywall.presentation` | `"custom"` for the built-in `<Paywall />` screen, `"revenuecat"` for a paywall designed in the RevenueCat dashboard |
-| `links` | Terms and privacy URLs (Apple requires both on subscription paywalls) |
+| `links`                | Terms and privacy URLs (Apple requires both on subscription paywalls)                                               |
 
 Then build the app's real screens in `apps/<slug>/app/screens`. In any screen:
 
 ```tsx
-const { isActive } = useEntitlement()            // has this user paid?
-const { presentPaywallIfNeeded } = usePaywall()  // show the paywall
-const { user, signInWithApple } = useAuth()      // who is signed in
+const { isActive } = useEntitlement() // has this user paid?
+const { presentPaywallIfNeeded } = usePaywall() // show the paywall
+const { user, signInWithApple } = useAuth() // who is signed in
 ```
 
 ## Accounts and keys you set up once
@@ -67,7 +69,44 @@ Nothing in this repo creates accounts or holds real keys. Keys go in each app's 
 1. **Supabase**: create one project for the whole factory, run the migration and deploy the function. Steps are in [backend/README.md](backend/README.md).
 2. **RevenueCat**: create a project, add each iOS app, create an entitlement (default id `pro`), add products to an offering and mark it current. Put the app's public iOS key in `EXPO_PUBLIC_REVENUECAT_IOS_KEY`. See [packages/paywall/README.md](packages/paywall/README.md).
 3. **App Store Connect**: create the app with its bundle id, create the subscriptions or non-consumable product, and connect the app to RevenueCat with an In-App Purchase key.
-4. **Expo / EAS** (optional): `eas build` for cloud builds; the template's `eas.json` already has dev, preview and production profiles.
+4. **Expo (EAS)**: cloud builds and over-the-air updates. See the next section.
+
+## Build in the cloud (no Mac needed)
+
+iOS builds run on Expo's servers (EAS Build), and JavaScript-only changes reach installed apps as over-the-air updates (EAS Update). You start both from GitHub: **Actions > EAS build and update > Run workflow**, then pick the app, `build` or `update`, the profile and the platform.
+
+| Profile              | What you get                                                 | Update channel |
+| -------------------- | ------------------------------------------------------------ | -------------- |
+| `development`        | Dev client for the iOS simulator                             | `development`  |
+| `development:device` | Dev client for your registered iPhone                        | `development`  |
+| `preview`            | Release-like build for registered iPhones                    | `preview`      |
+| `production`         | App Store / TestFlight build, build number goes up by itself | `production`   |
+
+A `build` is needed after native changes (new native package, app.json plugins, icon, version bump). Anything else can go out as an `update` to builds on the same channel and app version.
+
+### One-time setup on your laptop (per app)
+
+You need Node 22, pnpm and your Apple Developer account. Run these in the app's folder, for example `apps/template`:
+
+1. Create a free account at [expo.dev](https://expo.dev), then install the CLI and sign in:
+   ```sh
+   npm install -g eas-cli
+   eas login
+   ```
+2. From the repo root run `pnpm install`, then `cd apps/<slug>`.
+3. `eas init` creates the Expo project and writes its id into `app.json`.
+4. `eas update:configure` adds the update URL to `app.json`. Commit both `app.json` changes.
+5. `eas credentials --platform ios`: sign in with your own Apple account when asked and let EAS create the distribution certificate and provisioning profile. To install `preview` or `development:device` builds on your iPhone, also run `eas device:create` and open the link on the phone.
+6. Add the app's keys for cloud builds. `.env` is never uploaded, so put each `EXPO_PUBLIC_` value from `.env.example` into EAS, once per environment (`development`, `preview`, `production`):
+   ```sh
+   eas env:create --environment production --name EXPO_PUBLIC_SUPABASE_URL --value "https://..." --visibility plaintext
+   ```
+   The expo.dev dashboard (Project > Environment variables) does the same.
+7. Make an access token at expo.dev > Account settings > Access tokens, and add it to this GitHub repo as a secret named `EXPO_TOKEN` (Settings > Secrets and variables > Actions > New repository secret). Paste it only there.
+
+Steps 1 and 7 are once for the whole factory; steps 3 to 6 are once per app. After that, every build and update starts from GitHub.
+
+To get a `production` build onto TestFlight, run `eas submit --platform ios --latest` from the app folder (it asks for your App Store Connect details the first time).
 
 ## Checks
 
@@ -79,6 +118,7 @@ pnpm lint        # ESLint in apps
 
 ## Notes
 
+- The template uses a static `app.json` (no `app.config.ts`) so `eas init` and `eas update:configure` can write to it.
 - `.npmrc` sets `node-linker=hoisted` because React Native and Expo still expect a flat `node_modules`.
 - RevenueCat's React Native SDK is pinned to 11.1.1 because 12.x needs React Native 0.88. Move to 12.x when the template moves to a newer Expo SDK.
 - The template keeps English only; add languages in `app/i18n`.
