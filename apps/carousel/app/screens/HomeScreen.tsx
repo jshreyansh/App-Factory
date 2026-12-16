@@ -44,9 +44,10 @@ export const HomeScreen: FC<HomeScreenProps> = function HomeScreen({ navigation 
     return ordered
   }, [filter])
 
+  // Every template opens, Pro ones too, so people can try a look with their own photos.
+  // Saving a Pro look is what asks for Pro (in the editor's Export).
   function open(template: Template) {
-    if (template.pro && !isActive) navigation.navigate("Paywall")
-    else navigation.navigate("Editor", { templateId: template.id })
+    navigation.navigate("Editor", { templateId: template.id })
   }
 
   return (
@@ -152,11 +153,6 @@ function TemplateCard({
               end={{ x: 1, y: 0 }}
               style={styles.fade}
             />
-          ) : null}
-          {locked ? (
-            <View className="absolute right-2.5 top-2.5">
-              <Badge label="Pro" tone="glass" icon="lock" />
-            </View>
           ) : null}
         </View>
         <View className="flex-row items-center justify-between px-2 pb-1.5">

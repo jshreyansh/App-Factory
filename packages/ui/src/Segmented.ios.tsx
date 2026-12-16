@@ -1,11 +1,14 @@
-import { Host, Picker, Text } from "@expo/ui/swift-ui"
-import { pickerStyle, tag } from "@expo/ui/swift-ui/modifiers"
-import { View } from "react-native"
+import { Host, Picker, Text } from "@expo/ui/swift-ui";
+import { pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
+import { View } from "react-native";
 
-import { haptics } from "./haptics"
-import type { SegmentedItem } from "./Segmented"
+import { haptics } from "./haptics";
+import type { SegmentedItem } from "./Segmented";
 
-export type { SegmentedItem } from "./Segmented"
+export type { SegmentedItem } from "./Segmented";
+
+/** Room for the system control at every text size we use (iOS 26 draws it about 36pt tall). */
+const SEGMENTED_HEIGHT = 40;
 
 /** iPhone: the system segmented control (SwiftUI Picker, segmented style). */
 export function Segmented<T extends string>({
@@ -14,19 +17,24 @@ export function Segmented<T extends string>({
   onChange,
   className,
 }: {
-  items: SegmentedItem<T>[]
-  value: T
-  onChange: (value: T) => void
-  className?: string
+  items: SegmentedItem<T>[];
+  value: T;
+  onChange: (value: T) => void;
+  className?: string;
 }) {
   return (
     <View className={className}>
-      <Host matchContents={{ vertical: true }} style={{ width: "100%" }}>
+      {/* A fixed height, and no safe-area insets: inside a scroll view the hosting view otherwise
+          measured short and pushed the control down over whatever came next. */}
+      <Host
+        ignoreSafeArea="all"
+        style={{ width: "100%", height: SEGMENTED_HEIGHT }}
+      >
         <Picker
           selection={value}
           onSelectionChange={(next: string) => {
-            haptics.select()
-            onChange(next as T)
+            haptics.select();
+            onChange(next as T);
           }}
           modifiers={[pickerStyle("segmented")]}
         >
@@ -38,5 +46,5 @@ export function Segmented<T extends string>({
         </Picker>
       </Host>
     </View>
-  )
+  );
 }

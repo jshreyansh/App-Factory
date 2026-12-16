@@ -11,6 +11,7 @@ import {
 import { useEntitlement } from "@app-factory/paywall"
 import {
   Button,
+  DockSheet,
   Icon,
   IconButton,
   Input,
@@ -30,6 +31,7 @@ import {
   useToast,
 } from "@app-factory/ui"
 import Animated, { ZoomIn } from "react-native-reanimated"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { captureRef } from "react-native-view-shot"
 
 import { CarouselSlide, FONT_FAMILY, type StickerControls } from "@/carousel/CarouselSlide"
@@ -69,6 +71,14 @@ type ExportState =
   | { step: "done"; count: number }
   | { step: "failed"; message: string }
 
+/** Space above the slides, and the dots and caption under them. */
+const PREVIEW_TOP = 12
+const PREVIEW_CHROME = PREVIEW_TOP + 64
+/** The tool tray tucked away: its handle and tabs. */
+const TRAY_TUCKED = 76
+/** The least room the tray keeps when resting, so its tools stay usable. */
+const TRAY_RESTING_MIN = 250
+
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)))
 
 const SHAPE_INFO: Record<SlideShape, string> = {
@@ -102,9 +112,25 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
   )
   const slots = photoSlots(layout)
 
-  const previewWidth = Math.min(width * 0.8, 400)
+  const insets = useSafeAreaInsets()
+  const [bodyHeight, setBodyHeight] = useState(0)
+  const [trayIndex, setTrayIndex] = useState<0 | 1 | 2>(1)
+
+  // The slides take what's left above the tool tray when it rests, with the tray keeping at
+  // least RESTING_MIN of room, so tools and slides share the screen like an editing app.
+  const slideRatio = SLIDE_HEIGHT[project.shape]
+  const fitWidth =
+    bodyHeight > 0 ? (bodyHeight - TRAY_RESTING_MIN - PREVIEW_CHROME) / slideRatio : 400
+  const previewWidth = Math.max(Math.min(width * 0.8, 400, fitWidth), 200)
   const sidePad = (Math.min(width, 640) - previewWidth) / 2
+  const previewBlock = previewWidth * slideRatio + PREVIEW_CHROME
+  const trayHeights: [number, number, number] = [
+    TRAY_TUCKED + insets.bottom,
+    Math.max(bodyHeight - previewBlock, TRAY_RESTING_MIN),
+    Math.max(bodyHeight - 16, TRAY_RESTING_MIN),
+  ]
   const watermark = !isActive
+  const proLocked = template.pro && !isActive
 
   const update = useCallback(
     (change: Partial<Project>) => setProject((p) => ({ ...p, ...change })),
@@ -177,7 +203,7 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
   }, [])
 
   function startExport() {
-    if (template.pro && !isActive) {
+    if (proLocked) {
       navigation.navigate("Paywall")
       return
     }
@@ -201,7 +227,6 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
 
   return (
     <Screen
-      scroll
       contentClassName="max-w-[640px] px-0"
       overlay={
         <>
@@ -270,139 +295,158 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
               testID="export-button"
               label="Export"
               size="sm"
-              icon="download"
+              icon={proLocked ? "crown" : "download"}
               onPress={startExport}
             />
           }
         />
       }
     >
-      <ScrollView
-        horizontal
-        scrollEnabled={!dragging}
-        showsHorizontalScrollIndicator={false}
-        decelerationRate="fast"
-        snapToInterval={previewWidth + 3}
-        contentContainerStyle={[styles.previewRow, { paddingHorizontal: sidePad }]}
-        scrollEventThrottle={32}
-        onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / (previewWidth + 3)))}
+      <View
+        className="flex-1"
+        onLayout={(e) => setBodyHeight(Math.round(e.nativeEvent.layout.height))}
       >
-        {Array.from({ length: layout.slides }, (_, i) => (
-          <View
-            key={i}
-            className={cn(
-              "overflow-hidden bg-surface shadow-overlay",
-              i === 0 && "rounded-l-[18px]",
-              i === layout.slides - 1 && "rounded-r-[18px]",
-            )}
+        <View style={{ paddingTop: PREVIEW_TOP }}>
+          <ScrollView
+            horizontal
+            scrollEnabled={!dragging}
+            showsHorizontalScrollIndicator={false}
+            decelerationRate="fast"
+            snapToInterval={previewWidth + 3}
+            contentContainerStyle={[styles.previewRow, { paddingHorizontal: sidePad }]}
+            scrollEventThrottle={32}
+            onScroll={(e) =>
+              setPage(Math.round(e.nativeEvent.contentOffset.x / (previewWidth + 3)))
+            }
           >
-            <CarouselSlide
-              template={layout}
-              project={project}
-              index={i}
-              width={previewWidth}
-              watermark={watermark}
-              onPressPhoto={replaceSlot}
-              stickerControls={stickerControls}
-            />
+            {Array.from({ length: layout.slides }, (_, i) => (
+              <View
+                key={i}
+                className={cn(
+                  "overflow-hidden bg-surface shadow-overlay",
+                  i === 0 && "rounded-l-[18px]",
+                  i === layout.slides - 1 && "rounded-r-[18px]",
+                )}
+              >
+                <CarouselSlide
+                  template={layout}
+                  project={project}
+                  index={i}
+                  width={previewWidth}
+                  watermark={watermark}
+                  onPressPhoto={replaceSlot}
+                  stickerControls={stickerControls}
+                />
+              </View>
+            ))}
+          </ScrollView>
+
+          <View className="items-center gap-2 px-5">
+            <StepDots count={layout.slides} index={Math.min(page, layout.slides - 1)} />
+            <Text variant="caption" tone="muted" className="text-center" numberOfLines={1}>
+              {proLocked
+                ? "Pro look: try it free. Saving it needs Pro."
+                : tool === "stickers"
+                  ? "Drag stickers anywhere, even across slides."
+                  : "Swipe to preview. Tap a photo to swap it."}
+            </Text>
           </View>
-        ))}
-      </ScrollView>
+        </View>
 
-      <View className="items-center gap-2 px-5">
-        <StepDots count={layout.slides} index={Math.min(page, layout.slides - 1)} />
-        <Text variant="caption" tone="muted">
-          {tool === "stickers"
-            ? "Drag stickers anywhere, even across slides."
-            : "Swipe to preview. Tap a photo to swap it."}
-        </Text>
-      </View>
-
-      <View className="mt-6 gap-5 px-5">
-        <Segmented<Tool> value={tool} onChange={setTool} items={tools} />
-
-        <Animated.View key={tool} entering={enterFade}>
-          {tool === "photos" ? (
-            <PhotosPanel
-              slots={slots}
-              photos={project.photos}
-              usingSamples={usingSamples}
-              onAdd={addPhotos}
-              onReplace={replaceSlot}
-              onShuffle={() => {
-                haptics.tap()
-                setProject((p) => ({ ...p, photos: shufflePhotos(p.photos) }))
-              }}
-            />
-          ) : null}
-          {tool === "stickers" ? (
-            <StickersPanel
-              frame={project.frame}
-              onFrame={(frame) => update({ frame })}
-              selected={project.stickers.find((s) => s.id === selectedSticker) ?? null}
-              onAdd={placeSticker}
-              onResize={(factor) =>
-                selectedSticker &&
-                setProject((p) =>
-                  updateSticker(p, selectedSticker, (s) => ({
-                    w: Math.min(Math.max(s.w * factor, 0.06), 0.9),
-                  })),
-                )
-              }
-              onTurn={() =>
-                selectedSticker &&
-                setProject((p) =>
-                  updateSticker(p, selectedSticker, (s) => ({ rotate: (s.rotate + 15) % 360 })),
-                )
-              }
-              onRemove={() => {
-                if (!selectedSticker) return
-                haptics.tap()
-                setProject((p) => removeSticker(p, selectedSticker))
-                setSelectedSticker(null)
-              }}
-              onDeselect={() => setSelectedSticker(null)}
-            />
-          ) : null}
-          {tool === "layout" ? (
-            <View className="gap-6">
-              <SlideCountRow
-                value={project.slides}
-                min={slideRange(template).min}
-                max={slideRange(template).max}
-                onChange={(n) => {
-                  haptics.select()
-                  setProject((p) => setSlideCount(p, n))
-                }}
-              />
-              <ShapePanel shape={project.shape} onPick={(shape) => update({ shape })} />
-            </View>
-          ) : null}
-          {tool === "colour" ? (
-            <ColourPanel
-              template={template}
-              swatch={project.swatch}
-              onPick={(swatch) => update({ swatch })}
-            />
-          ) : null}
-          {tool === "text" ? (
-            <View className="gap-4">
-              {texts.map((t) => (
-                <TextField key={t.id}>
-                  <Label>{t.id.charAt(0).toUpperCase() + t.id.slice(1)}</Label>
-                  <Input
-                    value={project.texts[t.id] ?? ""}
-                    onChangeText={(value) =>
-                      setProject((p) => ({ ...p, texts: { ...p.texts, [t.id]: value } }))
-                    }
-                    multiline={t.default.includes("\n")}
-                    placeholder={t.default}
+        {bodyHeight > 0 ? (
+          <DockSheet
+            testID="tool-tray"
+            heights={trayHeights}
+            index={trayIndex}
+            onIndexChange={setTrayIndex}
+            bottomInset={insets.bottom}
+            header={<Segmented<Tool> value={tool} onChange={setTool} items={tools} />}
+          >
+            <Animated.View key={tool} entering={enterFade}>
+              {tool === "photos" ? (
+                <PhotosPanel
+                  slots={slots}
+                  photos={project.photos}
+                  usingSamples={usingSamples}
+                  onAdd={addPhotos}
+                  onReplace={replaceSlot}
+                  onShuffle={() => {
+                    haptics.tap()
+                    setProject((p) => ({ ...p, photos: shufflePhotos(p.photos) }))
+                  }}
+                />
+              ) : null}
+              {tool === "stickers" ? (
+                <StickersPanel
+                  frame={project.frame}
+                  onFrame={(frame) => update({ frame })}
+                  selected={project.stickers.find((s) => s.id === selectedSticker) ?? null}
+                  onAdd={placeSticker}
+                  onResize={(factor) =>
+                    selectedSticker &&
+                    setProject((p) =>
+                      updateSticker(p, selectedSticker, (s) => ({
+                        w: Math.min(Math.max(s.w * factor, 0.06), 0.9),
+                      })),
+                    )
+                  }
+                  onTurn={() =>
+                    selectedSticker &&
+                    setProject((p) =>
+                      updateSticker(p, selectedSticker, (s) => ({ rotate: (s.rotate + 15) % 360 })),
+                    )
+                  }
+                  onRemove={() => {
+                    if (!selectedSticker) return
+                    haptics.tap()
+                    setProject((p) => removeSticker(p, selectedSticker))
+                    setSelectedSticker(null)
+                  }}
+                  onDeselect={() => setSelectedSticker(null)}
+                />
+              ) : null}
+              {tool === "layout" ? (
+                <View className="gap-6">
+                  <SlideCountRow
+                    value={project.slides}
+                    min={slideRange(template).min}
+                    max={slideRange(template).max}
+                    onChange={(n) => {
+                      haptics.select()
+                      setProject((p) => setSlideCount(p, n))
+                    }}
                   />
-                </TextField>
-              ))}
-            </View>
-          ) : null}
-        </Animated.View>
+                  <ShapePanel shape={project.shape} onPick={(shape) => update({ shape })} />
+                </View>
+              ) : null}
+              {tool === "colour" ? (
+                <ColourPanel
+                  template={template}
+                  swatch={project.swatch}
+                  onPick={(swatch) => update({ swatch })}
+                />
+              ) : null}
+              {tool === "text" ? (
+                <View className="gap-4">
+                  {texts.map((t) => (
+                    <TextField key={t.id}>
+                      <Label>{t.id.charAt(0).toUpperCase() + t.id.slice(1)}</Label>
+                      <Input
+                        value={project.texts[t.id] ?? ""}
+                        onChangeText={(value) =>
+                          setProject((p) => ({ ...p, texts: { ...p.texts, [t.id]: value } }))
+                        }
+                        multiline={t.default.includes("\n")}
+                        onFocus={() => setTrayIndex(2)}
+                        placeholder={t.default}
+                      />
+                    </TextField>
+                  ))}
+                </View>
+              ) : null}
+            </Animated.View>
+          </DockSheet>
+        ) : null}
       </View>
     </Screen>
   )
