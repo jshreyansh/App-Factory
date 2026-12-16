@@ -202,6 +202,7 @@ jobs:
                     REASON="$(node -p "const b=require('./build.json'); (b.error && (b.error.errorCode + ': ' + b.error.message)) || b.status")"
                     echo "::error title=EAS build $STATUS::$REASON"
                     echo "  - $STATUS: $REASON" >> "$GITHUB_STEP_SUMMARY"
+                    node "$GITHUB_WORKSPACE/scripts/eas-build-errors.mjs" build.json || true
                     FAILED=1
                     break ;;
                   *) echo "$ID: $STATUS" ;;
