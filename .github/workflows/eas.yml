@@ -7,6 +7,7 @@
 #        [eas build app=carousel profile=preview platform=all]
 #        [eas update profile=preview]
 #        [eas watch build=<build id>]                 follow a build started elsewhere
+#        [eas submit app=carousel profile=production build=<build id>]   send a finished iOS build to TestFlight
 #      Builds started by a push wait for Expo and fail here if the build fails.
 # Needs one repository secret: EXPO_TOKEN (see README, "Build in the cloud").
 name: EAS build and update
@@ -82,7 +83,7 @@ jobs:
         env:
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          TAG="$(printf '%s' "$COMMIT_MESSAGE" | grep -oE '\[eas (build|update|watch)( [a-z]+=[A-Za-z0-9:_-]+)*\]' | head -n 1 || true)"
+          TAG="$(printf '%s' "$COMMIT_MESSAGE" | grep -oE '\[eas (build|update|watch|submit)( [a-z]+=[A-Za-z0-9:_-]+)*\]' | head -n 1 || true)"
           if [ -z "$TAG" ]; then
             echo "::error::Use [eas build ...] or [eas update ...] in the commit message."
             exit 1
@@ -106,8 +107,8 @@ jobs:
             echo "APP=$APP"; echo "ACTION=$ACTION"; echo "PROFILE=$PROFILE"; echo "PLATFORM=$PLATFORM"
             echo "MESSAGE=Update from ${GITHUB_SHA::7}"; echo "WAIT=true"; echo "BUILD_IDS=$BUILD_IDS"
           } >> "$GITHUB_ENV"
-          if [ "$ACTION" = watch ] && ! printf '%s' "$BUILD_IDS" | grep -Eq '^[0-9a-f-]{36}$'; then
-            echo "::error::Use [eas watch build=<build id>]."
+          if { [ "$ACTION" = watch ] || [ "$ACTION" = submit ]; } && ! printf '%s' "$BUILD_IDS" | grep -Eq '^[0-9a-f-]{36}$'; then
+            echo "::error::Use [eas $ACTION build=<build id>]."
             exit 1
           fi
           echo "::notice::$ACTION for $APP, profile $PROFILE, platform $PLATFORM"
@@ -152,7 +153,7 @@ jobs:
       - name: Link a new app to its Expo project
         # A new app has no Expo project id yet. Create (or find) it under the app.json owner,
         # set up its update URL, and print both so they can be committed to app.json.
-        if: env.ACTION != 'watch'
+        if: env.ACTION != 'watch' && env.ACTION != 'submit'
         working-directory: apps/${{ env.APP }}
         run: |
           if node -e "process.exit(require('./app.json').extra?.eas?.projectId ? 0 : 1)"; then
@@ -215,6 +216,16 @@ jobs:
             unset SHOWN
           done
           exit $FAILED
+
+      - name: Submit iOS build to TestFlight
+        if: env.ACTION == 'submit'
+        working-directory: apps/${{ env.APP }}
+        run: |
+          # Uses the submit profile in eas.json (ascAppId) and the App Store Connect
+          # API key already stored on Expo for this app.
+          eas submit --platform ios --profile "$PROFILE" --id "$BUILD_IDS" --non-interactive --wait
+          echo "::notice title=Sent to TestFlight::build $BUILD_IDS"
+          echo "- Sent build $BUILD_IDS to TestFlight" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish EAS update
         if: env.ACTION == 'update'
