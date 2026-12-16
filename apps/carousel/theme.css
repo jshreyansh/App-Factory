@@ -1,0 +1,95 @@
+/*
+ * Seamly's look: warm paper, ink-black buttons, a coral-to-pink brand gradient,
+ * DM Serif Display headlines and Space Grotesk for everything else.
+ * Only colours, fonts and radius live here; components come from @app-factory/ui.
+ */
+@theme {
+  --font-display: "dmSerifDisplay";
+  --font-sans: "spaceGroteskRegular";
+  --font-sans-medium: "spaceGroteskMedium";
+  --font-sans-semibold: "spaceGroteskSemiBold";
+  --font-sans-bold: "spaceGroteskBold";
+
+  --radius: 0.625rem;
+  --field-radius: 1rem;
+}
+
+@layer theme {
+  :root {
+    @variant light {
+      --background: #f4efe7;
+      --foreground: #16130f;
+
+      --surface: #fffdf9;
+      --surface-foreground: #16130f;
+      --surface-secondary: #ede6db;
+      --surface-secondary-foreground: #16130f;
+      --surface-tertiary: #e4dbcd;
+      --surface-tertiary-foreground: #16130f;
+
+      --overlay: #fffdf9;
+      --overlay-foreground: #16130f;
+      --backdrop: rgba(22, 19, 15, 0.32);
+
+      --muted: #8a8075;
+      --default: #ebe4d9;
+      --default-foreground: #16130f;
+
+      --accent: #16130f;
+      --accent-foreground: #fbf7f1;
+
+      --brand: #ff5b37;
+      --brand-2: #f0388b;
+      --brand-foreground: #ffffff;
+
+      --field-background: #fffdf9;
+      --field-foreground: #16130f;
+      --field-placeholder: #a99f93;
+      --field-border: transparent;
+
+      --segment: #fffdf9;
+      --segment-foreground: #16130f;
+      --fill: rgba(22, 19, 15, 0.06);
+      --fill-hover: rgba(22, 19, 15, 0.09);
+
+      --border: #e3d9cb;
+      --separator: #cfc4b5;
+      --focus: #ff5b37;
+      --link: #16130f;
+
+      --success: #2f9e6b;
+      --success-foreground: #ffffff;
+      --danger: #d9412f;
+      --danger-foreground: #ffffff;
+
+      --surface-shadow: 0 1px 2px 0 rgba(60, 40, 20, 0.05), 0 8px 24px -12px rgba(60, 40, 20, 0.18);
+      --overlay-shadow: 0 16px 40px -12px rgba(60, 40, 20, 0.25);
+      --field-shadow: 0 0 0 1px rgba(60, 40, 20, 0.06);
+    }
+
+    @variant dark {
+      --background: #12100d;
+      --foreground: #f6f1ea;
+      --surface: #1d1a16;
+      --surface-foreground: #f6f1ea;
+      --surface-secondary: #26221d;
+      --surface-secondary-foreground: #f6f1ea;
+      --surface-tertiary: #2f2a24;
+      --surface-tertiary-foreground: #f6f1ea;
+      --overlay: #1d1a16;
+      --overlay-foreground: #f6f1ea;
+      --muted: #a59a8d;
+      --default: #2a2620;
+      --default-foreground: #f6f1ea;
+      --accent: #f6f1ea;
+      --accent-foreground: #16130f;
+      --brand: #ff6a49;
+      --brand-2: #f24a96;
+      --brand-foreground: #ffffff;
+      --field-background: #1d1a16;
+      --field-foreground: #f6f1ea;
+      --border: #332e27;
+      --separator: #443d34;
+    }
+  }
+}

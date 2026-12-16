@@ -3,7 +3,14 @@ import { test } from "node:test"
 
 import type { PurchasesPackage } from "react-native-purchases"
 
-import { filterPackagesForMode, freeTrialLabel, isOneTimePackage, packageLabel } from "./packages"
+import {
+  featuredPackage,
+  filterPackagesForMode,
+  freeTrialLabel,
+  isOneTimePackage,
+  packageLabel,
+  savingsPercent,
+} from "./packages"
 
 function pkg(packageType: string, productCategory: string): PurchasesPackage {
   return {
@@ -43,9 +50,25 @@ test("spells out a free trial and the price after it", () => {
     product: {
       ...annual.product,
       priceString: "$29.99",
-      introPrice: { price: 0, periodUnit: "DAY", periodNumberOfUnits: 3, cycles: 1 },
+      introPrice: {
+        price: 0,
+        periodUnit: "DAY",
+        periodNumberOfUnits: 3,
+        cycles: 1,
+      },
     },
   } as unknown as PurchasesPackage
   assert.equal(freeTrialLabel(withTrial), "3-day free trial, then $29.99 a year")
   assert.equal(freeTrialLabel(weekly), null)
+})
+
+test("yearly is featured and its saving against weekly is worked out", () => {
+  const priced = (p: PurchasesPackage, price: number) =>
+    ({ ...p, product: { ...p.product, price } }) as unknown as PurchasesPackage
+  const w = priced(weekly, 4.99)
+  const y = priced(annual, 29.99)
+  assert.equal(featuredPackage([w, y]), y)
+  assert.equal(savingsPercent(y, [w, y]), 88)
+  assert.equal(savingsPercent(w, [w, y]), null)
+  assert.equal(savingsPercent(y, [y]), null)
 })

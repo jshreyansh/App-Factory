@@ -66,7 +66,12 @@ export function packageLabel(pkg: PurchasesPackage): string {
   }
 }
 
-const UNIT: Record<string, string> = { DAY: "day", WEEK: "week", MONTH: "month", YEAR: "year" }
+const UNIT: Record<string, string> = {
+  DAY: "day",
+  WEEK: "week",
+  MONTH: "month",
+  YEAR: "year",
+}
 
 /**
  * Spells out a free trial, e.g. "3-day free trial, then $29.99 a year", so the price after the
@@ -83,4 +88,33 @@ export function freeTrialLabel(pkg: PurchasesPackage): string | null {
     ANNUAL: " a year",
   }
   return `${length}-${unit} free trial, then ${pkg.product.priceString}${renews[typeOf(pkg)] ?? ""}`
+}
+
+const WEEKS: Record<string, number> = {
+  WEEKLY: 1,
+  MONTHLY: 52 / 12,
+  TWO_MONTH: 52 / 6,
+  THREE_MONTH: 13,
+  SIX_MONTH: 26,
+  ANNUAL: 52,
+}
+
+/**
+ * How much cheaper `pkg` is per week than the shortest plan in `all`, as a whole percent,
+ * e.g. 88 for a yearly plan against a weekly one. Null when there's nothing to compare.
+ */
+export function savingsPercent(pkg: PurchasesPackage, all: PurchasesPackage[]): number | null {
+  const weeks = WEEKS[typeOf(pkg)]
+  const subs = all.filter((p) => WEEKS[typeOf(p)] !== undefined)
+  const shortest = subs.sort((a, b) => WEEKS[typeOf(a)] - WEEKS[typeOf(b)])[0]
+  if (!weeks || !shortest || shortest === pkg) return null
+  const base = shortest.product.price / WEEKS[typeOf(shortest)]
+  const mine = pkg.product.price / weeks
+  if (!(base > 0) || mine >= base) return null
+  return Math.round((1 - mine / base) * 100)
+}
+
+/** Best plan to show first and pre-select: yearly if there is one, else the first. */
+export function featuredPackage(all: PurchasesPackage[]): PurchasesPackage | null {
+  return all.find((p) => typeOf(p) === "ANNUAL") ?? all[0] ?? null
 }

@@ -63,7 +63,7 @@
         "image": "./assets/images/app-icon-android-adaptive-foreground.png",
         "imageWidth": 300,
         "resizeMode": "contain",
-        "backgroundColor": "#F6F1EA"
+        "backgroundColor": "#F4EFE7"
       }
     ],
     [

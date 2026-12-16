@@ -1,60 +1,100 @@
 import { FC, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
-  Alert,
+  Image,
   PixelRatio,
   Platform,
-  Pressable,
   ScrollView,
-  StyleSheet,
   useWindowDimensions,
   View,
+  StyleSheet,
 } from "react-native"
 import { useEntitlement } from "@app-factory/paywall"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
+import {
+  Button,
+  Icon,
+  Input,
+  Label,
+  PressableScale,
+  ProgressBar,
+  Screen,
+  Segmented,
+  Sheet,
+  StepDots,
+  Text,
+  TextField,
+  TopBar,
+  cn,
+  enterFade,
+  haptics,
+  useToast,
+} from "@app-factory/ui"
+import {
+  AlertCircle,
+  ArrowUpRight,
+  Check,
+  Crown,
+  Download,
+  ImagePlus,
+  Images,
+  Shuffle,
+} from "lucide-react-native"
+import Animated, { ZoomIn } from "react-native-reanimated"
 import { captureRef } from "react-native-view-shot"
 
-import { CarouselSlide } from "@/carousel/CarouselSlide"
+import { CarouselSlide, FONT_FAMILY } from "@/carousel/CarouselSlide"
 import { pickPhotos } from "@/carousel/pickPhotos"
+import { screenshotMode } from "@/carousel/preview"
 import {
+  EXPORT_WIDTH,
   exportSize,
   fillSlots,
   newProject,
   replacePhoto,
   shufflePhotos,
+  SLIDE_HEIGHT,
   SLIDE_SHAPES,
-  EXPORT_WIDTH,
   type Project,
+  type SlideShape,
 } from "@/carousel/project"
 import { samplePhotos } from "@/carousel/samples"
 import { openInstagram, saveSlides } from "@/carousel/saveSlides"
-import { getTemplate, photoSlots, textElements } from "@/carousel/templates"
-import { Chip, PillButton, Text, TextInput, ui } from "@/carousel/ui"
-import { PressableIcon } from "@/components/Icon"
+import { getTemplate, photoSlots, textElements, type Template } from "@/carousel/templates"
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
 interface EditorScreenProps extends AppStackScreenProps<"Editor"> {}
 
+type Tool = "photos" | "shape" | "colour" | "text"
+
 type ExportState =
   | { step: "idle" }
-  | { step: "rendering" }
+  | { step: "rendering"; done: number }
   | { step: "done"; count: number }
   | { step: "failed"; message: string }
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)))
+
+const SHAPE_INFO: Record<SlideShape, string> = {
+  "4:5": "Portrait",
+  "3:4": "Tall",
+  "1:1": "Square",
+}
 
 export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navigation, route }) {
   const template = getTemplate(route.params.templateId)
   const slots = photoSlots(template)
   const texts = textElements(template)
   const { isActive } = useEntitlement()
-  const insets = useSafeAreaInsets()
   const { width } = useWindowDimensions()
+  const { toast } = useToast()
 
   const [project, setProject] = useState<Project>(() => newProject(template, samplePhotos))
   const [usingSamples, setUsingSamples] = useState(true)
+  const [tool, setTool] = useState<Tool>("photos")
+  const [page, setPage] = useState(0)
   const [exportState, setExportState] = useState<ExportState>({ step: "idle" })
 
-  const previewWidth = Math.min(width * 0.78, 380)
+  const previewWidth = Math.min(width * 0.8, 400)
+  const sidePad = (Math.min(width, 640) - previewWidth) / 2
   const watermark = !isActive
 
   const update = useCallback(
@@ -65,13 +105,17 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
   async function addPhotos() {
     const picked = await pickPhotos(slots)
     if (picked.length === 0) return
+    haptics.success()
     update({ photos: fillSlots(picked, slots) })
     setUsingSamples(false)
   }
 
-  const onPressPhoto = useCallback(async (slot: number) => {
+  const replaceSlot = useCallback(async (slot: number) => {
     const [photo] = await pickPhotos(1)
-    if (photo) setProject((p) => ({ ...p, photos: replacePhoto(p.photos, slot, photo) }))
+    if (!photo) return
+    haptics.tap()
+    setProject((p) => ({ ...p, photos: replacePhoto(p.photos, slot, photo) }))
+    setUsingSamples(false)
   }, [])
 
   function startExport() {
@@ -79,184 +123,487 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
       navigation.navigate("Paywall")
       return
     }
-    if (Platform.OS === "web") {
-      Alert.alert("Export works in the iPhone app", "The web preview can't save to Photos.")
+    if (Platform.OS === "web" && !screenshotMode) {
+      toast.show({
+        label: "Export works in the iPhone app",
+        description: "The web preview can't save to Photos.",
+      })
       return
     }
-    setExportState({ step: "rendering" })
+    setExportState({ step: "rendering", done: 0 })
   }
 
+  const tools = [
+    { value: "photos" as const, label: "Photos" },
+    { value: "shape" as const, label: "Shape" },
+    { value: "colour" as const, label: "Colour" },
+    ...(texts.length > 0 ? [{ value: "text" as const, label: "Text" }] : []),
+  ]
+
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <PressableIcon
-          icon="caretLeft"
-          size={24}
-          color={ui.ink}
-          accessibilityLabel="Back"
-          onPress={() => navigation.goBack()}
-        />
-        <Text style={styles.headerTitle}>{template.name}</Text>
-        <PillButton
-          testID="export-button"
-          label="Export"
-          onPress={startExport}
-          style={styles.exportButton}
-        />
-      </View>
-
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.preview}
-          decelerationRate="fast"
-          snapToInterval={previewWidth + 4}
-        >
-          {Array.from({ length: template.slides }, (_, i) => (
-            <View key={i} style={styles.slideWrap}>
-              <CarouselSlide
-                template={template}
-                project={project}
-                index={i}
-                width={previewWidth}
-                watermark={watermark}
-                onPressPhoto={onPressPhoto}
-              />
-              <Text style={styles.slideNumber}>
-                {i + 1} / {template.slides}
-              </Text>
-            </View>
-          ))}
-        </ScrollView>
-
-        <View style={styles.tools}>
-          {usingSamples ? (
-            <PillButton
-              testID="add-photos"
-              label={`Add your photos (${slots})`}
-              onPress={addPhotos}
+    <Screen
+      scroll
+      contentClassName="max-w-[640px] px-0"
+      overlay={
+        <>
+          {exportState.step === "rendering" && !screenshotMode ? (
+            <ExportStage
+              project={project}
+              templateId={template.id}
+              watermark={watermark}
+              onProgress={(done) => setExportState({ step: "rendering", done })}
+              onDone={(count) => {
+                haptics.success()
+                setExportState({ step: "done", count })
+              }}
+              onFail={(message) => {
+                haptics.error()
+                setExportState({ step: "failed", message })
+              }}
             />
-          ) : (
-            <View style={styles.row}>
-              <PillButton
-                kind="secondary"
-                label="Choose photos again"
-                onPress={addPhotos}
-                style={styles.flex}
-              />
-              <PillButton
-                kind="secondary"
-                label="Shuffle"
-                onPress={() => setProject((p) => ({ ...p, photos: shufflePhotos(p.photos) }))}
-              />
-            </View>
-          )}
-          <Text style={styles.hint}>Tap any photo to replace it.</Text>
-
-          <Text style={styles.label}>Slide shape</Text>
-          <View style={styles.row}>
-            {SLIDE_SHAPES.map((shape) => (
-              <Chip
-                key={shape}
-                label={shape}
-                selected={project.shape === shape}
-                onPress={() => update({ shape })}
-              />
-            ))}
-          </View>
-
-          <Text style={styles.label}>Colour</Text>
-          <View style={styles.row}>
-            {template.swatches.map((s, i) => (
-              <Pressable
-                key={s.bg}
-                accessibilityRole="button"
-                accessibilityLabel={`Colour ${i + 1}`}
-                accessibilityState={{ selected: project.swatch === i }}
-                onPress={() => update({ swatch: i })}
-                style={[
-                  styles.swatch,
-                  { backgroundColor: s.bg },
-                  project.swatch === i && styles.swatchSelected,
-                ]}
-              >
-                <View style={[styles.swatchInk, { backgroundColor: s.ink }]} />
-              </Pressable>
-            ))}
-          </View>
-
-          {texts.length > 0 ? <Text style={styles.label}>Text</Text> : null}
-          {texts.map((t) => (
-            <TextInput
-              key={t.id}
-              value={project.texts[t.id] ?? ""}
-              onChangeText={(value) =>
-                setProject((p) => ({ ...p, texts: { ...p.texts, [t.id]: value } }))
-              }
-              multiline={t.default.includes("\n")}
-              placeholder={t.default}
-              placeholderTextColor={ui.muted}
-              style={styles.input}
+          ) : null}
+          {exportState.step === "rendering" && screenshotMode ? (
+            <PreviewExport
+              slides={template.slides}
+              onProgress={(done) => setExportState({ step: "rendering", done })}
+              onDone={(count) => setExportState({ step: "done", count })}
             />
-          ))}
-        </View>
+          ) : null}
+
+          <ExportSheet
+            state={exportState}
+            slides={template.slides}
+            watermark={watermark}
+            onClose={() => setExportState({ step: "idle" })}
+            onRetry={() => setExportState({ step: "rendering", done: 0 })}
+            onRemoveWatermark={() => {
+              setExportState({ step: "idle" })
+              navigation.navigate("Paywall")
+            }}
+          />
+        </>
+      }
+      header={
+        <TopBar
+          title={template.name}
+          onBack={() => navigation.goBack()}
+          right={
+            <Button
+              testID="export-button"
+              label="Export"
+              size="sm"
+              icon={Download}
+              onPress={startExport}
+            />
+          }
+        />
+      }
+    >
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        decelerationRate="fast"
+        snapToInterval={previewWidth + 3}
+        contentContainerStyle={[styles.previewRow, { paddingHorizontal: sidePad }]}
+        scrollEventThrottle={32}
+        onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / (previewWidth + 3)))}
+      >
+        {Array.from({ length: template.slides }, (_, i) => (
+          <View
+            key={i}
+            className={cn(
+              "overflow-hidden bg-surface shadow-overlay",
+              i === 0 && "rounded-l-[18px]",
+              i === template.slides - 1 && "rounded-r-[18px]",
+            )}
+          >
+            <CarouselSlide
+              template={template}
+              project={project}
+              index={i}
+              width={previewWidth}
+              watermark={watermark}
+              onPressPhoto={replaceSlot}
+            />
+          </View>
+        ))}
       </ScrollView>
 
-      {exportState.step === "rendering" ? (
-        <ExportStage
-          project={project}
-          templateId={template.id}
-          watermark={watermark}
-          onDone={(count) => setExportState({ step: "done", count })}
-          onFail={(message) => setExportState({ step: "failed", message })}
-        />
-      ) : null}
+      <View className="items-center gap-2 px-5">
+        <StepDots count={template.slides} index={Math.min(page, template.slides - 1)} />
+        <Text variant="caption" tone="muted">
+          Swipe to preview. Tap a photo to swap it.
+        </Text>
+      </View>
 
-      {exportState.step !== "idle" ? (
-        <View style={styles.overlay}>
-          <View style={[styles.sheet, { paddingBottom: insets.bottom + 20 }]}>
-            {exportState.step === "rendering" ? (
-              <Text style={styles.sheetTitle}>Making your slides…</Text>
-            ) : null}
-            {exportState.step === "done" ? (
-              <>
-                <Text style={styles.sheetTitle}>Saved {exportState.count} slides to Photos</Text>
-                <Text style={styles.sheetText}>
-                  In Instagram, tap +, choose Post, tap the stack icon and pick the slides from 1 to{" "}
-                  {exportState.count}.
-                </Text>
-                <PillButton label="Open Instagram" onPress={openInstagram} />
-                {watermark ? (
-                  <PillButton
-                    kind="secondary"
-                    label="Remove watermark"
-                    onPress={() => {
-                      setExportState({ step: "idle" })
-                      navigation.navigate("Paywall")
-                    }}
+      <View className="mt-6 gap-5 px-5">
+        <Segmented<Tool> value={tool} onChange={setTool} items={tools} />
+
+        <Animated.View key={tool} entering={enterFade}>
+          {tool === "photos" ? (
+            <PhotosPanel
+              slots={slots}
+              photos={project.photos}
+              usingSamples={usingSamples}
+              onAdd={addPhotos}
+              onReplace={replaceSlot}
+              onShuffle={() => {
+                haptics.tap()
+                setProject((p) => ({ ...p, photos: shufflePhotos(p.photos) }))
+              }}
+            />
+          ) : null}
+          {tool === "shape" ? (
+            <ShapePanel shape={project.shape} onPick={(shape) => update({ shape })} />
+          ) : null}
+          {tool === "colour" ? (
+            <ColourPanel
+              template={template}
+              swatch={project.swatch}
+              onPick={(swatch) => update({ swatch })}
+            />
+          ) : null}
+          {tool === "text" ? (
+            <View className="gap-4">
+              {texts.map((t) => (
+                <TextField key={t.id}>
+                  <Label>{t.id.charAt(0).toUpperCase() + t.id.slice(1)}</Label>
+                  <Input
+                    value={project.texts[t.id] ?? ""}
+                    onChangeText={(value) =>
+                      setProject((p) => ({ ...p, texts: { ...p.texts, [t.id]: value } }))
+                    }
+                    multiline={t.default.includes("\n")}
+                    placeholder={t.default}
                   />
-                ) : null}
-              </>
-            ) : null}
-            {exportState.step === "failed" ? (
-              <>
-                <Text style={styles.sheetTitle}>Couldn&apos;t save your slides</Text>
-                <Text style={styles.sheetText}>{exportState.message}</Text>
-              </>
-            ) : null}
-            {exportState.step !== "rendering" ? (
-              <PillButton
-                kind="ghost"
-                label="Done"
-                onPress={() => setExportState({ step: "idle" })}
+                </TextField>
+              ))}
+            </View>
+          ) : null}
+        </Animated.View>
+      </View>
+    </Screen>
+  )
+}
+
+function PhotosPanel({
+  slots,
+  photos,
+  usingSamples,
+  onAdd,
+  onReplace,
+  onShuffle,
+}: {
+  slots: number
+  photos: Project["photos"]
+  usingSamples: boolean
+  onAdd: () => void
+  onReplace: (slot: number) => void
+  onShuffle: () => void
+}) {
+  if (usingSamples) {
+    return (
+      <PressableScale testID="add-photos" onPress={onAdd} accessibilityLabel="Add your photos">
+        <View className="items-center gap-3 rounded-3xl border-2 border-dashed border-separator bg-surface px-6 py-7">
+          <View className="size-14 items-center justify-center rounded-full bg-brand-soft">
+            <Icon as={ImagePlus} size={26} tone="brand" />
+          </View>
+          <View className="items-center gap-1">
+            <Text variant="subheading">Add your photos</Text>
+            <Text variant="caption" tone="muted" align="center">
+              Pick up to {slots}. They flow across the slides in the order you choose them.
+            </Text>
+          </View>
+          <Text variant="overline" tone="muted" className="text-[10px]">
+            Showing sample photos
+          </Text>
+        </View>
+      </PressableScale>
+    )
+  }
+  return (
+    <View className="gap-4">
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.gap10}
+      >
+        {photos.slice(0, slots).map((photo, i) => (
+          <PressableScale
+            key={i}
+            testID={`photo-slot-${i}`}
+            accessibilityLabel={`Replace photo ${i + 1}`}
+            onPress={() => onReplace(i)}
+          >
+            <View className="h-[88px] w-[70px] overflow-hidden rounded-2xl bg-default">
+              <Image source={photo} style={styles.fill} resizeMode="cover" />
+              <View className="absolute bottom-1.5 left-1.5 size-5 items-center justify-center rounded-full bg-black/55">
+                <Text
+                  variant="caption"
+                  tone="onBrand"
+                  className="text-[11px] leading-[13px] font-sans-semibold"
+                >
+                  {i + 1}
+                </Text>
+              </View>
+            </View>
+          </PressableScale>
+        ))}
+      </ScrollView>
+      <View className="flex-row gap-3">
+        <Button
+          label="Choose again"
+          variant="secondary"
+          size="md"
+          icon={Images}
+          onPress={onAdd}
+          className="flex-1"
+        />
+        <Button
+          label="Shuffle"
+          variant="secondary"
+          size="md"
+          icon={Shuffle}
+          onPress={onShuffle}
+          className="flex-1"
+        />
+      </View>
+    </View>
+  )
+}
+
+function ShapePanel({ shape, onPick }: { shape: SlideShape; onPick: (s: SlideShape) => void }) {
+  return (
+    <View className="flex-row gap-3">
+      {SLIDE_SHAPES.map((s) => {
+        const selected = s === shape
+        return (
+          <PressableScale
+            key={s}
+            testID={`shape-${s}`}
+            haptic="select"
+            accessibilityLabel={`${s} ${SHAPE_INFO[s]}`}
+            accessibilityState={{ selected }}
+            onPress={() => onPick(s)}
+            className="flex-1"
+          >
+            <View
+              className={cn(
+                "h-[132px] items-center justify-end gap-3 rounded-3xl border-2 bg-surface pb-3.5",
+                selected ? "border-foreground" : "border-transparent",
+              )}
+            >
+              <View
+                className={cn(
+                  "w-11 rounded-md border-2",
+                  selected ? "border-foreground bg-brand-soft" : "border-separator",
+                )}
+                style={{ height: 44 * SLIDE_HEIGHT[s] }}
               />
-            ) : null}
+              <View className="items-center">
+                <Text variant="label" className="font-sans-semibold">
+                  {s}
+                </Text>
+                <Text variant="caption" tone="muted" className="text-[12px]">
+                  {SHAPE_INFO[s]}
+                </Text>
+              </View>
+            </View>
+          </PressableScale>
+        )
+      })}
+    </View>
+  )
+}
+
+function ColourPanel({
+  template,
+  swatch,
+  onPick,
+}: {
+  template: Template
+  swatch: number
+  onPick: (i: number) => void
+}) {
+  return (
+    <View className="flex-row flex-wrap gap-3">
+      {template.swatches.map((s, i) => {
+        const selected = swatch === i
+        return (
+          <PressableScale
+            key={s.bg}
+            testID={`swatch-${i}`}
+            haptic="select"
+            accessibilityLabel={`Colour ${i + 1}`}
+            accessibilityState={{ selected }}
+            onPress={() => onPick(i)}
+          >
+            <View
+              className={cn(
+                "rounded-[22px] border-2 p-1",
+                selected ? "border-foreground" : "border-transparent",
+              )}
+            >
+              <View
+                className="size-16 items-center justify-center rounded-[16px] border border-black/5"
+                style={{ backgroundColor: s.bg }}
+              >
+                <Text style={[styles.swatchText, { color: s.ink }]}>Aa</Text>
+              </View>
+            </View>
+          </PressableScale>
+        )
+      })}
+    </View>
+  )
+}
+
+function ExportSheet({
+  state,
+  slides,
+  watermark,
+  onClose,
+  onRetry,
+  onRemoveWatermark,
+}: {
+  state: ExportState
+  slides: number
+  watermark: boolean
+  onClose: () => void
+  onRetry: () => void
+  onRemoveWatermark: () => void
+}) {
+  return (
+    <Sheet
+      visible={state.step !== "idle"}
+      onClose={onClose}
+      dismissible={state.step !== "rendering"}
+    >
+      {state.step === "rendering" ? (
+        <View className="gap-5 pb-2" testID="export-progress">
+          <View className="gap-1">
+            <Text variant="heading">Making your slides</Text>
+            <Text variant="body" tone="muted">
+              Slide {Math.min(state.done + 1, slides)} of {slides}, at full Instagram size.
+            </Text>
+          </View>
+          <ProgressBar value={state.done / slides} />
+          <View className="flex-row gap-2">
+            {Array.from({ length: slides }, (_, i) => (
+              <View
+                key={i}
+                className={cn(
+                  "h-12 flex-1 items-center justify-center rounded-xl",
+                  i < state.done ? "bg-foreground" : "bg-default",
+                )}
+              >
+                {i < state.done ? (
+                  <Animated.View entering={ZoomIn.springify().damping(12)}>
+                    <Icon as={Check} size={18} tone="background" strokeWidth={2.5} />
+                  </Animated.View>
+                ) : (
+                  <Text variant="label" tone="muted">
+                    {i + 1}
+                  </Text>
+                )}
+              </View>
+            ))}
           </View>
         </View>
       ) : null}
-    </View>
+
+      {state.step === "done" ? (
+        <View className="gap-5" testID="export-done">
+          <View className="items-center gap-3 pt-2">
+            <Animated.View entering={ZoomIn.springify().damping(10)}>
+              <View className="size-16 items-center justify-center rounded-full bg-success">
+                <Icon as={Check} size={32} tone="brand-foreground" strokeWidth={2.5} />
+              </View>
+            </Animated.View>
+            <Text variant="heading" align="center">
+              {state.count} slides saved to Photos
+            </Text>
+          </View>
+          <View className="gap-3 rounded-3xl bg-surface p-4">
+            {[
+              "Open Instagram and tap +, then Post.",
+              "Tap the stack icon to pick several photos.",
+              `Pick slides 1 to ${state.count} in order, then post.`,
+            ].map((line, i) => (
+              <View key={line} className="flex-row items-center gap-3">
+                <View className="size-7 items-center justify-center rounded-full bg-default">
+                  <Text variant="label" className="font-sans-semibold">
+                    {i + 1}
+                  </Text>
+                </View>
+                <Text variant="label" className="flex-1">
+                  {line}
+                </Text>
+              </View>
+            ))}
+          </View>
+          <View className="gap-2.5">
+            <Button label="Open Instagram" iconRight={ArrowUpRight} onPress={openInstagram} />
+            {watermark ? (
+              <Button
+                label="Remove the watermark"
+                variant="secondary"
+                icon={Crown}
+                onPress={onRemoveWatermark}
+              />
+            ) : null}
+            <Button label="Done" variant="ghost" onPress={onClose} />
+          </View>
+        </View>
+      ) : null}
+
+      {state.step === "failed" ? (
+        <View className="gap-5" testID="export-failed">
+          <View className="items-center gap-3 pt-2">
+            <View className="size-16 items-center justify-center rounded-full bg-danger/10">
+              <Icon as={AlertCircle} size={30} tone="danger" />
+            </View>
+            <Text variant="heading" align="center">
+              Couldn&apos;t save your slides
+            </Text>
+            <Text variant="body" tone="muted" align="center">
+              {state.message}
+            </Text>
+          </View>
+          <View className="gap-2.5">
+            <Button label="Try again" onPress={onRetry} />
+            <Button label="Done" variant="ghost" onPress={onClose} />
+          </View>
+        </View>
+      ) : null}
+    </Sheet>
   )
+}
+
+/** Screenshot mode only: walks through the progress sheet without saving anything. */
+function PreviewExport({
+  slides,
+  onProgress,
+  onDone,
+}: {
+  slides: number
+  onProgress: (done: number) => void
+  onDone: (count: number) => void
+}) {
+  useEffect(() => {
+    let done = 0
+    const timer = setInterval(() => {
+      done += 1
+      if (done > slides) {
+        clearInterval(timer)
+        onDone(slides)
+      } else onProgress(done)
+    }, 700)
+    return () => clearInterval(timer)
+    // Runs once per export.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return null
 }
 
 /**
@@ -267,12 +614,14 @@ function ExportStage({
   project,
   templateId,
   watermark,
+  onProgress,
   onDone,
   onFail,
 }: {
   project: Project
   templateId: string
   watermark: boolean
+  onProgress: (done: number) => void
   onDone: (count: number) => void
   onFail: (message: string) => void
 }) {
@@ -301,6 +650,7 @@ function ExportStage({
         uris.push(
           await captureRef(ref, { format: "jpg", quality: 0.92, result: "tmpfile", ...size }),
         )
+        if (!cancelled) onProgress(uris.length)
       }
       const result = await saveSlides(uris)
       if (cancelled) return
@@ -318,9 +668,9 @@ function ExportStage({
   }, [])
 
   return (
-    <View pointerEvents="none" style={styles.stage}>
+    <View pointerEvents="none" style={styles.offscreen}>
       {Array.from({ length: template.slides }, (_, i) => (
-        <View key={i} style={styles.stageSlide}>
+        <View key={i} style={styles.pinned}>
           <CarouselSlide
             ref={(r) => {
               refs.current[i] = r
@@ -341,64 +691,10 @@ function ExportStage({
 }
 
 const styles = StyleSheet.create({
-  exportButton: { minHeight: 40, paddingHorizontal: 18 },
-  flex: { flex: 1 },
-  header: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  headerTitle: { color: ui.ink, fontFamily: ui.serif, fontSize: 22 },
-  hint: { color: ui.muted, fontFamily: ui.sans, fontSize: 13, textAlign: "center" },
-  input: {
-    backgroundColor: ui.card,
-    borderColor: ui.line,
-    borderRadius: 12,
-    borderWidth: 1,
-    color: ui.ink,
-    fontFamily: ui.sans,
-    fontSize: 16,
-    padding: 14,
-  },
-  label: { color: ui.ink, fontFamily: ui.sansBold, fontSize: 14, marginTop: 8 },
-  overlay: {
-    backgroundColor: ui.scrim,
-    bottom: 0,
-    justifyContent: "flex-end",
-    left: 0,
-    position: "absolute",
-    right: 0,
-    top: 0,
-  },
-  preview: { gap: 4, paddingHorizontal: 20, paddingVertical: 12 },
-  root: { backgroundColor: ui.bg, flex: 1 },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  sheet: {
-    backgroundColor: ui.bg,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    gap: 12,
-    padding: 24,
-  },
-  sheetText: { color: ui.muted, fontFamily: ui.sans, fontSize: 15, lineHeight: 21 },
-  sheetTitle: { color: ui.ink, fontFamily: ui.serif, fontSize: 24 },
-  slideNumber: { color: ui.muted, fontFamily: ui.sans, fontSize: 12, textAlign: "center" },
-  slideWrap: { gap: 6 },
-  // Behind the progress sheet: drawn on screen so it can be captured, but covered.
-  stage: { left: 0, position: "absolute", top: 0, zIndex: -1 },
-  stageSlide: { left: 0, position: "absolute", top: 0 },
-  swatch: {
-    alignItems: "center",
-    borderColor: ui.line,
-    borderRadius: 22,
-    borderWidth: 1,
-    height: 44,
-    justifyContent: "center",
-    width: 44,
-  },
-  swatchInk: { borderRadius: 6, height: 12, width: 12 },
-  swatchSelected: { borderColor: ui.ink, borderWidth: 3 },
-  tools: { alignSelf: "center", gap: 12, maxWidth: 560, paddingHorizontal: 20, width: "100%" },
+  fill: { height: "100%", width: "100%" },
+  gap10: { gap: 10 },
+  offscreen: { left: 0, position: "absolute", top: 0, zIndex: -1 },
+  pinned: { left: 0, position: "absolute", top: 0 },
+  previewRow: { gap: 3, paddingVertical: 14 },
+  swatchText: { fontFamily: FONT_FAMILY.serif, fontSize: 22 },
 })

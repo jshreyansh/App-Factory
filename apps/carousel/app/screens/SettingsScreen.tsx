@@ -1,19 +1,38 @@
 import { FC } from "react"
-import { Alert, Linking, ScrollView, StyleSheet, View } from "react-native"
+import { Alert, Linking, StyleSheet, View } from "react-native"
 import * as Application from "expo-application"
 import { useAuth } from "@app-factory/auth"
 import { useEntitlement, usePaywall } from "@app-factory/paywall"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
+import {
+  BrandGradient,
+  Icon,
+  ListRow,
+  ListSection,
+  PressableScale,
+  Screen,
+  Text,
+  TopBar,
+  enterUp,
+} from "@app-factory/ui"
+import {
+  ArrowRight,
+  BadgeCheck,
+  Crown,
+  FileText,
+  LogIn,
+  LogOut,
+  RotateCcw,
+  Shield,
+  Trash2,
+} from "lucide-react-native"
+import Animated from "react-native-reanimated"
 
-import { PillButton, Text, ui } from "@/carousel/ui"
-import { PressableIcon } from "@/components/Icon"
 import { factoryConfig } from "@/factory.config"
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
 interface SettingsScreenProps extends AppStackScreenProps<"Settings"> {}
 
 export const SettingsScreen: FC<SettingsScreenProps> = function SettingsScreen({ navigation }) {
-  const insets = useSafeAreaInsets()
   const { isActive } = useEntitlement()
   const { restore, configured } = usePaywall()
   const { enabled: authEnabled, isSignedIn, user, signOut, deleteAccount } = useAuth()
@@ -36,89 +55,117 @@ export const SettingsScreen: FC<SettingsScreenProps> = function SettingsScreen({
   }
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <PressableIcon
-          icon="caretLeft"
-          size={24}
-          color={ui.ink}
-          accessibilityLabel="Back"
-          onPress={() => navigation.goBack()}
-        />
-        <Text style={styles.headerTitle}>Settings</Text>
-        <View style={styles.headerSpacer} />
-      </View>
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>{isActive ? "You have Pro" : "Seamly Pro"}</Text>
-          <Text style={styles.cardText}>
-            {isActive
-              ? "Every template, no watermark. Manage your plan in the App Store."
-              : "Every template and no watermark."}
-          </Text>
-          {!isActive ? (
-            <PillButton label="See Pro plans" onPress={() => navigation.navigate("Paywall")} />
-          ) : null}
-          <PillButton
-            kind="secondary"
-            label="Restore purchases"
-            onPress={onRestore}
-            disabled={!configured}
-          />
-        </View>
+    <Screen scroll header={<TopBar title="Settings" onBack={() => navigation.goBack()} />}>
+      <View className="gap-7 pt-3">
+        <Animated.View entering={enterUp(0)}>
+          {isActive ? (
+            <View className="flex-row items-center gap-4 rounded-[28px] bg-surface p-5">
+              <View className="size-12 items-center justify-center rounded-full bg-brand-soft">
+                <Icon as={BadgeCheck} size={24} tone="brand" />
+              </View>
+              <View className="flex-1 gap-0.5">
+                <Text variant="subheading">You have Pro</Text>
+                <Text variant="caption" tone="muted">
+                  Every template, no watermark. Manage your plan in the App Store.
+                </Text>
+              </View>
+            </View>
+          ) : (
+            <PressableScale onPress={() => navigation.navigate("Paywall")} testID="settings-pro">
+              <View className="overflow-hidden rounded-[28px]">
+                <BrandGradient angle="diagonal" style={StyleSheet.absoluteFill} />
+                <View className="gap-4 p-6">
+                  <View className="size-11 items-center justify-center rounded-full bg-white/20">
+                    <Icon as={Crown} size={22} tone="brand-foreground" />
+                  </View>
+                  <View className="gap-1">
+                    <Text variant="heading" tone="onBrand">
+                      {factoryConfig.displayName} Pro
+                    </Text>
+                    <Text variant="body" tone="onBrand" className="opacity-90">
+                      Every template, no watermark, and every new look we add.
+                    </Text>
+                  </View>
+                  <View className="flex-row items-center gap-1.5">
+                    <Text variant="label" tone="onBrand">
+                      See plans
+                    </Text>
+                    <Icon as={ArrowRight} size={16} tone="brand-foreground" />
+                  </View>
+                </View>
+              </View>
+            </PressableScale>
+          )}
+        </Animated.View>
+
+        <Animated.View entering={enterUp(1)}>
+          <ListSection title="Purchases">
+            <ListRow
+              title="Restore purchases"
+              description={configured ? undefined : "Payments aren't set up in this build"}
+              icon={RotateCcw}
+              onPress={configured ? onRestore : undefined}
+              chevron={false}
+              divider={false}
+              testID="settings-restore"
+            />
+          </ListSection>
+        </Animated.View>
 
         {authEnabled ? (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Account</Text>
-            {isSignedIn ? (
-              <>
-                <Text style={styles.cardText}>{user?.email ?? "Signed in"}</Text>
-                <PillButton kind="secondary" label="Sign out" onPress={() => signOut()} />
-                <PillButton kind="secondary" label="Delete account" onPress={confirmDelete} />
-              </>
-            ) : (
-              <>
-                <Text style={styles.cardText}>Sign in to keep Pro across your devices.</Text>
-                <PillButton
-                  kind="secondary"
-                  label="Sign in"
+          <Animated.View entering={enterUp(2)}>
+            <ListSection title="Account">
+              {isSignedIn ? (
+                <>
+                  <ListRow
+                    title="Sign out"
+                    description={user?.email ?? undefined}
+                    icon={LogOut}
+                    onPress={() => signOut()}
+                    chevron={false}
+                  />
+                  <ListRow
+                    title="Delete account"
+                    icon={Trash2}
+                    destructive
+                    onPress={confirmDelete}
+                    chevron={false}
+                    divider={false}
+                  />
+                </>
+              ) : (
+                <ListRow
+                  title="Sign in"
+                  description="Keep Pro across your devices"
+                  icon={LogIn}
                   onPress={() => navigation.navigate("SignIn")}
+                  divider={false}
                 />
-              </>
-            )}
-          </View>
+              )}
+            </ListSection>
+          </Animated.View>
         ) : null}
 
-        <View style={styles.card}>
-          <Text style={styles.link} onPress={() => Linking.openURL(factoryConfig.links.terms)}>
-            Terms of use
-          </Text>
-          <Text style={styles.link} onPress={() => Linking.openURL(factoryConfig.links.privacy)}>
-            Privacy policy
-          </Text>
-          <Text style={styles.cardText}>
-            Version {Application.nativeApplicationVersion ?? "1.0.0"}
-          </Text>
-        </View>
-      </ScrollView>
-    </View>
+        <Animated.View entering={enterUp(3)}>
+          <ListSection title="About">
+            <ListRow
+              title="Terms of use"
+              icon={FileText}
+              onPress={() => Linking.openURL(factoryConfig.links.terms)}
+            />
+            <ListRow
+              title="Privacy policy"
+              icon={Shield}
+              onPress={() => Linking.openURL(factoryConfig.links.privacy)}
+              divider={false}
+            />
+          </ListSection>
+        </Animated.View>
+
+        <Text variant="caption" tone="muted" align="center">
+          {factoryConfig.displayName} {Application.nativeApplicationVersion ?? "1.0.0"}
+        </Text>
+      </View>
+    </Screen>
   )
 }
-
-const styles = StyleSheet.create({
-  card: { backgroundColor: ui.card, borderRadius: 18, gap: 10, padding: 18 },
-  cardText: { color: ui.muted, fontFamily: ui.sans, fontSize: 15 },
-  cardTitle: { color: ui.ink, fontFamily: ui.serif, fontSize: 22 },
-  content: { alignSelf: "center", gap: 16, maxWidth: 560, padding: 20, width: "100%" },
-  header: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  headerSpacer: { width: 24 },
-  headerTitle: { color: ui.ink, fontFamily: ui.serif, fontSize: 22 },
-  link: { color: ui.ink, fontFamily: ui.sansMedium, fontSize: 16, textDecorationLine: "underline" },
-  root: { backgroundColor: ui.bg, flex: 1 },
-})

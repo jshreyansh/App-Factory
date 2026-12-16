@@ -17,12 +17,14 @@ if (__DEV__) {
   require("./devtools/ReactotronConfig.ts")
 }
 import "./utils/gestureHandler"
+import "../global.css"
 
 import { useEffect, useState } from "react"
 import { useFonts } from "expo-font"
 import * as Linking from "expo-linking"
 import { AuthProvider, useAuth } from "@app-factory/auth"
 import { PaywallProvider, usePurchasesUser } from "@app-factory/paywall"
+import { UIProvider } from "@app-factory/ui"
 import { KeyboardProvider } from "react-native-keyboard-controller"
 import { initialWindowMetrics, SafeAreaProvider } from "react-native-safe-area-context"
 
@@ -97,20 +99,22 @@ export function App() {
   // otherwise, we're ready to render the app
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-      <KeyboardProvider>
-        <AuthProvider client={supabase} appSlug={factoryConfig.appSlug}>
-          <PaywallProvider config={factoryConfig.paywall}>
-            <PurchasesIdentity />
-            <ThemeProvider>
-              <AppNavigator
-                linking={linking}
-                initialState={initialNavigationState}
-                onStateChange={onNavigationStateChange}
-              />
-            </ThemeProvider>
-          </PaywallProvider>
-        </AuthProvider>
-      </KeyboardProvider>
+      <UIProvider appearance="light">
+        <KeyboardProvider>
+          <AuthProvider client={supabase} appSlug={factoryConfig.appSlug}>
+            <PaywallProvider config={factoryConfig.paywall}>
+              <PurchasesIdentity />
+              <ThemeProvider>
+                <AppNavigator
+                  linking={linking}
+                  initialState={initialNavigationState}
+                  onStateChange={onNavigationStateChange}
+                />
+              </ThemeProvider>
+            </PaywallProvider>
+          </AuthProvider>
+        </KeyboardProvider>
+      </UIProvider>
     </SafeAreaProvider>
   )
 }

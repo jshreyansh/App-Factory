@@ -1,0 +1,41 @@
+/*
+ * The factory design system. An app's global.css imports, in this order:
+ *   @import "tailwindcss"; @import "uniwind"; @import "heroui-native/styles";
+ *   @import "@app-factory/ui/styles.css"; @import "./theme.css";
+ * HeroUI's styles are imported by the app, not here, because Uniwind only finds the
+ * light and dark theme blocks when they are imported from the app's own CSS file.
+ */
+
+@source "./src";
+
+@theme {
+  /* Fonts: React Native needs one font file per weight, so each weight has its own family. */
+  --font-display: "System";
+  --font-sans: "System";
+  --font-sans-medium: "System";
+  --font-sans-semibold: "System";
+  --font-sans-bold: "System";
+}
+
+/* Brand colours, on top of HeroUI's tokens. --brand is the app's signature colour and
+   --brand-2 the second stop of its gradient; each app sets both in its theme.css.
+   --accent stays the primary button colour. */
+@theme {
+  --brand: oklch(0.66 0.2 35);
+  --brand-2: oklch(0.62 0.22 0);
+  --brand-foreground: oklch(1 0 0);
+}
+
+@theme inline static {
+  --color-brand: var(--brand);
+  --color-brand-2: var(--brand-2);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-soft: color-mix(in oklab, var(--brand) 14%, transparent);
+}
+
+@layer base {
+  /* HeroUI's own text uses the app's sans font. */
+  .hero-text {
+    @apply font-sans;
+  }
+}

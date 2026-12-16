@@ -1,24 +1,46 @@
-import { FC, useMemo } from "react"
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
+import { FC, useMemo, useState } from "react"
+import { useWindowDimensions, View, StyleSheet } from "react-native"
+import { LinearGradient } from "expo-linear-gradient"
 import { useEntitlement } from "@app-factory/paywall"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
+import {
+  Badge,
+  BrandGradient,
+  Icon,
+  IconButton,
+  PressableScale,
+  Screen,
+  Segmented,
+  Text,
+  enterUp,
+} from "@app-factory/ui"
+import { ArrowRight, Crown, Lock, Settings2 } from "lucide-react-native"
+import Animated from "react-native-reanimated"
 
 import { CarouselStrip } from "@/carousel/CarouselStrip"
+import { loadVibe } from "@/carousel/onboarding"
 import { newProject } from "@/carousel/project"
 import { samplePhotos } from "@/carousel/samples"
 import { templates, type Template } from "@/carousel/templates"
-import { Badge, Text, ui } from "@/carousel/ui"
-import { PressableIcon } from "@/components/Icon"
+import { orderForVibe } from "@/carousel/vibes"
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
 interface HomeScreenProps extends AppStackScreenProps<"Home"> {}
 
+type Filter = "all" | "free" | "pro"
+
 /** The template gallery. */
 export const HomeScreen: FC<HomeScreenProps> = function HomeScreen({ navigation }) {
   const { isActive } = useEntitlement()
-  const insets = useSafeAreaInsets()
   const { width } = useWindowDimensions()
+  const [filter, setFilter] = useState<Filter>("all")
   const contentWidth = Math.min(width, 560) - 40
+
+  const shown = useMemo(() => {
+    const ordered = orderForVibe(templates, loadVibe())
+    if (filter === "free") return ordered.filter((t) => !t.pro)
+    if (filter === "pro") return ordered.filter((t) => t.pro)
+    return ordered
+  }, [filter])
 
   function open(template: Template) {
     if (template.pro && !isActive) navigation.navigate("Paywall")
@@ -26,48 +48,66 @@ export const HomeScreen: FC<HomeScreenProps> = function HomeScreen({ navigation 
   }
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
-        <View style={styles.header}>
-          <Text style={styles.title} testID="home-heading">
-            Seamly
-          </Text>
-          <PressableIcon
-            icon="settings"
-            size={24}
-            color={ui.ink}
+    <Screen scroll contentClassName="gap-5 pt-2">
+      <View className="flex-row items-center justify-between">
+        <Text variant="title" className="text-[36px] leading-[40px]" testID="home-heading">
+          Seamly
+        </Text>
+        <View className="flex-row items-center gap-2">
+          {!isActive ? (
+            <PressableScale
+              testID="go-pro"
+              accessibilityLabel="Go Pro"
+              onPress={() => navigation.navigate("Paywall")}
+              className="overflow-hidden rounded-full"
+            >
+              <BrandGradient angle="horizontal">
+                <View className="h-11 flex-row items-center gap-1.5 px-4">
+                  <Icon as={Crown} size={16} tone="brand-foreground" strokeWidth={2.2} />
+                  <Text variant="label" tone="onBrand" className="font-sans-semibold">
+                    Go Pro
+                  </Text>
+                </View>
+              </BrandGradient>
+            </PressableScale>
+          ) : null}
+          <IconButton
+            icon={Settings2}
             accessibilityLabel="Settings"
+            testID="open-settings"
             onPress={() => navigation.navigate("Settings")}
           />
         </View>
-        <Text style={styles.subtitle}>
-          Pick a template. Your photos flow from one slide to the next.
-        </Text>
+      </View>
 
-        {!isActive ? (
-          <Pressable
-            accessibilityRole="button"
-            style={styles.banner}
-            onPress={() => navigation.navigate("Paywall")}
-          >
-            <Text style={styles.bannerTitle}>Unlock every template</Text>
-            <Text style={styles.bannerText}>
-              Pro adds 6 more templates and removes the watermark.
-            </Text>
-          </Pressable>
-        ) : null}
+      <Text variant="body" tone="muted" className="-mt-3">
+        Pick a look. Your photos flow across every slide.
+      </Text>
 
-        {templates.map((template) => (
+      <Segmented<Filter>
+        value={filter}
+        onChange={setFilter}
+        items={[
+          { value: "all", label: "All" },
+          { value: "free", label: "Free" },
+          { value: "pro", label: "Pro" },
+        ]}
+      />
+
+      {shown.map((template, i) => (
+        <Animated.View key={`${filter}-${template.id}`} entering={enterUp(Math.min(i, 5))}>
           <TemplateCard
-            key={template.id}
             template={template}
             locked={template.pro && !isActive}
             width={contentWidth}
             onPress={() => open(template)}
           />
-        ))}
-      </ScrollView>
-    </View>
+          {!isActive && filter === "all" && i === 1 ? (
+            <ProNudge onPress={() => navigation.navigate("Paywall")} />
+          ) : null}
+        </Animated.View>
+      ))}
+    </Screen>
   )
 }
 
@@ -83,56 +123,82 @@ function TemplateCard({
   onPress: () => void
 }) {
   const project = useMemo(() => newProject(template, samplePhotos), [template])
-  const gap = 2
-  const slideWidth = (width - 24 - gap * (template.slides - 1)) / template.slides
+  const inner = width - 20
+  // Show about two and a half slides, so the card hints that the carousel keeps going.
+  const visible = Math.min(template.slides, 2.6)
+  const slideWidth = (inner - 2 * (Math.ceil(visible) - 1)) / visible
 
   return (
-    <Pressable
-      accessibilityRole="button"
+    <PressableScale
+      testID={`template-${template.id}`}
       accessibilityLabel={`${template.name} template${locked ? ", Pro" : ""}`}
       onPress={onPress}
-      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+      scaleTo={0.98}
     >
-      <CarouselStrip template={template} project={project} slideWidth={slideWidth} gap={gap} />
-      <View style={styles.cardRow}>
-        <View>
-          <Text style={styles.cardTitle}>{template.name}</Text>
-          <Text style={styles.cardMeta}>{template.slides} slides</Text>
+      <View className="gap-3 rounded-[28px] bg-surface p-2.5 shadow-surface">
+        <View className="overflow-hidden rounded-[20px]">
+          <CarouselStrip template={template} project={project} slideWidth={slideWidth} gap={2} />
+          {template.slides > visible ? (
+            <LinearGradient
+              colors={["rgba(255,253,249,0)", "rgba(255,253,249,0.95)"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.fade}
+            />
+          ) : null}
+          {locked ? (
+            <View className="absolute right-2.5 top-2.5">
+              <Badge label="Pro" tone="glass" icon={Lock} />
+            </View>
+          ) : null}
         </View>
-        {template.pro ? <Badge label="PRO" /> : <Text style={styles.free}>Free</Text>}
+        <View className="flex-row items-center justify-between px-2 pb-1.5">
+          <View className="gap-0.5">
+            <Text variant="heading" className="text-[22px] leading-[26px]">
+              {template.name}
+            </Text>
+            <Text variant="caption" tone="muted">
+              {template.slides} slides · seamless
+            </Text>
+          </View>
+          {template.pro ? (
+            <Badge label="Pro" icon={Crown} />
+          ) : (
+            <Badge label="Free" tone="neutral" />
+          )}
+        </View>
       </View>
-    </Pressable>
+    </PressableScale>
+  )
+}
+
+function ProNudge({ onPress }: { onPress: () => void }) {
+  return (
+    <PressableScale
+      testID="pro-nudge"
+      onPress={onPress}
+      className="mt-5"
+      accessibilityLabel="See Seamly Pro"
+    >
+      <View className="flex-row items-center gap-3.5 rounded-3xl bg-brand-soft p-4">
+        <View className="size-11 items-center justify-center overflow-hidden rounded-2xl">
+          <BrandGradient style={StyleSheet.absoluteFill} />
+          <View>
+            <Icon as={Crown} size={20} tone="brand-foreground" strokeWidth={2.2} />
+          </View>
+        </View>
+        <View className="flex-1">
+          <Text variant="subheading">Unlock all 9 templates</Text>
+          <Text variant="caption" tone="muted">
+            No watermark, and every new look we add.
+          </Text>
+        </View>
+        <Icon as={ArrowRight} size={20} tone="brand" />
+      </View>
+    </PressableScale>
   )
 }
 
 const styles = StyleSheet.create({
-  banner: {
-    backgroundColor: ui.ink,
-    borderRadius: 18,
-    gap: 4,
-    padding: 18,
-  },
-  bannerText: { color: ui.bg, fontFamily: ui.sans, fontSize: 14, opacity: 0.8 },
-  bannerTitle: { color: ui.bg, fontFamily: ui.serif, fontSize: 22 },
-  card: {
-    backgroundColor: ui.card,
-    borderRadius: 18,
-    gap: 12,
-    padding: 12,
-  },
-  cardMeta: { color: ui.muted, fontFamily: ui.sans, fontSize: 13 },
-  cardRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingHorizontal: 4,
-  },
-  cardTitle: { color: ui.ink, fontFamily: ui.serif, fontSize: 20 },
-  content: { alignSelf: "center", gap: 16, maxWidth: 560, padding: 20, width: "100%" },
-  free: { color: ui.muted, fontFamily: ui.sansMedium, fontSize: 13 },
-  header: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
-  pressed: { opacity: 0.85 },
-  root: { backgroundColor: ui.bg, flex: 1 },
-  subtitle: { color: ui.muted, fontFamily: ui.sans, fontSize: 16, marginTop: -8 },
-  title: { color: ui.ink, fontFamily: ui.serif, fontSize: 34 },
+  fade: { bottom: 0, position: "absolute", right: 0, top: 0, width: 56 },
 })
