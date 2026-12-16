@@ -7,7 +7,7 @@ import { CarouselStrip } from "@/carousel/CarouselStrip"
 import { samplePlans, screenshotMode } from "@/carousel/preview"
 import { newProject } from "@/carousel/project"
 import { samplePhotos } from "@/carousel/samples"
-import { getTemplate } from "@/carousel/templates"
+import { getTemplate, templates } from "@/carousel/templates"
 import { factoryConfig } from "@/factory.config"
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
@@ -26,7 +26,7 @@ export const PaywallScreen: FC<PaywallScreenProps> = function PaywallScreen({ na
       title={`${factoryConfig.displayName} Pro`}
       subtitle="Make every post look designed."
       features={[
-        "All 9 templates, from Film strip to Moodboard",
+        `All ${templates.length} templates, from Cover story to Photo booth`,
         "No watermark on your slides",
         "Every new look we add",
       ]}

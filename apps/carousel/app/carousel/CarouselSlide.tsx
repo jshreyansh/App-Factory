@@ -1,8 +1,9 @@
-import { forwardRef, memo } from "react"
+import { forwardRef, memo, useMemo, useRef, useState } from "react"
 // Slides set every font and colour themselves, so they use the plain Text, not the themed wrapper.
 /* eslint-disable no-restricted-imports */
 import {
   Image,
+  PanResponder,
   Pressable,
   StyleSheet,
   Text,
@@ -13,7 +14,8 @@ import {
 /* eslint-enable no-restricted-imports */
 
 import { SLIDE_HEIGHT, type Project } from "./project"
-import type { CarouselElement, PhotoElement, Swatch, Template } from "./templates"
+import { STICKERS, StickerArt } from "./stickers"
+import type { CarouselElement, PhotoElement, StickerElement, Swatch, Template } from "./templates"
 
 export const FONT_FAMILY = {
   serif: "dmSerifDisplay",
@@ -32,6 +34,20 @@ export interface CarouselSlideProps {
   watermark?: boolean
   onPressPhoto?: (slot: number) => void
   onImageLoad?: () => void
+  /** Lets the user select and drag the stickers they placed. Leave out for previews and export. */
+  stickerControls?: StickerControls
+}
+
+const TRANSPARENT = "transparent"
+const SELECTED_EDGE = "rgba(255,255,255,0.95)"
+const SELECTED_FILL = "rgba(20,10,30,0.12)"
+
+export interface StickerControls {
+  selected: string | null
+  onSelect: (id: string) => void
+  /** dx and dy are in slide units: slide widths and slide heights */
+  onMove: (id: string, dx: number, dy: number) => void
+  onDragging: (dragging: boolean) => void
 }
 
 /** Mixes two #rrggbb colours; t = 0 gives a, t = 1 gives b. */
@@ -55,7 +71,7 @@ function resolveColor(color: string | undefined, swatch: Swatch): string {
  */
 export const CarouselSlide = memo(
   forwardRef<View, CarouselSlideProps>(function CarouselSlide(
-    { template, project, index, width, watermark, onPressPhoto, onImageLoad },
+    { template, project, index, width, watermark, onPressPhoto, onImageLoad, stickerControls },
     ref,
   ) {
     const height = width * SLIDE_HEIGHT[project.shape]
@@ -81,6 +97,7 @@ export const CarouselSlide = memo(
               project={project}
               onPressPhoto={onPressPhoto}
               onImageLoad={onImageLoad}
+              stickerControls={stickerControls}
             />
           ))}
         </View>
@@ -112,10 +129,35 @@ interface ElementProps {
   project: Project
   onPressPhoto?: (slot: number) => void
   onImageLoad?: () => void
+  stickerControls?: StickerControls
 }
 
-function Element({ el, width, height, swatch, project, onPressPhoto, onImageLoad }: ElementProps) {
+function Element({
+  el,
+  width,
+  height,
+  swatch,
+  project,
+  onPressPhoto,
+  onImageLoad,
+  stickerControls,
+}: ElementProps) {
   const transform = el.rotate ? [{ rotate: `${el.rotate}deg` }] : undefined
+
+  if (el.type === "sticker") {
+    if (el.id && stickerControls) {
+      return (
+        <DraggableSticker
+          el={el}
+          width={width}
+          height={height}
+          swatch={swatch}
+          controls={stickerControls}
+        />
+      )
+    }
+    return <Sticker el={el} width={width} height={height} swatch={swatch} />
+  }
 
   if (el.type === "shape") {
     const w = el.w * width
@@ -162,6 +204,103 @@ function Element({ el, width, height, swatch, project, onPressPhoto, onImageLoad
       onPress={onPressPhoto}
       onImageLoad={onImageLoad}
     />
+  )
+}
+
+function stickerColor(el: StickerElement, swatch: Swatch): string {
+  return resolveColor(el.color ?? STICKERS[el.kind].color, swatch)
+}
+
+function Sticker({
+  el,
+  width,
+  height,
+  swatch,
+}: {
+  el: StickerElement
+  width: number
+  height: number
+  swatch: Swatch
+}) {
+  const w = el.w * width
+  const style: ViewStyle = {
+    position: "absolute",
+    left: el.x * width,
+    top: el.y * height,
+    transform: el.rotate ? [{ rotate: `${el.rotate}deg` }] : undefined,
+  }
+  return (
+    <View pointerEvents="none" style={style}>
+      <StickerArt kind={el.kind} width={w} color={stickerColor(el, swatch)} />
+    </View>
+  )
+}
+
+/**
+ * A sticker the user placed. A press selects it and a drag moves it; the move is saved when
+ * the finger lifts, so only this sticker redraws while it follows the finger.
+ */
+function DraggableSticker({
+  el,
+  width,
+  height,
+  swatch,
+  controls,
+}: {
+  el: StickerElement
+  width: number
+  height: number
+  swatch: Swatch
+  controls: StickerControls
+}) {
+  const [offset, setOffset] = useState({ dx: 0, dy: 0 })
+  const latest = useRef({ controls, el, width, height })
+  latest.current = { controls, el, width, height }
+  const id = el.id ?? ""
+
+  const responder = useMemo(() => {
+    const finish = (dx: number, dy: number) => {
+      const { controls: c, width: w, height: h } = latest.current
+      if (dx !== 0 || dy !== 0) c.onMove(id, dx / w, dy / h)
+      setOffset({ dx: 0, dy: 0 })
+      c.onDragging(false)
+    }
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => {
+        latest.current.controls.onSelect(id)
+        latest.current.controls.onDragging(true)
+      },
+      onPanResponderMove: (_, g) => setOffset({ dx: g.dx, dy: g.dy }),
+      onPanResponderRelease: (_, g) => finish(g.dx, g.dy),
+      onPanResponderTerminate: (_, g) => finish(g.dx, g.dy),
+    })
+  }, [id])
+
+  const w = el.w * width
+  const h = w * STICKERS[el.kind].aspect
+  const selected = controls.selected === id
+  const pad = 8
+  const style: ViewStyle = {
+    left: el.x * width + offset.dx - pad,
+    top: el.y * height + offset.dy - pad,
+    width: w + pad * 2,
+    height: h + pad * 2,
+    padding: pad - 1.5,
+    transform: el.rotate ? [{ rotate: `${el.rotate}deg` }] : undefined,
+  }
+
+  return (
+    <View
+      {...responder.panHandlers}
+      accessibilityRole="button"
+      accessibilityLabel={`${STICKERS[el.kind].label} sticker, drag to move`}
+      style={[styles.sticker, selected && styles.stickerSelected, style]}
+    >
+      <StickerArt kind={el.kind} width={w} color={stickerColor(el, swatch)} />
+    </View>
   )
 }
 
@@ -238,5 +377,13 @@ const styles = StyleSheet.create({
   canvas: { position: "absolute", top: 0 },
   fill: { height: "100%", width: "100%" },
   slide: { overflow: "hidden" },
+  sticker: {
+    borderColor: TRANSPARENT,
+    borderRadius: 12,
+    borderStyle: "dashed",
+    borderWidth: 1.5,
+    position: "absolute",
+  },
+  stickerSelected: { backgroundColor: SELECTED_FILL, borderColor: SELECTED_EDGE },
   watermark: { fontFamily: FONT_FAMILY.sansBold, opacity: 0.55, position: "absolute" },
 })

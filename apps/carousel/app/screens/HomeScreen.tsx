@@ -19,7 +19,7 @@ import { CarouselStrip } from "@/carousel/CarouselStrip"
 import { loadVibe } from "@/carousel/onboarding"
 import { newProject } from "@/carousel/project"
 import { samplePhotos } from "@/carousel/samples"
-import { templates, type Template } from "@/carousel/templates"
+import { getTemplate, RECAP_ID, templates, type Template } from "@/carousel/templates"
 import { orderForVibe } from "@/carousel/vibes"
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
@@ -35,7 +35,10 @@ export const HomeScreen: FC<HomeScreenProps> = function HomeScreen({ navigation 
   const contentWidth = Math.min(width, 560) - 40
 
   const shown = useMemo(() => {
-    const ordered = orderForVibe(templates, loadVibe())
+    const ordered = orderForVibe(
+      templates.filter((t) => t.id !== RECAP_ID),
+      loadVibe(),
+    )
     if (filter === "free") return ordered.filter((t) => !t.pro)
     if (filter === "pro") return ordered.filter((t) => t.pro)
     return ordered
@@ -82,6 +85,11 @@ export const HomeScreen: FC<HomeScreenProps> = function HomeScreen({ navigation 
       <Text variant="body" tone="muted" className="-mt-3">
         Pick a look. Your photos flow across every slide.
       </Text>
+
+      <RecapCard
+        width={contentWidth}
+        onPress={() => navigation.navigate("Editor", { templateId: RECAP_ID, autoPick: true })}
+      />
 
       <Segmented<Filter>
         value={filter}
@@ -171,6 +179,45 @@ function TemplateCard({
   )
 }
 
+/** The seasonal entry: pick your photos and get your year as a finished carousel. */
+function RecapCard({ width, onPress }: { width: number; onPress: () => void }) {
+  const template = getTemplate(RECAP_ID)
+  const project = useMemo(() => newProject(template, samplePhotos), [template])
+  const slideWidth = (width - 32) / 3.4
+
+  return (
+    <PressableScale
+      testID="recap-card"
+      accessibilityLabel="Make your 2026 recap"
+      onPress={onPress}
+      scaleTo={0.98}
+    >
+      <View className="overflow-hidden rounded-[28px] bg-[#16121C] p-4">
+        <BrandGradient style={[StyleSheet.absoluteFill, styles.glow]} />
+        <View className="flex-row items-start justify-between">
+          <View className="flex-1 gap-1">
+            <Text variant="overline" className="text-white/70">
+              New for December
+            </Text>
+            <Text variant="title" className="text-[28px] leading-[32px] text-white">
+              Your 2026 recap
+            </Text>
+            <Text variant="caption" className="text-white/75">
+              Pick up to 14 photos. Seamly lays out your year across 5 slides.
+            </Text>
+          </View>
+          <View className="size-10 items-center justify-center rounded-full bg-white">
+            <Icon name="arrow-right" size={18} tone="brand" weight="semibold" />
+          </View>
+        </View>
+        <View className="mt-4 overflow-hidden rounded-2xl">
+          <CarouselStrip template={template} project={project} slideWidth={slideWidth} gap={2} />
+        </View>
+      </View>
+    </PressableScale>
+  )
+}
+
 function ProNudge({ onPress }: { onPress: () => void }) {
   return (
     <PressableScale
@@ -187,7 +234,7 @@ function ProNudge({ onPress }: { onPress: () => void }) {
           </View>
         </View>
         <View className="flex-1">
-          <Text variant="subheading">Unlock all 9 templates</Text>
+          <Text variant="subheading">Unlock all {templates.length} templates</Text>
           <Text variant="caption" tone="muted">
             No watermark, and every new look we add.
           </Text>
@@ -200,4 +247,5 @@ function ProNudge({ onPress }: { onPress: () => void }) {
 
 const styles = StyleSheet.create({
   fade: { bottom: 0, position: "absolute", right: 0, top: 0, width: 56 },
+  glow: { opacity: 0.35 },
 })

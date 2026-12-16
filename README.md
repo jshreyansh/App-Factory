@@ -11,6 +11,8 @@ apps/
 packages/
   paywall/           RevenueCat paywall: subscriptions, one-time unlocks, or both
   auth/              Supabase sign-in (Apple + email code), user profile, account deletion
+  ui/                Design system on HeroUI Native: buttons, sheets, icons, native iOS parts
+  updates/           Over-the-air updates: checks at launch and on return, applies them safely
 backend/
   supabase/          Database migrations, row-level security and edge functions
 scripts/
@@ -95,7 +97,9 @@ A build started this way waits for Expo and the run fails if the build fails, so
 | `preview`            | Release-like build for registered iPhones                    | `preview`      |
 | `production`         | App Store / TestFlight build, build number goes up by itself | `production`   |
 
-A `build` is needed after native changes (new native package, app.json plugins, icon, version bump). Anything else can go out as an `update` to builds on the same channel and app version.
+A `build` is needed after native changes (new native package, app.json plugins, icon, version bump). Anything else can go out as an `update` to builds on the same channel.
+
+Every app gets over-the-air updates from the start through `@app-factory/updates`, which the template already wires into `app.tsx`. Apps use the `fingerprint` runtime version, so an update only reaches builds with the same native code, and a JavaScript change can never land on a binary that lacks a module it needs. To ship one, push a commit with `[eas update app=<slug> profile=production]`. How the checks work, and when you need a new build instead, is in [packages/updates/README.md](packages/updates/README.md).
 
 ### One-time setup on your laptop (per app)
 

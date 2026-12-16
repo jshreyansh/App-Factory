@@ -6,7 +6,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack"
 export type AppStackParamList = {
   Onboarding: undefined
   Home: undefined
-  Editor: { templateId: string }
+  /** autoPick opens the photo picker as soon as the editor opens */
+  Editor: { templateId: string; autoPick?: boolean }
   Settings: undefined
   SignIn: undefined
   Paywall: undefined

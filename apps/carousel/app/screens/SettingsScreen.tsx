@@ -3,7 +3,6 @@ import { Alert, Linking, StyleSheet, View } from "react-native"
 import * as Application from "expo-application"
 import { useAuth } from "@app-factory/auth"
 import { useEntitlement, usePaywall } from "@app-factory/paywall"
-import { useOtaUpdates } from "@app-factory/updates"
 import {
   BrandGradient,
   Icon,
@@ -15,6 +14,7 @@ import {
   TopBar,
   enterUp,
 } from "@app-factory/ui"
+import { useOtaUpdates } from "@app-factory/updates"
 import Animated from "react-native-reanimated"
 
 import { factoryConfig } from "@/factory.config"

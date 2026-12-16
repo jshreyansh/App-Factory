@@ -1,5 +1,15 @@
-import { exportSize, fillSlots, newProject, replacePhoto, shufflePhotos } from "./project"
-import { photoSlots, templates } from "./templates"
+import {
+  addSticker,
+  exportSize,
+  fillSlots,
+  newProject,
+  removeSticker,
+  replacePhoto,
+  setSlideCount,
+  shufflePhotos,
+  withPicked,
+} from "./project"
+import { getTemplate, photoSlots, RECAP_ID, templates } from "./templates"
 
 const a = { uri: "a" }
 const b = { uri: "b" }
@@ -33,10 +43,46 @@ describe("carousel project", () => {
   })
 })
 
+describe("editing a project", () => {
+  const t = getTemplate("polaroid")
+
+  it("adds slides with more photo slots and keeps the photos in place", () => {
+    const p = withPicked(newProject(t, []), [a, b, c])
+    const swapped = { ...p, photos: replacePhoto(p.photos, 0, b) }
+    const longer = setSlideCount(swapped, 6)
+    expect(longer.slides).toBe(6)
+    expect(longer.photos.length).toBeGreaterThan(p.photos.length)
+    expect(longer.photos[0]).toBe(b)
+    expect(setSlideCount(longer, 3).photos).toHaveLength(photoSlots(t))
+  })
+
+  it("keeps the slide count between the template's own and 10", () => {
+    const p = newProject(t, [a])
+    expect(setSlideCount(p, 1).slides).toBe(3)
+    expect(setSlideCount(p, 40).slides).toBe(10)
+  })
+
+  it("places stickers on the slide in view and removes them", () => {
+    const p = addSticker(newProject(t, [a]), "heart", 1)
+    expect(p.stickers).toHaveLength(1)
+    expect(p.stickers[0].x).toBeGreaterThan(1)
+    expect(p.stickers[0].x).toBeLessThan(2)
+    expect(removeSticker(p, p.stickers[0].id).stickers).toHaveLength(0)
+  })
+})
+
 describe("templates", () => {
-  it("has 3 free templates and unique ids", () => {
-    expect(templates.filter((t) => !t.pro)).toHaveLength(3)
+  it("has about 20 templates, mostly Pro, with unique ids", () => {
+    expect(templates.length).toBeGreaterThanOrEqual(20)
+    expect(templates.filter((t) => t.pro).length).toBeGreaterThan(templates.length / 2)
     expect(new Set(templates.map((t) => t.id)).size).toBe(templates.length)
+  })
+
+  it("has a free 2026 recap with a cover, twelve months and a closing photo", () => {
+    const recap = getTemplate(RECAP_ID)
+    expect(recap.pro).toBe(false)
+    expect(recap.slides).toBe(5)
+    expect(photoSlots(recap)).toBe(14)
   })
 
   it.each(templates.map((t) => [t.id, t] as const))(

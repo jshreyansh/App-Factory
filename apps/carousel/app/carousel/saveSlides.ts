@@ -1,5 +1,6 @@
 import { Linking, Platform } from "react-native"
 import * as MediaLibrary from "expo-media-library"
+import * as Sharing from "expo-sharing"
 
 export type SaveResult = "saved" | "denied" | "unsupported"
 
@@ -24,4 +25,14 @@ export async function openInstagram(): Promise<void> {
   } catch {
     await Linking.openURL("https://www.instagram.com/")
   }
+}
+
+/**
+ * Opens the share sheet with one image. Instagram shows up there, and offers Stories,
+ * Feed or a message, so this works without any Instagram developer account.
+ */
+export async function shareImage(uri: string, title: string): Promise<boolean> {
+  if (!(await Sharing.isAvailableAsync())) return false
+  await Sharing.shareAsync(uri, { mimeType: "image/jpeg", UTI: "public.jpeg", dialogTitle: title })
+  return true
 }

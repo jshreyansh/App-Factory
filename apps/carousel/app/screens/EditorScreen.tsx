@@ -12,6 +12,7 @@ import { useEntitlement } from "@app-factory/paywall"
 import {
   Button,
   Icon,
+  IconButton,
   Input,
   Label,
   PressableScale,
@@ -31,29 +32,36 @@ import {
 import Animated, { ZoomIn } from "react-native-reanimated"
 import { captureRef } from "react-native-view-shot"
 
-import { CarouselSlide, FONT_FAMILY } from "@/carousel/CarouselSlide"
+import { CarouselSlide, FONT_FAMILY, type StickerControls } from "@/carousel/CarouselSlide"
+import { buildLayout, FRAMES, MAX_SLIDES, slideRange, type FrameStyle } from "@/carousel/layout"
 import { pickPhotos } from "@/carousel/pickPhotos"
 import { screenshotMode } from "@/carousel/preview"
 import {
+  addSticker,
   EXPORT_WIDTH,
   exportSize,
-  fillSlots,
   newProject,
+  removeSticker,
   replacePhoto,
+  setSlideCount,
   shufflePhotos,
   SLIDE_HEIGHT,
   SLIDE_SHAPES,
+  updateSticker,
+  withPicked,
   type Project,
   type SlideShape,
 } from "@/carousel/project"
 import { samplePhotos } from "@/carousel/samples"
-import { openInstagram, saveSlides } from "@/carousel/saveSlides"
+import { openInstagram, saveSlides, shareImage } from "@/carousel/saveSlides"
+import { STICKER_KINDS, STICKERS, StickerArt, type StickerKind } from "@/carousel/stickers"
+import { STORY, StoryCard } from "@/carousel/StoryCard"
 import { getTemplate, photoSlots, textElements, type Template } from "@/carousel/templates"
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
 interface EditorScreenProps extends AppStackScreenProps<"Editor"> {}
 
-type Tool = "photos" | "shape" | "colour" | "text"
+type Tool = "photos" | "stickers" | "layout" | "colour" | "text"
 
 type ExportState =
   | { step: "idle" }
@@ -71,7 +79,6 @@ const SHAPE_INFO: Record<SlideShape, string> = {
 
 export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navigation, route }) {
   const template = getTemplate(route.params.templateId)
-  const slots = photoSlots(template)
   const texts = textElements(template)
   const { isActive } = useEntitlement()
   const { width } = useWindowDimensions()
@@ -82,6 +89,18 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
   const [tool, setTool] = useState<Tool>("photos")
   const [page, setPage] = useState(0)
   const [exportState, setExportState] = useState<ExportState>({ step: "idle" })
+  const [selectedSticker, setSelectedSticker] = useState<string | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const [sharingStory, setSharingStory] = useState(false)
+
+  // What the slides draw: the template at the chosen slide count, framed, with stickers.
+  const layout = useMemo(
+    () => buildLayout(project),
+    // Photos, text and colours don't change the layout.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [project.templateId, project.slides, project.frame, project.stickers],
+  )
+  const slots = photoSlots(layout)
 
   const previewWidth = Math.min(width * 0.8, 400)
   const sidePad = (Math.min(width, 640) - previewWidth) / 2
@@ -96,8 +115,57 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
     const picked = await pickPhotos(slots)
     if (picked.length === 0) return
     haptics.success()
-    update({ photos: fillSlots(picked, slots) })
+    setProject((p) => withPicked(p, picked))
     setUsingSamples(false)
+  }
+
+  // The 2026 recap opens the photo picker straight away.
+  useEffect(() => {
+    if (route.params.autoPick && !screenshotMode) addPhotos()
+    // Only when the editor first opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const stickerControls = useMemo<StickerControls>(
+    () => ({
+      selected: selectedSticker,
+      onSelect: (id) => {
+        setSelectedSticker(id)
+        setTool("stickers")
+      },
+      onMove: (id, dx, dy) =>
+        setProject((p) =>
+          updateSticker(p, id, (s) => ({
+            x: Math.min(Math.max(s.x + dx, -s.w / 2), p.slides - s.w / 2),
+            y: Math.min(Math.max(s.y + dy, -0.1), 0.95),
+          })),
+        ),
+      onDragging: setDragging,
+    }),
+    [selectedSticker],
+  )
+
+  function placeSticker(kind: StickerKind) {
+    haptics.tap()
+    setProject((p) => {
+      const next = addSticker(p, kind, page)
+      setSelectedSticker(next.stickers[next.stickers.length - 1].id)
+      return next
+    })
+  }
+
+  async function shareStory() {
+    if (Platform.OS === "web") {
+      toast.show({
+        label: "Stories share from the iPhone app",
+        description: "It opens the share sheet, where you pick Instagram, then Stories.",
+      })
+      return
+    }
+    setExportState({ step: "idle" })
+    // Let the export sheet close before the share sheet opens.
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    setSharingStory(true)
   }
 
   const replaceSlot = useCallback(async (slot: number) => {
@@ -125,7 +193,8 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
 
   const tools = [
     { value: "photos" as const, label: "Photos" },
-    { value: "shape" as const, label: "Shape" },
+    { value: "stickers" as const, label: "Stickers" },
+    { value: "layout" as const, label: "Layout" },
     { value: "colour" as const, label: "Colour" },
     ...(texts.length > 0 ? [{ value: "text" as const, label: "Text" }] : []),
   ]
@@ -139,7 +208,7 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
           {exportState.step === "rendering" && !screenshotMode ? (
             <ExportStage
               project={project}
-              templateId={template.id}
+              layout={layout}
               watermark={watermark}
               onProgress={(done) => setExportState({ step: "rendering", done })}
               onDone={(count) => {
@@ -154,16 +223,34 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
           ) : null}
           {exportState.step === "rendering" && screenshotMode ? (
             <PreviewExport
-              slides={template.slides}
+              slides={layout.slides}
               onProgress={(done) => setExportState({ step: "rendering", done })}
               onDone={(count) => setExportState({ step: "done", count })}
             />
           ) : null}
 
+          {sharingStory ? (
+            <StoryStage
+              project={project}
+              layout={layout}
+              watermark={watermark}
+              onDone={async (uri) => {
+                setSharingStory(false)
+                if (uri) await shareImage(uri, "Share to your story")
+                else
+                  toast.show({
+                    label: "Couldn't make the story image",
+                    description: "Try again in a moment.",
+                  })
+              }}
+            />
+          ) : null}
+
           <ExportSheet
             state={exportState}
-            slides={template.slides}
+            slides={layout.slides}
             watermark={watermark}
+            onShareStory={shareStory}
             onClose={() => setExportState({ step: "idle" })}
             onRetry={() => setExportState({ step: "rendering", done: 0 })}
             onRemoveWatermark={() => {
@@ -192,6 +279,7 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
     >
       <ScrollView
         horizontal
+        scrollEnabled={!dragging}
         showsHorizontalScrollIndicator={false}
         decelerationRate="fast"
         snapToInterval={previewWidth + 3}
@@ -199,31 +287,34 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
         scrollEventThrottle={32}
         onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / (previewWidth + 3)))}
       >
-        {Array.from({ length: template.slides }, (_, i) => (
+        {Array.from({ length: layout.slides }, (_, i) => (
           <View
             key={i}
             className={cn(
               "overflow-hidden bg-surface shadow-overlay",
               i === 0 && "rounded-l-[18px]",
-              i === template.slides - 1 && "rounded-r-[18px]",
+              i === layout.slides - 1 && "rounded-r-[18px]",
             )}
           >
             <CarouselSlide
-              template={template}
+              template={layout}
               project={project}
               index={i}
               width={previewWidth}
               watermark={watermark}
               onPressPhoto={replaceSlot}
+              stickerControls={stickerControls}
             />
           </View>
         ))}
       </ScrollView>
 
       <View className="items-center gap-2 px-5">
-        <StepDots count={template.slides} index={Math.min(page, template.slides - 1)} />
+        <StepDots count={layout.slides} index={Math.min(page, layout.slides - 1)} />
         <Text variant="caption" tone="muted">
-          Swipe to preview. Tap a photo to swap it.
+          {tool === "stickers"
+            ? "Drag stickers anywhere, even across slides."
+            : "Swipe to preview. Tap a photo to swap it."}
         </Text>
       </View>
 
@@ -244,8 +335,48 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
               }}
             />
           ) : null}
-          {tool === "shape" ? (
-            <ShapePanel shape={project.shape} onPick={(shape) => update({ shape })} />
+          {tool === "stickers" ? (
+            <StickersPanel
+              frame={project.frame}
+              onFrame={(frame) => update({ frame })}
+              selected={project.stickers.find((s) => s.id === selectedSticker) ?? null}
+              onAdd={placeSticker}
+              onResize={(factor) =>
+                selectedSticker &&
+                setProject((p) =>
+                  updateSticker(p, selectedSticker, (s) => ({
+                    w: Math.min(Math.max(s.w * factor, 0.06), 0.9),
+                  })),
+                )
+              }
+              onTurn={() =>
+                selectedSticker &&
+                setProject((p) =>
+                  updateSticker(p, selectedSticker, (s) => ({ rotate: (s.rotate + 15) % 360 })),
+                )
+              }
+              onRemove={() => {
+                if (!selectedSticker) return
+                haptics.tap()
+                setProject((p) => removeSticker(p, selectedSticker))
+                setSelectedSticker(null)
+              }}
+              onDeselect={() => setSelectedSticker(null)}
+            />
+          ) : null}
+          {tool === "layout" ? (
+            <View className="gap-6">
+              <SlideCountRow
+                value={project.slides}
+                min={slideRange(template).min}
+                max={slideRange(template).max}
+                onChange={(n) => {
+                  haptics.select()
+                  setProject((p) => setSlideCount(p, n))
+                }}
+              />
+              <ShapePanel shape={project.shape} onPick={(shape) => update({ shape })} />
+            </View>
           ) : null}
           {tool === "colour" ? (
             <ColourPanel
@@ -363,6 +494,202 @@ function PhotosPanel({
   )
 }
 
+function SlideCountRow({
+  value,
+  min,
+  max,
+  onChange,
+}: {
+  value: number
+  min: number
+  max: number
+  onChange: (n: number) => void
+}) {
+  return (
+    <View className="flex-row items-center gap-4 rounded-3xl bg-surface p-4">
+      <View className="flex-1 gap-0.5">
+        <Text variant="subheading">Slides</Text>
+        <Text variant="caption" tone="muted">
+          Up to {MAX_SLIDES}. New slides carry the look on with more of your photos.
+        </Text>
+      </View>
+      <View className="flex-row items-center gap-2">
+        <IconButton
+          icon="minus"
+          size="sm"
+          variant="soft"
+          testID="slides-fewer"
+          accessibilityLabel="Fewer slides"
+          disabled={value <= min}
+          className={cn(value <= min && "opacity-40")}
+          onPress={() => onChange(value - 1)}
+        />
+        <Text variant="heading" className="w-8 text-center" testID="slide-count">
+          {value}
+        </Text>
+        <IconButton
+          icon="plus"
+          size="sm"
+          variant="soft"
+          testID="slides-more"
+          accessibilityLabel="More slides"
+          disabled={value >= max}
+          className={cn(value >= max && "opacity-40")}
+          onPress={() => onChange(value + 1)}
+        />
+      </View>
+    </View>
+  )
+}
+
+/** A small drawing of each frame style, for the frame picker. */
+function FrameSample({ frame }: { frame: FrameStyle }) {
+  const photo = "h-full w-full bg-brand/40"
+  if (frame === "border")
+    return (
+      <View className="h-12 w-10 bg-white p-1 shadow-surface">
+        <View className={photo} />
+      </View>
+    )
+  if (frame === "polaroid")
+    return (
+      <View className="h-12 w-10 bg-white p-1 pb-3 shadow-surface">
+        <View className={photo} />
+      </View>
+    )
+  if (frame === "rounded")
+    return (
+      <View className="h-12 w-10 overflow-hidden rounded-xl">
+        <View className={photo} />
+      </View>
+    )
+  return (
+    <View className="h-12 w-10 overflow-hidden rounded-t-full">
+      <View className={photo} />
+    </View>
+  )
+}
+
+function StickersPanel({
+  frame,
+  onFrame,
+  selected,
+  onAdd,
+  onResize,
+  onTurn,
+  onRemove,
+  onDeselect,
+}: {
+  frame: FrameStyle
+  onFrame: (frame: FrameStyle) => void
+  selected: Project["stickers"][number] | null
+  onAdd: (kind: StickerKind) => void
+  onResize: (factor: number) => void
+  onTurn: () => void
+  onRemove: () => void
+  onDeselect: () => void
+}) {
+  return (
+    <View className="gap-5">
+      {selected ? (
+        <View className="gap-3 rounded-3xl bg-surface p-4" testID="sticker-tools">
+          <View className="flex-row items-center justify-between">
+            <Text variant="subheading">{STICKERS[selected.kind].label}</Text>
+            <Button label="Done" size="sm" variant="ghost" onPress={onDeselect} />
+          </View>
+          <View className="flex-row gap-2">
+            {(
+              [
+                { icon: "zoom-out", label: "Smaller", run: () => onResize(1 / 1.2) },
+                { icon: "zoom-in", label: "Bigger", run: () => onResize(1.2) },
+                { icon: "rotate", label: "Turn", run: onTurn },
+                { icon: "trash", label: "Remove", run: onRemove },
+              ] as const
+            ).map((a) => (
+              <PressableScale
+                key={a.label}
+                accessibilityLabel={a.label}
+                onPress={a.run}
+                className="flex-1"
+              >
+                <View className="items-center gap-1.5 rounded-2xl bg-default py-3">
+                  <Icon name={a.icon} size={20} tone="foreground" />
+                  <Text variant="caption" className="text-[12px]">
+                    {a.label}
+                  </Text>
+                </View>
+              </PressableScale>
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      <View className="gap-3">
+        <Text variant="overline" tone="muted">
+          Photo frames
+        </Text>
+        <View className="flex-row gap-2.5">
+          {FRAMES.map((f) => {
+            const isOn = f.value === frame
+            return (
+              <PressableScale
+                key={f.value}
+                testID={`frame-${f.value}`}
+                haptic="select"
+                accessibilityLabel={`${f.label} frame`}
+                accessibilityState={{ selected: isOn }}
+                onPress={() => onFrame(f.value)}
+                className="flex-1"
+              >
+                <View
+                  className={cn(
+                    "items-center gap-2 rounded-3xl border-2 bg-surface py-3",
+                    isOn ? "border-foreground" : "border-transparent",
+                  )}
+                >
+                  <FrameSample frame={f.value} />
+                  <Text variant="caption" className="text-[12px] font-sans-semibold">
+                    {f.label}
+                  </Text>
+                </View>
+              </PressableScale>
+            )
+          })}
+        </View>
+      </View>
+
+      <View className="gap-3">
+        <Text variant="overline" tone="muted">
+          Stickers
+        </Text>
+        <View className="flex-row flex-wrap gap-2.5">
+          {STICKER_KINDS.map((kind) => (
+            <PressableScale
+              key={kind}
+              testID={`sticker-${kind}`}
+              accessibilityLabel={`Add a ${STICKERS[kind].label.toLowerCase()} sticker`}
+              onPress={() => onAdd(kind)}
+            >
+              <View className="size-[62px] items-center justify-center rounded-2xl bg-surface">
+                <StickerArt
+                  kind={kind}
+                  width={kind === "tape" || kind === "squiggle" || kind === "arrow" ? 44 : 34}
+                  color={STICKERS[kind].color === "ink" ? "#2B2622" : STICKERS[kind].color}
+                />
+              </View>
+            </PressableScale>
+          ))}
+        </View>
+        {!selected ? (
+          <Text variant="caption" tone="muted">
+            Tap one to add it to the slide you&apos;re on.
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  )
+}
+
 function ShapePanel({ shape, onPick }: { shape: SlideShape; onPick: (s: SlideShape) => void }) {
   return (
     <View className="flex-row gap-3">
@@ -453,6 +780,7 @@ function ExportSheet({
   state,
   slides,
   watermark,
+  onShareStory,
   onClose,
   onRetry,
   onRemoveWatermark,
@@ -460,6 +788,7 @@ function ExportSheet({
   state: ExportState
   slides: number
   watermark: boolean
+  onShareStory: () => void
   onClose: () => void
   onRetry: () => void
   onRemoveWatermark: () => void
@@ -535,6 +864,13 @@ function ExportSheet({
           </View>
           <View className="gap-2.5">
             <Button label="Open Instagram" iconRight="arrow-up-right" onPress={openInstagram} />
+            <Button
+              testID="share-story"
+              label="Share to your story"
+              variant="secondary"
+              icon="share"
+              onPress={onShareStory}
+            />
             {watermark ? (
               <Button
                 label="Remove the watermark"
@@ -603,20 +939,19 @@ function PreviewExport({
  */
 function ExportStage({
   project,
-  templateId,
+  layout: template,
   watermark,
   onProgress,
   onDone,
   onFail,
 }: {
   project: Project
-  templateId: string
+  layout: Template
   watermark: boolean
   onProgress: (done: number) => void
   onDone: (count: number) => void
   onFail: (message: string) => void
 }) {
-  const template = getTemplate(templateId)
   const refs = useRef<(View | null)[]>([])
   const loaded = useRef(0)
   const slideWidth = EXPORT_WIDTH / PixelRatio.get()
@@ -681,11 +1016,70 @@ function ExportStage({
   )
 }
 
+/** Draws the story image behind the screen, captures it at 1080 by 1920 and hands back the file. */
+function StoryStage({
+  project,
+  layout,
+  watermark,
+  onDone,
+}: {
+  project: Project
+  layout: Template
+  watermark: boolean
+  onDone: (uri: string | null) => void
+}) {
+  const ref = useRef<View>(null)
+  const loaded = useRef(0)
+  const photosPerSlide = layout.elements.filter((e) => e.type === "photo").length
+
+  useEffect(() => {
+    let cancelled = false
+    async function run() {
+      const started = Date.now()
+      while (loaded.current < photosPerSlide * 2 && Date.now() - started < 4000) {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+      await nextFrame()
+      await nextFrame()
+      if (!ref.current) throw new Error("not ready")
+      const uri = await captureRef(ref.current, {
+        format: "jpg",
+        quality: 0.92,
+        result: "tmpfile",
+        ...STORY,
+      })
+      if (!cancelled) onDone(uri)
+    }
+    run().catch(() => !cancelled && onDone(null))
+    return () => {
+      cancelled = true
+    }
+    // Runs once per share.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  return (
+    <View pointerEvents="none" style={styles.offscreen}>
+      <StoryCard
+        ref={ref}
+        project={project}
+        layout={layout}
+        width={STORY.width / PixelRatio.get()}
+        watermark={watermark}
+        onImageLoad={() => {
+          loaded.current += 1
+        }}
+      />
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
   fill: { height: "100%", width: "100%" },
   gap10: { gap: 10 },
   offscreen: { left: 0, position: "absolute", top: 0, zIndex: -1 },
   pinned: { left: 0, position: "absolute", top: 0 },
+
   previewRow: { gap: 3, paddingVertical: 14 },
   swatchText: { fontFamily: FONT_FAMILY.serif, fontSize: 22 },
 })
