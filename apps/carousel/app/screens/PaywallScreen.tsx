@@ -13,7 +13,7 @@ import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
 interface PaywallScreenProps extends AppStackScreenProps<"Paywall"> {}
 
-/** Carousel Studio Pro, sold through the shared paywall in subscription mode. */
+/** Seamly Pro, sold through the shared paywall in subscription mode. */
 export const PaywallScreen: FC<PaywallScreenProps> = function PaywallScreen({ navigation }) {
   const template = getTemplate("film")
   const project = useMemo(() => newProject(template, samplePhotos), [template])

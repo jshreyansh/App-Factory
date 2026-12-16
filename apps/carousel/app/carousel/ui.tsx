@@ -1,5 +1,5 @@
 import { ReactNode } from "react"
-// Carousel Studio has its own type styles, so its screens use the plain Text and TextInput.
+// Seamly has its own type styles, so its screens use the plain Text and TextInput.
 /* eslint-disable no-restricted-imports */
 import {
   ActivityIndicator,
@@ -17,7 +17,7 @@ import { FONT_FAMILY } from "./CarouselSlide"
 
 export { Text, TextInput }
 
-/** Carousel Studio's own look: warm paper, near-black ink. */
+/** Seamly's own look: warm paper, near-black ink. */
 export const ui = {
   bg: "#F6F1EA",
   card: "#FFFFFF",

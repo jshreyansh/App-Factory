@@ -1,5 +1,5 @@
 {
-  "name": "Carousel Studio",
+  "name": "Seamly",
   "slug": "carousel",
   "scheme": "carousel",
   "version": "1.0.0",
@@ -80,7 +80,7 @@
     [
       "expo-image-picker",
       {
-        "photosPermission": "Carousel Studio uses the photos you pick to build your carousel.",
+        "photosPermission": "Seamly uses the photos you pick to build your carousel.",
         "cameraPermission": false,
         "microphonePermission": false
       }
@@ -88,8 +88,8 @@
     [
       "expo-media-library",
       {
-        "photosPermission": "Carousel Studio uses the photos you pick to build your carousel.",
-        "savePhotosPermission": "Carousel Studio saves your finished slides to Photos so you can post them.",
+        "photosPermission": "Seamly uses the photos you pick to build your carousel.",
+        "savePhotosPermission": "Seamly saves your finished slides to Photos so you can post them.",
         "isAccessMediaLocationEnabled": false,
         "granularPermissions": [
           "photo"

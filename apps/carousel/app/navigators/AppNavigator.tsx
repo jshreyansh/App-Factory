@@ -1,5 +1,5 @@
 /**
- * Carousel Studio's screens. First launch shows Onboarding, then Home (the template gallery).
+ * Seamly's screens. First launch shows Onboarding, then Home (the template gallery).
  * SignIn and Paywall come from the shared auth and paywall packages.
  */
 import { useAuth } from "@app-factory/auth"

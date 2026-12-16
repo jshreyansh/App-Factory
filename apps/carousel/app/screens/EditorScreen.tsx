@@ -306,7 +306,7 @@ function ExportStage({
       if (cancelled) return
       if (result === "saved") onDone(uris.length)
       else if (result === "denied")
-        onFail("Carousel Studio needs permission to add photos. You can allow it in Settings.")
+        onFail("Seamly needs permission to add photos. You can allow it in Settings.")
       else onFail("Saving to Photos isn't available here.")
     }
     run().catch((e: Error) => !cancelled && onFail(e.message))

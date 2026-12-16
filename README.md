@@ -7,7 +7,7 @@ One monorepo for shipping an iOS app a week. Every app starts from the same temp
 ```
 apps/
   template/          Ignite (Expo SDK 55, React Native 0.83) starter that every app is copied from
-  carousel/          Week 1: Carousel Studio, a seamless Instagram carousel maker (see apps/carousel/SPEC.md)
+  carousel/          Week 1: Seamly, a seamless Instagram carousel maker (App Store name "Seamly: Carousel Post Maker") (see apps/carousel/SPEC.md)
 packages/
   paywall/           RevenueCat paywall: subscriptions, one-time unlocks, or both
   auth/              Supabase sign-in (Apple + email code), user profile, account deletion
@@ -40,7 +40,7 @@ With no keys the template still runs: sign-in and payments show "not set up yet"
 ## Start a new app
 
 ```sh
-pnpm new-app carousel --name "Carousel Studio" --bundle com.feynest.appfactory.carousel --mode subscription
+pnpm new-app carousel --name "Seamly" --bundle com.feynest.appfactory.carousel --mode subscription
 pnpm install
 cp apps/carousel/.env.example apps/carousel/.env
 ```

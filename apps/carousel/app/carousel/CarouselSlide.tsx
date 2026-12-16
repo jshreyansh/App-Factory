@@ -28,7 +28,7 @@ export interface CarouselSlideProps {
   index: number
   /** Slide width in points */
   width: number
-  /** Shows a small "Carousel Studio" mark on the last slide */
+  /** Shows a small "Seamly" mark on the last slide */
   watermark?: boolean
   onPressPhoto?: (slot: number) => void
   onImageLoad?: () => void
@@ -96,7 +96,7 @@ export const CarouselSlide = memo(
               },
             ]}
           >
-            Made with Carousel Studio
+            Made with Seamly
           </Text>
         ) : null}
       </View>

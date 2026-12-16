@@ -50,7 +50,7 @@ export const SettingsScreen: FC<SettingsScreenProps> = function SettingsScreen({
       </View>
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>{isActive ? "You have Pro" : "Carousel Studio Pro"}</Text>
+          <Text style={styles.cardTitle}>{isActive ? "You have Pro" : "Seamly Pro"}</Text>
           <Text style={styles.cardText}>
             {isActive
               ? "Every template, no watermark. Manage your plan in the App Store."

@@ -30,7 +30,7 @@ export const HomeScreen: FC<HomeScreenProps> = function HomeScreen({ navigation 
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
         <View style={styles.header}>
           <Text style={styles.title} testID="home-heading">
-            Carousel Studio
+            Seamly
           </Text>
           <PressableIcon
             icon="settings"

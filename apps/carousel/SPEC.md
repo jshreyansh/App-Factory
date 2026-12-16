@@ -1,4 +1,6 @@
-# Carousel Studio: v1 spec
+# Seamly: v1 spec
+
+App Store name "Seamly: Carousel Post Maker" (SKU seamly-001, bundle ID com.feynest.appfactory.carousel). The home screen shows "Seamly".
 
 Week 1 of the app factory. The goal for the week is one paying user, so v1 is the smallest app that makes a good-looking Instagram carousel and asks for money at the right moments.
 
@@ -25,7 +27,7 @@ Instagram creators, photographers and small businesses who want a curated, "seam
 | | Free | Pro |
 | --- | --- | --- |
 | Templates | 3 | All 9 |
-| Watermark | Small "Carousel Studio" mark on the last slide | None |
+| Watermark | Small "Seamly" mark on the last slide | None |
 | Slide shapes, editing, export | Yes | Yes |
 
 Pro is one entitlement (`pro`) sold as a subscription through the shared paywall package.
@@ -39,7 +41,7 @@ Product ids: `carousel_pro_weekly`, `carousel_pro_yearly`.
 1. After the intro on first launch (soft, closable)
 2. Tapping a Pro template
 3. Tapping "Remove watermark" on the export sheet
-4. Settings > Carousel Studio Pro
+4. Settings > Seamly Pro
 
 ## Out of scope for v1
 
