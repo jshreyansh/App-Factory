@@ -81,7 +81,7 @@ jobs:
         env:
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          TAG="$(printf '%s' "$COMMIT_MESSAGE" | grep -oE '\[eas (build|update)[^]]*\]' | head -n 1 || true)"
+          TAG="$(printf '%s' "$COMMIT_MESSAGE" | grep -oE '\[eas (build|update)( [a-z]+=[A-Za-z0-9:_-]+)*\]' | head -n 1 || true)"
           if [ -z "$TAG" ]; then
             echo "::error::Use [eas build ...] or [eas update ...] in the commit message."
             exit 1
