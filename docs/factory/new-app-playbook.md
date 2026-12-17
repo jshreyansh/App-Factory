@@ -51,6 +51,8 @@ Telemetry has native code, so it must be in the app before the first TestFlight 
 2. **Owner:** in `apps/<slug>` on his laptop, `eas credentials --platform ios`, signing in with the Apple developer account. Let EAS reuse the existing distribution certificate and make a new provisioning profile for the bundle id.
 3. **Agent:** push another build tag. That build should finish.
 
+Ask the owner for step 2 here and the App Store Connect app (section 5) in one message: TestFlight needs both, and the record can be made before any build exists (2026-12-17).
+
 ## 5. App Store Connect app (owner)
 
 1. Apps > New App: platform iOS, the App Store name, primary language, the bundle id (register it under Certificates, Identifiers & Profiles first if it isn't listed; EAS usually registers it), a SKU.

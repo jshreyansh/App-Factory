@@ -7,16 +7,17 @@ Updated 2026-12-17. Week 2 app: offline dance practice mirror with on-device bea
 | | |
 | --- | --- |
 | Home-screen name | Dance Mirror |
-| App Store name | Dance Mirror (owner to verify availability on India & US App Store) |
+| App Store name | Not chosen. "Dance Mirror" is taken on the US App Store (checked 2026-12-17); owner picks, for example "Dance Mirror: Slow-Mo & Loops" or a new name |
 | Bundle id | `com.feynest.appfactory.dancemirror` |
 | App Store Connect Apple ID | Not created yet (`eas.json` > `submit.production.ios.ascAppId`) |
-| Expo project | `@jshreyansh34/dancemirror`, not initialized yet (`app.json` > `extra.eas.projectId`) |
+| Expo project | `@jshreyansh34/dancemirror`, id `4fbf7a96-c6e5-4923-bb8b-b49a6e274ee1`; update URL `https://u.expo.dev/4fbf7a96-c6e5-4923-bb8b-b49a6e274ee1` (created by CI 2026-12-17) |
 | Slug and URL scheme | `dancemirror` (Supabase redirect `dancemirror://**`) |
 | Paywall mode | `one_time`, entitlement `pro`, current offering |
 | Proposed product | Non-consumable `dancemirror_pro_lifetime` mapped to RevenueCat package `$rc_lifetime` |
 | Sentry | Not created yet (org `feynest`, project `dancemirror`) |
 | PostHog | US cloud, project API key not set yet |
 | Public keys | Defaults in `apps/dancemirror/app/config/env.ts` (all optional; empty until owner creates projects) |
+| Privacy and support | `site/dancemirror/privacy` and `/support`, live at `https://jshreyansh.github.io/App-Factory/dancemirror/privacy/` once merged to main (GitHub Pages deploys from main) |
 
 ## Built on branch `app/dancemirror`
 
@@ -25,13 +26,24 @@ Updated 2026-12-17. Week 2 app: offline dance practice mirror with on-device bea
 - **On-device storage**: MMKV metadata + copied reference videos and recorded takes under `Paths.document/sessions/<id>`. No backend calls.
 - **Events wired for PostHog**: screen views, `sample_opened`, `reference_picked`, `beats_detected`, `beats_not_detected`, `steps_from_beats`, `step_marked`, `loop_saved`, `practice_started`, `recording_done`, `take_saved`, `paywall_shown`.
 
-## Waiting on (owner steps before first TestFlight build & launch)
+## Status (2026-12-17)
 
-- **Owner**: verify "Dance Mirror" name availability on App Store (India & US) and confirm one-time price.
-- **Owner**: merge PR (or approve triggering the first cloud build to initialize the Expo project), then run `eas credentials --platform ios` once for `com.feynest.appfactory.dancemirror`.
-- **Owner**: create the App Store Connect app and share its Apple ID (`ascAppId` for `apps/dancemirror/eas.json`).
-- **Owner**: create non-consumable IAP `dancemirror_pro_lifetime` in App Store Connect (requires Paid Apps Agreement Active) and attach it to entitlement `pro` / package `$rc_lifetime` in RevenueCat; share the public iOS SDK key (`EXPO_PUBLIC_REVENUECAT_IOS_KEY`, `appl_...`).
-- **Owner**: add `dancemirror://**` to Supabase Redirect URLs and `com.feynest.appfactory.dancemirror` to Supabase Apple Client IDs (optional sign-in).
-- **Owner**: create Sentry project (share `EXPO_PUBLIC_SENTRY_DSN`) and PostHog project/key (share `EXPO_PUBLIC_POSTHOG_KEY`).
-- **Owner**: host privacy policy URL and update `factoryConfig.links.privacy` + draft `store.config.json`.
-- **Device test**: on-device iOS testing via TestFlight (no iOS simulator in Linux agent environment)—specifically verify `AVAssetReader` PCM decode on real iPhone camera-roll videos, front-camera mic-off recording, and slow-mo review sync.
+- Review by Claude: typecheck, lint, 53 tests and the iOS bundle check pass (Uniwind native build in, no web styles). OTA is wired like Fotodrop: `@app-factory/updates`, fingerprint runtime, `checkAutomatically: NEVER`, `production` channel. Sign-in, paywall (`one_time`), Sentry and PostHog are wired and stay off until their keys are set.
+- First build tag created the Expo project, then stopped at "Credentials are not set up" (expected, no build minutes used).
+
+## Waiting on
+
+**Before the first TestFlight build (owner):**
+
+1. `git pull` branch `app/dancemirror`, then in `apps/dancemirror`: `eas credentials --platform ios`, profile production, reuse the distribution certificate, new provisioning profile.
+2. App Store Connect > Apps > New App: iOS, a name (not plain "Dance Mirror", it's taken), bundle id `com.feynest.appfactory.dancemirror`, any SKU. Send the Apple ID number; the agent puts it in `eas.json` as `ascAppId`, builds and submits.
+
+**After (owner, then agent wires keys and ships them by OTA):**
+
+- Name and one-time price.
+- Supabase: add `dancemirror://**` to Redirect URLs and `com.feynest.appfactory.dancemirror` to Apple Client IDs.
+- App Store Connect: non-consumable `dancemirror_pro_lifetime` (Paid Apps Agreement already needed for Fotodrop) with a 1284 x 2778 review screenshot.
+- RevenueCat: add the iOS app, import the product, attach to entitlement `pro`, package `$rc_lifetime` in the current offering; send the `appl_` key.
+- Sentry project `dancemirror` in org `feynest` (send the DSN) and a PostHog project (send the `phc_` key).
+- Merge PR #4 so the privacy page goes live.
+- Device test on TestFlight: `AVAssetReader` audio decode on real camera-roll videos, front-camera mute recording, slow-mo review sync.
