@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react"
+import * as Application from "expo-application"
 import { useEntitlement } from "@app-factory/paywall"
 
 import { env } from "@/config/env"
@@ -11,7 +12,7 @@ const listeners = new Set<() => void>()
 
 /** Whether this build shows the tester Pro switch (see testerProAllowed). */
 export function testerProAvailable(): boolean {
-  return testerProAllowed(__DEV__, env.revenueCatIosKey)
+  return testerProAllowed(__DEV__, env.revenueCatIosKey, Application.nativeBuildVersion)
 }
 
 export function isTesterPro(): boolean {

@@ -14,10 +14,22 @@ export function canSaveTake(unlocked: boolean): boolean {
 }
 
 /**
- * A tester-only Pro switch exists in dev builds and in builds with no RevenueCat key, where
- * nothing can be bought anyway. A store build carries the RevenueCat key, so there the switch
- * is gone and any saved value is ignored.
+ * Native builds that may show the tester Pro switch. iOS gives JS no way to tell TestFlight from
+ * the App Store (both ship the same binary with no provisioning profile), so the switch is pinned
+ * to TestFlight-only build numbers until a native receipt check lands in build 3.
  */
-export function testerProAllowed(dev: boolean, revenueCatKey: string): boolean {
-  return dev || !revenueCatKey
+export const TESTER_BUILDS: readonly string[] = ["2"]
+
+/**
+ * A tester-only Pro switch exists in dev builds, or in a listed TestFlight build that has no
+ * RevenueCat key (nothing can be bought there anyway). A store build carries the RevenueCat key
+ * and is never listed, so there the switch is gone and any saved value is ignored.
+ */
+export function testerProAllowed(
+  dev: boolean,
+  revenueCatKey: string,
+  nativeBuild: string | null,
+): boolean {
+  if (dev) return true
+  return !revenueCatKey && nativeBuild !== null && TESTER_BUILDS.includes(nativeBuild)
 }

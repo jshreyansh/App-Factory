@@ -68,3 +68,4 @@ What went wrong while shipping Fotodrop (app 1), and what to do instead. Add you
 
 - **Photos need a clear right to use them.** Stock or Instagram photos of real people are a copyright risk. Lingerie, swimwear, smoking or shirtless shots in sample art or store screenshots risk rejection or a 17+ rating. Note each sample's source in `assets/samples/SOURCES.md`.
 - **Rival apps are for ideas only.** Apple rejects look-alikes; use our own art, wording and layout.
+- **JS can't tell TestFlight from the App Store on iOS.** Both run the same binary with no `embedded.mobileprovision`, so `expo-application`'s release type says `APP_STORE` for both (2026-12-17). A tester-only switch must be pinned to TestFlight-only build numbers, or use a native check of `Bundle.main.appStoreReceiptURL` ending in `sandboxReceipt`. MirrorStep pins its tester Pro switch to build 2 and gets the native check in build 3.

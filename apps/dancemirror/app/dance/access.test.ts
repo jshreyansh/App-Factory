@@ -15,12 +15,16 @@ describe("free tier", () => {
 
 describe("testerProAllowed", () => {
   it("is on in dev builds", () => {
-    expect(testerProAllowed(true, "appl_key")).toBe(true)
+    expect(testerProAllowed(true, "appl_key", "9")).toBe(true)
   })
-  it("is on in a release build with no RevenueCat key", () => {
-    expect(testerProAllowed(false, "")).toBe(true)
+  it("is on in a listed TestFlight build with no RevenueCat key", () => {
+    expect(testerProAllowed(false, "", "2")).toBe(true)
   })
-  it("is off in a store build that has the RevenueCat key", () => {
-    expect(testerProAllowed(false, "appl_key")).toBe(false)
+  it("is off in a build that is not listed, even with no key", () => {
+    expect(testerProAllowed(false, "", "3")).toBe(false)
+    expect(testerProAllowed(false, "", null)).toBe(false)
+  })
+  it("is off once the RevenueCat key is in", () => {
+    expect(testerProAllowed(false, "appl_key", "2")).toBe(false)
   })
 })
