@@ -27,8 +27,23 @@ public class AudioPcmModule: Module {
     }
   }
 
+  private static func resolveFileURL(_ uri: String) -> URL? {
+    if uri.hasPrefix("file://") {
+      if let url = URL(string: uri), url.isFileURL {
+        return url
+      }
+      let rawPath = String(uri.dropFirst("file://".count))
+      let decoded = rawPath.removingPercentEncoding ?? rawPath
+      return URL(fileURLWithPath: decoded)
+    }
+    if uri.hasPrefix("/") {
+      return URL(fileURLWithPath: uri)
+    }
+    return nil
+  }
+
   private static func decode(uri: String, sampleRate: Double) throws -> [String: Any] {
-    guard let url = URL(string: uri), url.isFileURL else {
+    guard let url = resolveFileURL(uri) else {
       throw AudioPcmException("only local file:// videos are supported")
     }
     let asset = AVURLAsset(url: url)
@@ -56,29 +71,40 @@ public class AudioPcmModule: Module {
       throw AudioPcmException(reader.error?.localizedDescription ?? "reading failed to start")
     }
 
-    var pcm = Data()
-    while reader.status == .reading {
+    let out = FileManager.default.temporaryDirectory
+      .appendingPathComponent("audio-pcm-\(UUID().uuidString).f32")
+    FileManager.default.createFile(atPath: out.path, contents: nil)
+    let handle = try FileHandle(forWritingTo: out)
+    defer { try? handle.close() }
+
+    // Cap at 10 minutes of mono Float32 audio (~53 MB) so very long videos can't OOM the app.
+    let maxBytes = Int(sampleRate * 600) * MemoryLayout<Float>.size
+    var totalBytes = 0
+    while reader.status == .reading && totalBytes < maxBytes {
       guard let sample = output.copyNextSampleBuffer() else { break }
       guard let block = CMSampleBufferGetDataBuffer(sample) else { continue }
       let length = CMBlockBufferGetDataLength(block)
       if length == 0 { continue }
-      var chunk = Data(count: length)
+      let take = min(length, maxBytes - totalBytes)
+      var chunk = Data(count: take)
       let status = chunk.withUnsafeMutableBytes { raw -> OSStatus in
         guard let base = raw.baseAddress else { return -1 }
-        return CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: base)
+        return CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: take, destination: base)
       }
       if status == kCMBlockBufferNoErr {
-        pcm.append(chunk)
+        handle.write(chunk)
+        totalBytes += take
       }
     }
+    if reader.status == .reading {
+      reader.cancelReading()
+    }
     if reader.status == .failed {
+      try? FileManager.default.removeItem(at: out)
       throw AudioPcmException(reader.error?.localizedDescription ?? "reading failed")
     }
 
-    let out = FileManager.default.temporaryDirectory
-      .appendingPathComponent("audio-pcm-\(UUID().uuidString).f32")
-    try pcm.write(to: out)
-    let count = pcm.count / MemoryLayout<Float>.size
+    let count = totalBytes / MemoryLayout<Float>.size
     return [
       "hasAudio": true,
       "uri": out.absoluteString,

@@ -7,10 +7,15 @@ import { NavigationContainer } from "@react-navigation/native"
 import { createNativeStackNavigator } from "@react-navigation/native-stack"
 
 import Config from "@/config"
+import { PracticeScreen } from "@/dance/PracticeScreen"
+import { ReviewScreen } from "@/dance/ReviewScreen"
+import { hasSeenIntro } from "@/dance/sessions"
 import { factoryConfig } from "@/factory.config"
 import { ErrorBoundary } from "@/screens/ErrorScreen/ErrorBoundary"
 import { HomeScreen } from "@/screens/HomeScreen"
+import { IntroScreen } from "@/screens/IntroScreen"
 import { PaywallScreen } from "@/screens/PaywallScreen"
+import { SettingsScreen } from "@/screens/SettingsScreen"
 import { SignInScreen } from "@/screens/SignInScreen"
 import { useAppTheme } from "@/theme/context"
 
@@ -37,6 +42,7 @@ const AppStack = () => {
 
   return (
     <Stack.Navigator
+      initialRouteName={gateOnSignIn ? "SignIn" : hasSeenIntro() ? "Home" : "Intro"}
       screenOptions={{
         headerShown: false,
         navigationBarColor: colors.background,
@@ -49,6 +55,7 @@ const AppStack = () => {
         <Stack.Screen name="SignIn" component={SignInScreen} />
       ) : (
         <>
+          <Stack.Screen name="Intro" component={IntroScreen} />
           <Stack.Screen name="Home" component={HomeScreen} />
           <Stack.Screen
             name="SignIn"
@@ -63,6 +70,9 @@ const AppStack = () => {
         </>
       )}
 
+      <Stack.Screen name="Practice" component={PracticeScreen} />
+      <Stack.Screen name="Review" component={ReviewScreen} />
+      <Stack.Screen name="Settings" component={SettingsScreen} />
       {/** 🔥 Your screens go here */}
       {/* IGNITE_GENERATOR_ANCHOR_APP_STACK_SCREENS */}
     </Stack.Navigator>

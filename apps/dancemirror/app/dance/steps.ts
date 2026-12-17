@@ -11,6 +11,13 @@ export type Step = {
 
 export type Segment = { start: number; end: number }
 
+export type NamedLoop = {
+  id: string
+  name: string
+  start: number
+  end: number
+}
+
 /** Boundaries closer than this (seconds) count as the same point. */
 export const MIN_STEP = 0.3
 
@@ -146,6 +153,94 @@ export function loopTarget(
 /** Real seconds a segment takes at a playback speed (used for the recording auto-stop). */
 export function segmentWallSeconds(segment: Segment, speed: number): number {
   return Math.max(0, segment.end - segment.start) / (speed > 0 ? speed : 1)
+}
+
+/** Clamps and validates a time segment within [0, duration]. Returns null if shorter than MIN_STEP. */
+export function normalizeSegment(start: number, end: number, duration: number): Segment | null {
+  if (!(duration > 0) || !Number.isFinite(start) || !Number.isFinite(end)) return null
+  const lo = Math.max(0, Math.min(duration, Math.min(start, end)))
+  const hi = Math.max(0, Math.min(duration, Math.max(start, end)))
+  if (hi - lo < MIN_STEP) return null
+  return { start: r3(lo), end: r3(hi) }
+}
+
+/** Sets point A of an A–B loop at `time`, keeping B if it stays after A, else extending to `maxEnd`. */
+export function setLoopPointA(
+  current: Segment | null,
+  time: number,
+  duration: number,
+  maxEnd = duration,
+): Segment | null {
+  if (!(duration > 0)) return null
+  const cap = Math.max(MIN_STEP, Math.min(duration, maxEnd))
+  const start = Math.max(0, Math.min(cap - MIN_STEP, time))
+  const end = current && current.end >= start + MIN_STEP ? Math.min(duration, current.end) : cap
+  return normalizeSegment(start, end, duration)
+}
+
+/** Sets point B of an A–B loop at `time`, keeping A if it stays before B, else starting at `minStart`. */
+export function setLoopPointB(
+  current: Segment | null,
+  time: number,
+  duration: number,
+  minStart = 0,
+): Segment | null {
+  if (!(duration > 0)) return null
+  const floor = Math.max(0, Math.min(duration - MIN_STEP, minStart))
+  const end = Math.max(floor + MIN_STEP, Math.min(duration, time))
+  const start = current && current.start <= end - MIN_STEP ? Math.max(0, current.start) : floor
+  return normalizeSegment(start, end, duration)
+}
+
+/** Adds a saved named loop after normalizing its bounds and defaulting empty names to "Loop N". */
+export function addSavedLoop(
+  loops: NamedLoop[],
+  input: { id: string; name: string; start: number; end: number },
+  duration: number,
+): NamedLoop[] {
+  const seg = normalizeSegment(input.start, input.end, duration)
+  if (!seg) return loops
+  const trimmed = input.name.trim()
+  const name = trimmed || `Loop ${loops.length + 1}`
+  return [...loops, { id: input.id, name, start: seg.start, end: seg.end }]
+}
+
+export function removeSavedLoop(loops: NamedLoop[], id: string): NamedLoop[] {
+  return loops.filter((l) => l.id !== id)
+}
+
+/**
+ * Resolves the active playback/recording segment in priority order:
+ * active A–B / saved loop > selected step range > trim > whole video.
+ */
+export function resolveActiveSegment(input: {
+  duration: number
+  abLoop: Segment | null
+  steps: Step[]
+  stepRange: StepRange | null
+  trim: Segment | null
+}): Segment {
+  const { duration, abLoop, steps, stepRange, trim } = input
+  if (abLoop && abLoop.end - abLoop.start >= MIN_STEP) return abLoop
+  if (stepRange && steps.length > 0) return rangeSegment(steps, stepRange)
+  if (trim && trim.end - trim.start >= MIN_STEP) return trim
+  return { start: 0, end: duration }
+}
+
+/**
+ * Expected position in a recorded take when the reference is at `refTime`.
+ * Accounts for slow-mo recording: recording at 0.5x produces 2s of take per 1s of reference.
+ */
+export function takeSyncTime(refTime: number, segmentStart: number, recordedSpeed: number): number {
+  const speed = recordedSpeed > 0 ? recordedSpeed : 1
+  return Math.max(0, (refTime - segmentStart) / speed)
+}
+
+/** Playback rate for the recorded take so it stays in sync with the reference at `reviewSpeed`. */
+export function takePlaybackRate(reviewSpeed: number, recordedSpeed: number): number {
+  const rec = recordedSpeed > 0 ? recordedSpeed : 1
+  const rev = reviewSpeed > 0 ? reviewSpeed : 1
+  return Math.max(0.1, Math.min(4, rev / rec))
 }
 
 export function formatTime(seconds: number, tenths = false): string {

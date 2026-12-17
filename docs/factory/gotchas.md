@@ -11,6 +11,8 @@ What went wrong while shipping Fotodrop (app 1), and what to do instead. Add you
 - **CI failed on `--frozen-lockfile`** after a package added a dependency without the lockfile (2026-12-17). Commit `pnpm-lock.yaml` with every dependency change.
 - **RevenueCat 12.x needs React Native 0.88.** Stay on 11.1.1 until the template moves to a newer Expo SDK.
 - **`expo-updates` CLI and `api.expo.dev` may be blocked in an agent sandbox.** For package versions, read `node_modules/expo/bundledNativeModules.json`.
+- **Hoisted transitive Expo native modules pass `tsc` and `jest` without being in the app's `package.json`** (2026-12-17). Dance Mirror imported `expo-keep-awake` and `expo-asset`, which resolved from the hoisted root `node_modules` locally but must be listed in `apps/<slug>/package.json` (and `pnpm-lock.yaml`) so EAS autolinking includes their native code. Always verify direct imports against the app's own `package.json`.
+- **Corepack cache may not be writable in sandboxed Linux containers** (2026-12-17). If `pnpm` fails with `Failed to create cache directory (/usr/local/share/corepack/v1)`, prefix the command with `COREPACK_HOME=/tmp/corepack`.
 
 ## Over-the-air updates
 

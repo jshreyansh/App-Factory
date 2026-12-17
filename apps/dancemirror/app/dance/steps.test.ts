@@ -1,16 +1,24 @@
 import {
   addBoundary,
+  addSavedLoop,
   beatBoundaries,
   cleanBoundaries,
+  formatTime,
   loopTarget,
   moveBoundary,
+  normalizeSegment,
   rangeSegment,
   removeBoundary,
+  removeSavedLoop,
+  resolveActiveSegment,
   segmentWallSeconds,
+  setLoopPointA,
+  setLoopPointB,
   stepIndexAt,
   stepsFromBoundaries,
+  takePlaybackRate,
+  takeSyncTime,
   tapStep,
-  formatTime,
 } from "./steps"
 
 describe("steps from boundaries", () => {
@@ -125,5 +133,97 @@ describe("looping and timing", () => {
   it("formats time", () => {
     expect(formatTime(65)).toBe("1:05")
     expect(formatTime(7.26, true)).toBe("0:07.3")
+  })
+})
+
+describe("A-B loops and saved named loops", () => {
+  it("normalizes segments and rejects too-short ranges", () => {
+    expect(normalizeSegment(12, 4, 30)).toEqual({ start: 4, end: 12 })
+    expect(normalizeSegment(-2, 40, 30)).toEqual({ start: 0, end: 30 })
+    expect(normalizeSegment(5, 5.1, 30)).toBeNull()
+  })
+
+  it("sets A and B points cleanly", () => {
+    const a = setLoopPointA(null, 8, 30)
+    expect(a).toEqual({ start: 8, end: 30 })
+    const ab = setLoopPointB(a, 16, 30)
+    expect(ab).toEqual({ start: 8, end: 16 })
+    // Moving A past B resets B to maxEnd
+    expect(setLoopPointA(ab, 20, 30)).toEqual({ start: 20, end: 30 })
+    // Moving B before A resets A to minStart
+    expect(setLoopPointB(ab, 4, 30)).toEqual({ start: 0, end: 4 })
+  })
+
+  it("adds and removes saved named loops with fallback names", () => {
+    let loops = addSavedLoop([], { id: "l1", name: "  Chorus  ", start: 8, end: 16 }, 30)
+    expect(loops).toEqual([{ id: "l1", name: "Chorus", start: 8, end: 16 }])
+    loops = addSavedLoop(loops, { id: "l2", name: "   ", start: 16, end: 24 }, 30)
+    expect(loops[1]).toEqual({ id: "l2", name: "Loop 2", start: 16, end: 24 })
+    // Too short segment is ignored
+    expect(addSavedLoop(loops, { id: "l3", name: "Tiny", start: 2, end: 2.1 }, 30)).toHaveLength(2)
+    expect(removeSavedLoop(loops, "l1")).toEqual([{ id: "l2", name: "Loop 2", start: 16, end: 24 }])
+  })
+
+  it("resolves active segment priority: A-B loop > step range > trim > whole video", () => {
+    const steps = stepsFromBoundaries([10, 20], 30)
+    expect(
+      resolveActiveSegment({
+        duration: 30,
+        abLoop: { start: 4, end: 9 },
+        steps,
+        stepRange: { from: 1, to: 1 },
+        trim: { start: 2, end: 28 },
+      }),
+    ).toEqual({ start: 4, end: 9 })
+
+    expect(
+      resolveActiveSegment({
+        duration: 30,
+        abLoop: null,
+        steps,
+        stepRange: { from: 1, to: 2 },
+        trim: { start: 2, end: 28 },
+      }),
+    ).toEqual({ start: 10, end: 30 })
+
+    expect(
+      resolveActiveSegment({
+        duration: 30,
+        abLoop: null,
+        steps,
+        stepRange: null,
+        trim: { start: 2, end: 28 },
+      }),
+    ).toEqual({ start: 2, end: 28 })
+
+    expect(
+      resolveActiveSegment({
+        duration: 30,
+        abLoop: null,
+        steps,
+        stepRange: null,
+        trim: null,
+      }),
+    ).toEqual({ start: 0, end: 30 })
+  })
+})
+
+describe("review slow-mo sync", () => {
+  it("maps reference time to take time for slow-mo takes", () => {
+    // Recorded at 0.5x from ref 4s..8s -> 8s of take video. At ref 6s, take is at 4s.
+    expect(takeSyncTime(6, 4, 0.5)).toBe(4)
+    expect(takeSyncTime(6, 4, 1)).toBe(2)
+    expect(takeSyncTime(3, 4, 0.5)).toBe(0)
+  })
+
+  it("computes synced take playback rate relative to recorded speed", () => {
+    // Reviewing a 0.5x take at 0.5x plays the take at natural 1x
+    expect(takePlaybackRate(0.5, 0.5)).toBe(1)
+    // Reviewing a 0.5x take at 1x speeds the take up to 2x to stay aligned
+    expect(takePlaybackRate(1, 0.5)).toBe(2)
+    // Reviewing a 1x take at 0.5x slows both to 0.5x
+    expect(takePlaybackRate(0.5, 1)).toBe(0.5)
+    // Clamps extreme ratios
+    expect(takePlaybackRate(1, 0.25)).toBe(4)
   })
 })

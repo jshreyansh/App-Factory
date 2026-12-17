@@ -4,11 +4,13 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack"
 
 // App Stack Navigator types
 export type AppStackParamList = {
+  Intro: undefined
   Home: undefined
   SignIn: undefined
   Paywall: undefined
-  // 🔥 Your screens go here
-  // IGNITE_GENERATOR_ANCHOR_APP_STACK_PARAM_LIST
+  Practice: { sessionId: string; step?: number; abStart?: number; abEnd?: number }
+  Review: { sessionId: string; takeId?: string }
+  Settings: undefined
 }
 
 export type AppStackScreenProps<T extends keyof AppStackParamList> = NativeStackScreenProps<

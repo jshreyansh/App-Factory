@@ -1,0 +1,207 @@
+import { FC, useState } from "react"
+import { Alert, Linking, StyleSheet, View } from "react-native"
+import * as Application from "expo-application"
+import { useAuth } from "@app-factory/auth"
+import { useEntitlement, usePaywall } from "@app-factory/paywall"
+import { telemetryStatus } from "@app-factory/telemetry"
+import {
+  BrandGradient,
+  Icon,
+  ListRow,
+  ListSection,
+  PressableScale,
+  Screen,
+  Text,
+  TopBar,
+} from "@app-factory/ui"
+import { useOtaUpdates } from "@app-factory/updates"
+
+import { getCountdownSeconds, setCountdownSeconds, type CountdownSeconds } from "@/dance/sessions"
+import { factoryConfig } from "@/factory.config"
+import type { AppStackScreenProps } from "@/navigators/navigationTypes"
+
+const COUNTDOWNS: readonly CountdownSeconds[] = [3, 5, 10]
+
+interface Props extends AppStackScreenProps<"Settings"> {}
+
+export const SettingsScreen: FC<Props> = function SettingsScreen({ navigation }) {
+  const { isActive } = useEntitlement()
+  const { restore, configured } = usePaywall()
+  const updates = useOtaUpdates()
+  const telemetry = telemetryStatus()
+  const { enabled: authEnabled, isSignedIn, user, signOut, deleteAccount } = useAuth()
+  const [countdown, setCountdown] = useState<CountdownSeconds>(() => getCountdownSeconds())
+
+  function cycleCountdown() {
+    const next = COUNTDOWNS[(COUNTDOWNS.indexOf(countdown) + 1) % COUNTDOWNS.length]
+    setCountdown(next)
+    setCountdownSeconds(next)
+  }
+
+  async function onRestore() {
+    const unlocked = await restore()
+    Alert.alert(unlocked ? "Unlocked" : "Nothing to restore")
+  }
+
+  function confirmDelete() {
+    Alert.alert("Delete account?", "This permanently deletes your account and profile.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () =>
+          deleteAccount().catch((e: Error) => Alert.alert("Couldn't delete account", e.message)),
+      },
+    ])
+  }
+
+  return (
+    <Screen scroll header={<TopBar title="Settings" onBack={() => navigation.goBack()} />}>
+      <View className="gap-7 pt-3">
+        {isActive ? (
+          <View className="flex-row items-center gap-4 rounded-[28px] bg-surface p-5">
+            <View className="size-12 items-center justify-center rounded-full bg-brand-soft">
+              <Icon name="verified" size={24} tone="brand" />
+            </View>
+            <View className="flex-1 gap-0.5">
+              <Text variant="subheading">Unlocked</Text>
+              <Text variant="caption" tone="muted">
+                Every session and saving takes to Photos. Yours forever.
+              </Text>
+            </View>
+          </View>
+        ) : (
+          <PressableScale onPress={() => navigation.navigate("Paywall")} testID="settings-pro">
+            <View className="overflow-hidden rounded-[28px]">
+              <BrandGradient angle="diagonal" style={StyleSheet.absoluteFill} />
+              <View className="gap-4 p-6">
+                <View className="size-11 items-center justify-center rounded-full bg-white/20">
+                  <Icon name="crown" size={22} tone="brand-foreground" />
+                </View>
+                <View className="gap-1">
+                  <Text variant="heading" tone="onBrand">
+                    Unlock {factoryConfig.displayName}
+                  </Text>
+                  <Text variant="body" tone="onBrand" className="opacity-90">
+                    Pay once, keep it forever. Unlimited sessions and save your takes to Photos.
+                  </Text>
+                </View>
+                <View className="flex-row items-center gap-1.5">
+                  <Text variant="label" tone="onBrand">
+                    See the price
+                  </Text>
+                  <Icon name="arrow-right" size={16} tone="brand-foreground" />
+                </View>
+              </View>
+            </View>
+          </PressableScale>
+        )}
+
+        <ListSection title="Practice">
+          <ListRow
+            title="Recording countdown"
+            description={`${countdown} seconds before recording starts (tap to change)`}
+            icon="camera"
+            onPress={cycleCountdown}
+            chevron={false}
+            testID="settings-countdown"
+          />
+          <ListRow
+            title="How Dance Mirror works"
+            description="View the quick intro again"
+            icon="sparkles"
+            onPress={() => navigation.navigate("Intro")}
+            divider={false}
+            testID="settings-intro"
+          />
+        </ListSection>
+
+        <ListSection title="Purchases">
+          <ListRow
+            title="Restore purchase"
+            description={configured ? undefined : "Payments aren't set up in this build"}
+            icon="restore"
+            onPress={configured ? onRestore : undefined}
+            chevron={false}
+            divider={false}
+            testID="settings-restore"
+          />
+        </ListSection>
+
+        {authEnabled ? (
+          <ListSection title="Account (optional)">
+            {isSignedIn ? (
+              <>
+                <ListRow
+                  title="Sign out"
+                  description={user?.email ?? undefined}
+                  icon="sign-out"
+                  onPress={() => signOut()}
+                  chevron={false}
+                />
+                <ListRow
+                  title="Delete account"
+                  icon="trash"
+                  destructive
+                  onPress={confirmDelete}
+                  chevron={false}
+                  divider={false}
+                />
+              </>
+            ) : (
+              <ListRow
+                title="Sign in"
+                description="Optional. Keep your unlock across your devices"
+                icon="sign-in"
+                onPress={() => navigation.navigate("SignIn")}
+                divider={false}
+              />
+            )}
+          </ListSection>
+        ) : null}
+
+        <ListSection title="Privacy">
+          <ListRow
+            title="Your videos stay on this phone"
+            description="Reference videos, steps and takes are never uploaded."
+            icon="privacy"
+            chevron={false}
+            divider={false}
+          />
+        </ListSection>
+
+        <ListSection title="About">
+          <ListRow
+            title="Terms of use"
+            icon="document"
+            onPress={() => Linking.openURL(factoryConfig.links.terms)}
+          />
+          <ListRow
+            title="Privacy policy"
+            icon="privacy"
+            onPress={() => Linking.openURL(factoryConfig.links.privacy)}
+            divider={false}
+          />
+        </ListSection>
+
+        <Text variant="caption" tone="muted" align="center">
+          {factoryConfig.displayName} {Application.nativeApplicationVersion ?? "1.0.0"}
+          {Application.nativeBuildVersion ? ` (${Application.nativeBuildVersion})` : ""}
+        </Text>
+        <Text variant="caption" tone="muted" align="center" className="-mt-6">
+          {updates.info.label}
+        </Text>
+        <Text
+          variant="caption"
+          tone="muted"
+          align="center"
+          className="-mt-6"
+          testID="settings-telemetry"
+        >
+          Crash reports {telemetry.crashes ? "on" : "off"} · Analytics{" "}
+          {telemetry.analytics ? "on" : "off"}
+        </Text>
+      </View>
+    </Screen>
+  )
+}

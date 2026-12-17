@@ -51,9 +51,13 @@ export const NAVIGATION_PERSISTENCE_KEY = "NAVIGATION_STATE"
 const prefix = Linking.createURL("/")
 const config = {
   screens: {
+    Intro: "intro",
     Home: "",
     SignIn: "sign-in",
     Paywall: "pro",
+    Practice: "practice/:sessionId",
+    Review: "review/:sessionId",
+    Settings: "settings",
   },
 }
 

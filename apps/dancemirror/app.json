@@ -4,7 +4,7 @@
   "slug": "dancemirror",
   "scheme": "dancemirror",
   "version": "1.0.0",
-  "orientation": "portrait",
+  "orientation": "default",
   "userInterfaceStyle": "automatic",
   "icon": "./assets/images/app-icon-all.png",
   "updates": {
@@ -40,6 +40,9 @@
           ]
         }
       ]
+    },
+    "infoPlist": {
+      "ITSAppUsesNonExemptEncryption": false
     }
   },
   "web": {
@@ -69,7 +72,35 @@
     ],
     "expo-build-properties",
     "expo-apple-authentication",
-    "expo-video"
+    "expo-video",
+    [
+      "expo-camera",
+      {
+        "cameraPermission": "Dance Mirror shows you on camera next to the dance video while you practise, and records your takes. Takes are saved without sound.",
+        "microphonePermission": false,
+        "recordAudioAndroid": false
+      }
+    ],
+    [
+      "expo-image-picker",
+      {
+        "photosPermission": "Dance Mirror uses the video you pick as your dance reference. It stays on your phone.",
+        "cameraPermission": false,
+        "microphonePermission": false
+      }
+    ],
+    [
+      "expo-media-library",
+      {
+        "photosPermission": "Dance Mirror saves your recorded takes to Photos when you ask.",
+        "savePhotosPermission": "Dance Mirror saves your recorded takes to Photos when you ask.",
+        "isAccessMediaLocationEnabled": false,
+        "granularPermissions": [
+          "video"
+        ]
+      }
+    ],
+    "expo-screen-orientation"
   ],
   "experiments": {
     "tsconfigPaths": true

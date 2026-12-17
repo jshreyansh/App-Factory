@@ -1,8 +1,8 @@
 Pod::Spec.new do |s|
   s.name           = 'AudioPcm'
   s.version        = '1.0.0'
-  s.summary        = 'A sample project summary'
-  s.description    = 'A sample project description'
+  s.summary        = 'On-device mono PCM audio decoder for Dance Mirror beat detection'
+  s.description    = 'Decodes a local video audio track to mono Float32 PCM on iOS using AVAssetReader.'
   s.author         = ''
   s.homepage       = 'https://docs.expo.dev/modules/'
   s.platforms      = {

@@ -37,8 +37,8 @@
       --accent: #16130f;
       --accent-foreground: #fbf7f1;
 
-      --brand: #5b5bf6;
-      --brand-2: #a855f7;
+      --brand: #e93d82;
+      --brand-2: #8b5cf6;
       --brand-foreground: #ffffff;
 
       --field-background: #ffffff;
@@ -53,7 +53,7 @@
 
       --border: #e4e4e0;
       --separator: #d0d0cb;
-      --focus: #5b5bf6;
+      --focus: #e93d82;
       --link: #16130f;
 
       --success: #2f9e6b;
@@ -82,8 +82,8 @@
       --default-foreground: #f6f1ea;
       --accent: #f6f1ea;
       --accent-foreground: #16130f;
-      --brand: #7070ff;
-      --brand-2: #b46bff;
+      --brand: #ff4fa3;
+      --brand-2: #a855f7;
       --brand-foreground: #ffffff;
       --field-background: #1d1a16;
       --field-foreground: #f6f1ea;
