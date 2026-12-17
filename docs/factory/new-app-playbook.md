@@ -48,7 +48,7 @@ Telemetry has native code, so it must be in the app before the first TestFlight 
 ## 4. Expo project and signing
 
 1. **Agent:** push a commit tagged `[eas build app=<slug> profile=production]`. CI creates the Expo project (`eas init`) and prints its `projectId`. Commit `extra.eas.projectId` and `updates.url` (`https://u.expo.dev/<projectId>`) into `app.json`. The first build then fails with "Credentials are not set up"; that is expected.
-2. **Owner:** in `apps/<slug>` on his laptop, `eas credentials --platform ios`, signing in with the Apple developer account. Let EAS reuse the existing distribution certificate and make a new provisioning profile for the bundle id.
+2. **Owner:** in `apps/<slug>` on his laptop, `eas credentials --platform ios`, signing in with the Apple developer account. Let EAS reuse the existing distribution certificate and make a new provisioning profile for the bundle id. In the same session, choose App Store Connect: Manage your API Key and assign the existing key to this app, so CI can submit to TestFlight.
 3. **Agent:** push another build tag. That build should finish.
 
 Ask the owner for step 2 here and the App Store Connect app (section 5) in one message: TestFlight needs both, and the record can be made before any build exists (2026-12-17).
