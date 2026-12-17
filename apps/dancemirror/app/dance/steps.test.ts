@@ -1,0 +1,129 @@
+import {
+  addBoundary,
+  beatBoundaries,
+  cleanBoundaries,
+  loopTarget,
+  moveBoundary,
+  rangeSegment,
+  removeBoundary,
+  segmentWallSeconds,
+  stepIndexAt,
+  stepsFromBoundaries,
+  tapStep,
+  formatTime,
+} from "./steps"
+
+describe("steps from boundaries", () => {
+  it("makes one step for a video with no boundaries", () => {
+    expect(stepsFromBoundaries([], 30)).toEqual([{ index: 0, start: 0, end: 30 }])
+  })
+
+  it("splits at each boundary, sorted", () => {
+    expect(stepsFromBoundaries([20, 10], 30)).toEqual([
+      { index: 0, start: 0, end: 10 },
+      { index: 1, start: 10, end: 20 },
+      { index: 2, start: 20, end: 30 },
+    ])
+  })
+
+  it("drops boundaries at the edges, duplicates and invalid values", () => {
+    expect(cleanBoundaries([0.1, 10, 10.1, 29.9, NaN, 40, 5], 30)).toEqual([5, 10])
+  })
+})
+
+describe("marking steps by hand", () => {
+  it("adds a boundary at the current time", () => {
+    expect(addBoundary([], 7.25, 30)).toEqual([7.25])
+    expect(addBoundary([7.25], 12, 30)).toEqual([7.25, 12])
+  })
+
+  it("ignores a tap too close to an existing boundary or an edge", () => {
+    expect(addBoundary([7.25], 7.4, 30)).toEqual([7.25])
+    expect(addBoundary([7.25], 0.1, 30)).toEqual([7.25])
+    expect(addBoundary([7.25], 29.95, 30)).toEqual([7.25])
+  })
+
+  it("removes a boundary", () => {
+    expect(removeBoundary([5, 10, 15], 1, 30)).toEqual([5, 15])
+  })
+
+  it("moves a boundary but not past its neighbours", () => {
+    expect(moveBoundary([5, 10, 15], 1, 12, 30)).toEqual([5, 12, 15])
+    expect(moveBoundary([5, 10, 15], 1, 2, 30)).toEqual([5, 5.3, 15])
+    expect(moveBoundary([5, 10, 15], 1, 29, 30)).toEqual([5, 14.7, 15])
+    expect(moveBoundary([5, 10, 15], 2, 40, 30)).toEqual([5, 10, 29.7])
+  })
+
+  it("finds the step under the playhead", () => {
+    const steps = stepsFromBoundaries([10, 20], 30)
+    expect(stepIndexAt(steps, 0)).toBe(0)
+    expect(stepIndexAt(steps, 10)).toBe(1)
+    expect(stepIndexAt(steps, 29.9)).toBe(2)
+    expect(stepIndexAt(steps, 30)).toBe(2)
+  })
+})
+
+describe("selecting steps to loop", () => {
+  it("selects a tapped step and clears it when tapped again", () => {
+    expect(tapStep(null, 2)).toEqual({ from: 2, to: 2 })
+    expect(tapStep({ from: 2, to: 2 }, 2)).toBeNull()
+  })
+
+  it("extends to a neighbour so several steps loop in a row", () => {
+    let r = tapStep(null, 2)
+    r = tapStep(r, 3)
+    expect(r).toEqual({ from: 2, to: 3 })
+    r = tapStep(r, 4)
+    expect(r).toEqual({ from: 2, to: 4 })
+    r = tapStep(r, 1)
+    expect(r).toEqual({ from: 1, to: 4 })
+  })
+
+  it("shrinks from an end and jumps to a far step", () => {
+    expect(tapStep({ from: 1, to: 4 }, 4)).toEqual({ from: 1, to: 3 })
+    expect(tapStep({ from: 1, to: 4 }, 1)).toEqual({ from: 2, to: 4 })
+    expect(tapStep({ from: 1, to: 5 }, 3)).toEqual({ from: 3, to: 3 })
+    expect(tapStep({ from: 1, to: 2 }, 6)).toEqual({ from: 6, to: 6 })
+  })
+
+  it("turns a range into a time segment", () => {
+    const steps = stepsFromBoundaries([10, 20, 25], 30)
+    expect(rangeSegment(steps, { from: 1, to: 2 })).toEqual({ start: 10, end: 25 })
+  })
+})
+
+describe("steps from beats", () => {
+  const beats = Array.from({ length: 40 }, (_, i) => 0.5 + i * 0.5) // 120 BPM
+
+  it("splits every 8 beats from the chosen first beat", () => {
+    expect(beatBoundaries(beats, 0, 8, 21)).toEqual([0.5, 4.5, 8.5, 12.5, 16.5])
+  })
+
+  it("continues backwards when the first beat is moved later", () => {
+    expect(beatBoundaries(beats, 2, 8, 21)).toEqual([1.5, 5.5, 9.5, 13.5, 17.5])
+  })
+
+  it("supports 4-beat steps", () => {
+    expect(beatBoundaries(beats, 0, 4, 10)).toEqual([0.5, 2.5, 4.5, 6.5, 8.5])
+  })
+})
+
+describe("looping and timing", () => {
+  it("loops back at the end of the segment only when looping", () => {
+    const seg = { start: 4, end: 8 }
+    expect(loopTarget(7.99, seg, true)).toBe(4)
+    expect(loopTarget(7.5, seg, true)).toBeNull()
+    expect(loopTarget(7.99, seg, false)).toBeNull()
+    expect(loopTarget(2, seg, true)).toBe(4)
+  })
+
+  it("stretches the recording length by the slow-mo speed", () => {
+    expect(segmentWallSeconds({ start: 0, end: 8 }, 0.5)).toBe(16)
+    expect(segmentWallSeconds({ start: 2, end: 6 }, 1)).toBe(4)
+  })
+
+  it("formats time", () => {
+    expect(formatTime(65)).toBe("1:05")
+    expect(formatTime(7.26, true)).toBe("0:07.3")
+  })
+})

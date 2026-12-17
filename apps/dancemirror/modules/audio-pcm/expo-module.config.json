@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android", "web"],
+  "apple": {
+    "modules": ["AudioPcmModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.audiopcm.AudioPcmModule"]
+  }
+}
