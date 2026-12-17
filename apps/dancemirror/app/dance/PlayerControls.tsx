@@ -176,20 +176,20 @@ const CHIP = 44
 const GAP = 6
 
 /**
- * The step lane: tap a step to jump to it, or hold one and drag across its neighbours to loop
- * them together. The loop shows as one red pill around the steps it covers.
+ * The step lane: tap a step to loop it (tap a neighbour to join, tap again to stop), or hold one
+ * and drag across its neighbours. The loop shows as one red pill around the steps it covers.
  */
 export function StepLane({
   steps,
   currentStep,
   range,
-  onJump,
+  onTap,
   onLoop,
 }: {
   steps: Step[]
   currentStep: number
   range: StepRange | null
-  onJump: (index: number) => void
+  onTap: (index: number) => void
   onLoop: (range: StepRange) => void
 }) {
   const [drag, setDrag] = useState<StepRange | null>(null)
@@ -228,7 +228,7 @@ export function StepLane({
   const tap = Gesture.Tap()
     .runOnJS(true)
     .onEnd((e, ok) => {
-      if (ok) onJump(indexAt(e.x))
+      if (ok) onTap(indexAt(e.x))
     })
   const gesture = Gesture.Exclusive(hold, tap)
 

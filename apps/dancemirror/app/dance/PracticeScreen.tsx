@@ -21,6 +21,12 @@ import * as ScreenOrientation from "expo-screen-orientation"
 import { useVideoPlayer, VideoView } from "expo-video"
 import { track } from "@app-factory/telemetry"
 import { Icon, PressableScale, Text, haptics, type IconName } from "@app-factory/ui"
+import Reanimated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
@@ -530,26 +536,6 @@ function Practice({
     haptics.select?.()
   }
 
-  /** Loop the part around the playhead (its step, or 4 seconds); drag the loop's ends to size it. */
-  const loopHere = () => {
-    const t = player.currentTime
-    const cap = session.trim ? session.trim : { start: 0, end: duration }
-    const idx = stepIndexAt(steps, t)
-    let seg = hasSteps && idx >= 0 ? { start: steps[idx].start, end: steps[idx].end } : null
-    if (!seg) {
-      const start = Math.max(cap.start, t - 1)
-      seg = { start, end: Math.min(cap.end, start + 4) }
-    }
-    setRange(null)
-    setActiveLoopId(null)
-    setAbLoop(seg)
-    setLooping(true)
-    seek(seg.start)
-    player.play()
-    haptics.select?.()
-    track("loop_here")
-  }
-
   const clearAbLoop = () => {
     setAbLoop(null)
     setActiveLoopId(null)
@@ -839,6 +825,23 @@ function Practice({
     }, 260)
   }
 
+  // Show and hide with a short fade and a small slide, run on the UI thread.
+  const shown = useSharedValue(1)
+  useEffect(() => {
+    shown.value = withTiming(controlsOn ? 1 : 0, {
+      duration: controlsOn ? 220 : 320,
+      easing: Easing.out(Easing.cubic),
+    })
+  }, [controlsOn, shown])
+  const controlsFade = useAnimatedStyle(() => ({ opacity: shown.value }))
+  const dancingFade = useAnimatedStyle(() => ({ opacity: 1 - shown.value }))
+  const slideDown = useAnimatedStyle(() => ({
+    transform: [{ translateY: (1 - shown.value) * -12 }],
+  }))
+  const slideUp = useAnimatedStyle(() => ({
+    transform: [{ translateY: (1 - shown.value) * 18 }],
+  }))
+
   // Reps count afresh whenever what loops changes.
   useEffect(() => {
     setReps(0)
@@ -896,18 +899,21 @@ function Practice({
   }
 
   const loopActive = Boolean(abLoop || (range && hasSteps))
-  /** The big loop button: loop this step (or the part here), or stop looping. */
-  const toggleLoop = () => {
-    if (loopActive) {
+  /**
+   * The step lane, as in iDance: tap a step and it loops; tap the step next to it and it joins
+   * the loop; tap a looping step again to take it out. With none left, the whole video plays.
+   */
+  const tapLaneStep = (index: number) => {
+    const next = tapStep(abLoop ? null : range, index)
+    if (!next) {
       setRange(null)
       clearAbLoop()
       haptics.select?.()
+      track("steps_loop_off")
       return
     }
-    if (hasSteps) {
-      loopSteps({ from: stepNow, to: stepNow })
-      haptics.select?.()
-    } else loopHere()
+    loopSteps(next)
+    haptics.select?.()
   }
 
   // ---------- layout ----------
@@ -1078,297 +1084,275 @@ function Practice({
             </RNText>
           </View>
 
-          {!controlsOn ? (
-            <>
-              {/* While dancing: where you are, and how many times round. */}
-              {dancingLabel ? (
-                <View
-                  style={[styles.dancingChipWrap, { top: insets.top + 10 }]}
-                  pointerEvents="none"
-                >
-                  <Glass style={styles.dancingChip}>
-                    <Text style={styles.dancingChipText} numberOfLines={1}>
-                      {dancingLabel}
-                    </Text>
-                  </Glass>
-                </View>
-              ) : null}
-              <View
-                style={[
-                  styles.dancingLine,
-                  { bottom: bottomPad + 6, left: insets.left + 24, right: insets.right + 24 },
-                ]}
-                pointerEvents="none"
-              >
-                <ProgressLine
-                  clock={clock}
-                  duration={duration}
-                  boundaries={boundaries}
-                  segment={loopActive || hasTrim ? segment : null}
-                />
+          <Reanimated.View style={[StyleSheet.absoluteFill, dancingFade]} pointerEvents="none">
+            {/* While dancing: where you are, and how many times round. */}
+            {dancingLabel ? (
+              <View style={[styles.dancingChipWrap, { top: insets.top + 10 }]} pointerEvents="none">
+                <Glass style={styles.dancingChip}>
+                  <Text style={styles.dancingChipText} numberOfLines={1}>
+                    {dancingLabel}
+                  </Text>
+                </Glass>
               </View>
-            </>
-          ) : (
+            ) : null}
             <View
               style={[
-                StyleSheet.absoluteFill,
-                styles.controls,
-                {
-                  paddingTop: insets.top + 8,
-                  paddingBottom: bottomPad,
-                  paddingLeft: insets.left + 12,
-                  paddingRight: insets.right + 12,
-                },
+                styles.dancingLine,
+                { bottom: bottomPad + 6, left: insets.left + 24, right: insets.right + 24 },
               ]}
-              pointerEvents="box-none"
-              onTouchStart={pokeControls}
+              pointerEvents="none"
             >
-              <View style={[StyleSheet.absoluteFill, styles.controlsDim]} pointerEvents="none" />
+              <ProgressLine
+                clock={clock}
+                duration={duration}
+                boundaries={boundaries}
+                segment={loopActive || hasTrim ? segment : null}
+              />
+            </View>
+          </Reanimated.View>
 
-              {/* Top: back, takes and more */}
-              <View style={styles.dTop} pointerEvents="box-none">
-                <GlassButton
-                  icon="back"
-                  size={44}
-                  label="Back"
-                  onPress={() => navigation.navigate("Home")}
-                  testID="practice-back"
-                />
-                <View style={styles.topRight}>
-                  {session.takes.length ? (
-                    <PressableScale
-                      onPress={() => {
-                        player.pause()
-                        navigation.navigate("Review", { sessionId: session.id })
-                      }}
-                      testID="practice-takes"
-                      accessibilityLabel="Your takes"
-                    >
-                      <Glass style={styles.takesPill}>
-                        <Icon name="film" size={16} color="#fff" />
-                        <Text style={styles.takesCount}>{session.takes.length}</Text>
-                      </Glass>
-                    </PressableScale>
-                  ) : null}
-                  <GlassButton
-                    icon="more"
-                    size={44}
-                    label="Steps, trim and saved loops"
-                    active={stepsOpen}
-                    onPress={() => setStepsOpen(true)}
-                    testID="tool-steps"
-                  />
-                </View>
-              </View>
+          {/* The controls fade and slide in on the UI thread, and stay mounted so it's smooth. */}
+          <Reanimated.View
+            style={[
+              StyleSheet.absoluteFill,
+              styles.controls,
+              {
+                paddingTop: insets.top + 8,
+                paddingBottom: bottomPad,
+                paddingLeft: insets.left + 12,
+                paddingRight: insets.right + 12,
+              },
+              controlsFade,
+            ]}
+            pointerEvents={controlsOn ? "box-none" : "none"}
+            onTouchStart={pokeControls}
+          >
+            <View style={[StyleSheet.absoluteFill, styles.controlsDim]} pointerEvents="none" />
 
-              {!trimMode ? (
-                <>
-                  {/* Middle: where you are, then replay, play and next */}
-                  <View style={styles.dMiddle} pointerEvents="box-none">
-                    {!landscape && (hasSteps || loopLabel) ? (
-                      <View style={styles.counterBox} pointerEvents="none">
-                        {hasSteps ? (
-                          <RNText style={styles.counter} allowFontScaling={false}>
-                            {stepNow + 1} / {steps.length}
-                          </RNText>
-                        ) : null}
-                        {loopLabel ? (
-                          <Text style={styles.counterSub} numberOfLines={1}>
-                            {loopLabel}
-                          </Text>
-                        ) : null}
-                      </View>
-                    ) : null}
-                    <View style={styles.middleRow} pointerEvents="box-none">
-                      <GlassButton
-                        icon={hasSteps ? "replay" : "undo"}
-                        size={edgeSize}
-                        label={hasSteps ? "Replay step" : "Back 5 seconds"}
-                        caption={hasSteps ? "Replay" : "Back 5s"}
-                        onPress={replayStep}
-                        testID="replay-step"
-                      />
-                      <PressableScale
-                        onPress={togglePlay}
-                        testID="play-center"
-                        accessibilityLabel={playing ? "Pause" : "Play"}
-                      >
-                        <View style={styles.playBig}>
-                          <Icon name={playing ? "pause" : "play"} size={34} color="#000" />
-                        </View>
-                      </PressableScale>
-                      <GlassButton
-                        icon={hasSteps ? "next-step" : "redo"}
-                        size={edgeSize}
-                        label={hasSteps ? "Next step" : "Forward 5 seconds"}
-                        caption={hasSteps ? "Next step" : "Ahead 5s"}
-                        onPress={nextStep}
-                        testID="next-step"
-                      />
-                    </View>
-                  </View>
-
-                  {/* Bottom: scrubber, step lane, loop and mark, then speed, record, mirror */}
-                  <View style={styles.dBottom} pointerEvents="box-none">
-                    <Glass style={styles.scrubber}>
-                      <PressableScale
-                        onPress={togglePlay}
-                        accessibilityLabel={playing ? "Pause" : "Play"}
-                        testID="scrubber-play"
-                      >
-                        <View style={styles.scrubberBtn}>
-                          <Icon name={playing ? "pause" : "play"} size={18} color="#fff" />
-                        </View>
-                      </PressableScale>
-                      <Timeline
-                        compact
-                        duration={duration}
-                        clock={clock}
-                        steps={steps}
-                        boundaries={boundaries}
-                        selected={abLoop ? null : range}
-                        abLoop={abLoop}
-                        trimMode={false}
-                        trim={trim}
-                        hasTrim={hasTrim}
-                        beats={showBeats && session.beat ? session.beat.beats : undefined}
-                        onSeek={seek}
-                        onScrubStart={onScrubStart}
-                        onScrubEnd={onScrubEnd}
-                        onBoundariesChange={(b) => {
-                          setBoundaries(b)
-                          persist({ boundaries: b, stepsFrom: "manual" })
-                        }}
-                        onAbLoopChange={(nextAb) => {
-                          setAbLoop(nextAb)
-                          setActiveLoopId(null)
-                        }}
-                        onTrimChange={onTrimChange}
-                        onBoundaryTap={onBoundaryTap}
-                      />
-                      <ClockTime clock={clock} duration={duration} />
-                      <PressableScale
-                        onPress={() => setMuted((m) => !m)}
-                        accessibilityLabel={muted ? "Unmute" : "Mute"}
-                        testID="rail-mute"
-                      >
-                        <View style={styles.scrubberBtn}>
-                          <Icon name={muted ? "mute" : "volume"} size={18} color="#fff" />
-                        </View>
-                      </PressableScale>
+            {/* Top: back, takes and more */}
+            <Reanimated.View style={[styles.dTop, slideDown]} pointerEvents="box-none">
+              <GlassButton
+                icon="back"
+                size={44}
+                label="Back"
+                onPress={() => navigation.navigate("Home")}
+                testID="practice-back"
+              />
+              <View style={styles.topRight}>
+                {session.takes.length ? (
+                  <PressableScale
+                    onPress={() => {
+                      player.pause()
+                      navigation.navigate("Review", { sessionId: session.id })
+                    }}
+                    testID="practice-takes"
+                    accessibilityLabel="Your takes"
+                  >
+                    <Glass style={styles.takesPill}>
+                      <Icon name="film" size={16} color="#fff" />
+                      <Text style={styles.takesCount}>{session.takes.length}</Text>
                     </Glass>
+                  </PressableScale>
+                ) : null}
+                <GlassButton
+                  icon="more"
+                  size={44}
+                  label="Steps, trim and saved loops"
+                  active={stepsOpen}
+                  onPress={() => setStepsOpen(true)}
+                  testID="tool-steps"
+                />
+              </View>
+            </Reanimated.View>
 
-                    {hasSteps ? (
-                      <>
-                        <StepLane
-                          steps={steps}
-                          currentStep={stepNow}
-                          range={abLoop ? null : range}
-                          onJump={goToStep}
-                          onLoop={loopSteps}
-                        />
-                        {!landscape ? (
-                          <Text style={styles.laneHint} numberOfLines={1}>
-                            Tap to jump · hold and drag to loop several
-                          </Text>
-                        ) : null}
-                      </>
-                    ) : null}
-
-                    <View style={styles.bigRow}>
-                      <View style={{ flex: 1 }}>
-                        <GlassPill
-                          big
-                          icon="repeat"
-                          label={
-                            loopActive
-                              ? "Stop loop"
-                              : hasSteps
-                                ? `Loop step ${stepNow + 1}`
-                                : "Loop this part"
-                          }
-                          active={loopActive}
-                          onPress={toggleLoop}
-                          testID="loop-here"
-                        />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <GlassPill
-                          big
-                          icon="plus"
-                          label={`Mark step ${boundaries.length + 2}`}
-                          onPress={markStep}
-                          testID="mark-step"
-                        />
-                      </View>
+            {!trimMode ? (
+              <>
+                {/* Middle: where you are, then replay, play and next */}
+                <View style={styles.dMiddle} pointerEvents="box-none">
+                  {!landscape && (hasSteps || loopLabel) ? (
+                    <View style={styles.counterBox} pointerEvents="none">
+                      {hasSteps ? (
+                        <RNText style={styles.counter} allowFontScaling={false}>
+                          {stepNow + 1} / {steps.length}
+                        </RNText>
+                      ) : null}
+                      {loopLabel ? (
+                        <Text style={styles.counterSub} numberOfLines={1}>
+                          {loopLabel}
+                        </Text>
+                      ) : null}
                     </View>
-
-                    <View style={styles.actionRow}>
-                      <View style={styles.sideSlot}>
-                        <GlassPill
-                          icon="timer"
-                          label={`${speed}×`}
-                          active={speed !== 1}
-                          onPress={cycleSpeed}
-                          testID="bottom-speed"
-                        />
+                  ) : null}
+                  <View style={styles.middleRow} pointerEvents="box-none">
+                    <GlassButton
+                      icon={hasSteps ? "replay" : "undo"}
+                      size={edgeSize}
+                      label={hasSteps ? "Replay step" : "Back 5 seconds"}
+                      caption={hasSteps ? "Replay" : "Back 5s"}
+                      onPress={replayStep}
+                      testID="replay-step"
+                    />
+                    <PressableScale
+                      onPress={togglePlay}
+                      testID="play-center"
+                      accessibilityLabel={playing ? "Pause" : "Play"}
+                    >
+                      <View style={styles.playBig}>
+                        <Icon name={playing ? "pause" : "play"} size={34} color="#000" />
                       </View>
-                      <PressableScale
-                        onPress={openReady}
-                        testID="record"
-                        accessibilityLabel="Record and compare"
-                      >
-                        <View style={styles.recordRing}>
-                          <View style={styles.recordCore} />
-                        </View>
-                      </PressableScale>
-                      <View style={[styles.sideSlot, { alignItems: "flex-end" }]}>
-                        <GlassPill
-                          icon="mirror"
-                          label={mirrored ? "Mirror on" : "Mirror off"}
-                          active={mirrored}
-                          onPress={toggleMirror}
-                          testID="tool-mirror"
-                        />
-                      </View>
-                    </View>
+                    </PressableScale>
+                    <GlassButton
+                      icon={hasSteps ? "next-step" : "redo"}
+                      size={edgeSize}
+                      label={hasSteps ? "Next step" : "Forward 5 seconds"}
+                      caption={hasSteps ? "Next step" : "Ahead 5s"}
+                      onPress={nextStep}
+                      testID="next-step"
+                    />
                   </View>
-                </>
-              ) : (
-                /* Trim: drag IN and OUT, then Done */
-                <View style={[styles.dBottom, styles.dBottomEnd]}>
-                  <Glass radius={24} style={styles.trimPanel}>
+                </View>
+
+                {/* Bottom: scrubber, step lane, loop and mark, then speed, record, mirror */}
+                <Reanimated.View style={[styles.dBottom, slideUp]} pointerEvents="box-none">
+                  <Glass style={styles.scrubber}>
+                    <PressableScale
+                      onPress={togglePlay}
+                      accessibilityLabel={playing ? "Pause" : "Play"}
+                      testID="scrubber-play"
+                    >
+                      <View style={styles.scrubberBtn}>
+                        <Icon name={playing ? "pause" : "play"} size={18} color="#fff" />
+                      </View>
+                    </PressableScale>
                     <Timeline
+                      compact
                       duration={duration}
                       clock={clock}
                       steps={steps}
-                      boundaries={[]}
-                      selected={null}
-                      abLoop={null}
-                      trimMode
+                      boundaries={boundaries}
+                      selected={abLoop ? null : range}
+                      abLoop={abLoop}
+                      trimMode={false}
                       trim={trim}
                       hasTrim={hasTrim}
                       beats={showBeats && session.beat ? session.beat.beats : undefined}
                       onSeek={seek}
                       onScrubStart={onScrubStart}
                       onScrubEnd={onScrubEnd}
-                      onBoundariesChange={() => undefined}
+                      onBoundariesChange={(b) => {
+                        setBoundaries(b)
+                        persist({ boundaries: b, stepsFrom: "manual" })
+                      }}
+                      onAbLoopChange={(nextAb) => {
+                        setAbLoop(nextAb)
+                        setActiveLoopId(null)
+                      }}
                       onTrimChange={onTrimChange}
+                      onBoundaryTap={onBoundaryTap}
                     />
-                    <View style={styles.trimRow}>
-                      <Text style={styles.muted}>
-                        Drag IN and OUT · {segLen > 0 ? `${segLen.toFixed(1)}s loop` : ""}
-                      </Text>
-                      <View style={styles.row}>
-                        <Chip label="Reset" small onPress={resetTrim} testID="trim-reset" />
-                        <Chip label="Done" small active onPress={toggleTrim} testID="trim-done" />
+                    <ClockTime clock={clock} duration={duration} />
+                    <PressableScale
+                      onPress={() => setMuted((m) => !m)}
+                      accessibilityLabel={muted ? "Unmute" : "Mute"}
+                      testID="rail-mute"
+                    >
+                      <View style={styles.scrubberBtn}>
+                        <Icon name={muted ? "mute" : "volume"} size={18} color="#fff" />
                       </View>
-                    </View>
+                    </PressableScale>
                   </Glass>
-                </View>
-              )}
-            </View>
-          )}
+
+                  {hasSteps ? (
+                    <>
+                      <StepLane
+                        steps={steps}
+                        currentStep={stepNow}
+                        range={abLoop ? null : range}
+                        onTap={tapLaneStep}
+                        onLoop={loopSteps}
+                      />
+                      {!landscape ? (
+                        <Text style={styles.laneHint} numberOfLines={1}>
+                          Tap a step to loop it · tap the next to join · tap again to stop
+                        </Text>
+                      ) : null}
+                    </>
+                  ) : null}
+
+                  <View style={styles.bigRow}>
+                    <GlassPill
+                      icon="plus"
+                      label={`Mark step ${boundaries.length + 2}`}
+                      onPress={markStep}
+                      testID="mark-step"
+                    />
+                  </View>
+
+                  <View style={styles.actionRow}>
+                    <View style={styles.sideSlot}>
+                      <GlassPill
+                        icon="timer"
+                        label={`${speed}×`}
+                        active={speed !== 1}
+                        onPress={cycleSpeed}
+                        testID="bottom-speed"
+                      />
+                    </View>
+                    <PressableScale
+                      onPress={openReady}
+                      testID="record"
+                      accessibilityLabel="Record and compare"
+                    >
+                      <View style={styles.recordRing}>
+                        <View style={styles.recordCore} />
+                      </View>
+                    </PressableScale>
+                    <View style={[styles.sideSlot, { alignItems: "flex-end" }]}>
+                      <GlassPill
+                        icon="mirror"
+                        label={mirrored ? "Mirror on" : "Mirror off"}
+                        active={mirrored}
+                        onPress={toggleMirror}
+                        testID="tool-mirror"
+                      />
+                    </View>
+                  </View>
+                </Reanimated.View>
+              </>
+            ) : (
+              /* Trim: drag IN and OUT, then Done */
+              <Reanimated.View style={[styles.dBottom, styles.dBottomEnd, slideUp]}>
+                <Glass radius={24} style={styles.trimPanel}>
+                  <Timeline
+                    duration={duration}
+                    clock={clock}
+                    steps={steps}
+                    boundaries={[]}
+                    selected={null}
+                    abLoop={null}
+                    trimMode
+                    trim={trim}
+                    hasTrim={hasTrim}
+                    beats={showBeats && session.beat ? session.beat.beats : undefined}
+                    onSeek={seek}
+                    onScrubStart={onScrubStart}
+                    onScrubEnd={onScrubEnd}
+                    onBoundariesChange={() => undefined}
+                    onTrimChange={onTrimChange}
+                  />
+                  <View style={styles.trimRow}>
+                    <Text style={styles.muted}>
+                      Drag IN and OUT · {segLen > 0 ? `${segLen.toFixed(1)}s loop` : ""}
+                    </Text>
+                    <View style={styles.row}>
+                      <Chip label="Reset" small onPress={resetTrim} testID="trim-reset" />
+                      <Chip label="Done" small active onPress={toggleTrim} testID="trim-done" />
+                    </View>
+                  </View>
+                </Glass>
+              </Reanimated.View>
+            )}
+          </Reanimated.View>
         </>
       ) : null}
 
@@ -1930,7 +1914,7 @@ const shadow = {
 const styles = StyleSheet.create({
   actionRow: { alignItems: "center", flexDirection: "row", gap: 8 },
   actionText: { color: "#fff", fontSize: 14, fontWeight: "800" },
-  bigRow: { flexDirection: "row", gap: 10 },
+  bigRow: { alignItems: "center" },
   cameraHint: { color: C.muted, fontSize: 11, textAlign: "center" },
   center: { alignItems: "center", gap: 10, justifyContent: "center" },
   chip: { backgroundColor: C.chip, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
