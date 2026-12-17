@@ -34,7 +34,7 @@ Events sent to PostHog: screen views, `photos_picked`, `way_opened`, `template_o
 - **Owner:** switch on GitHub Pages (Settings > Pages > Source: GitHub Actions) so the privacy and support pages go live.
 - **Owner:** Paid Apps Agreement Active; Pro Weekly fully set up with a build 7 paywall screenshot (1284 x 2778); sandbox tester to test the purchase.
 - Copyright "2026 Feynest" and the age rating (all None/No) pushed 2026-12-17 once `apple.version` was set. Owner checks it shows 4+.
-- App Store screenshots (6, 1290 x 2796) made 2026-12-17 with `scripts/store-screenshots` from `apps/carousel/store/screenshots.json`; in the project's shared folder under carousel/fotodrop/appstore-screenshots. Owner uploads them.
+- App Store screenshots (6, 1206 x 2622 for the "iPhone with Dynamic Island (medium display)" slot; 1290 x 2796 copies too) made 2026-12-17 with `scripts/store-screenshots` from `apps/carousel/store/screenshots.json`; in the project's shared folder under carousel/fotodrop/appstore-screenshots/1206x2622. Owner uploads them.
 - **Owner:** App Privacy answers (email, purchases, crash data, product interaction; no tracking), support URL, screenshots, review contact, then Submit for Review with Pro Weekly attached.
 - **Owner, before launch:** custom SMTP in Supabase, then `{{ .Token }}` in the email templates.
 - **Agent, later:** Pro Yearly in the paywall once the product exists. Sentry source maps once a `SENTRY_AUTH_TOKEN` exists.

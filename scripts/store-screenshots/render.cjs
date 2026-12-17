@@ -6,8 +6,11 @@
  *
  * Reads a config (see README.md next to this file), lays each frame out in HTML
  * (background, headline, an iPhone frame around a real screen, floating layers)
- * and saves one PNG per frame at the config's size (default 1290 x 2796, the
- * 6.9 inch size App Store Connect asks for).
+ * and saves one PNG per frame at the config's size. The default is 1206 x 2622,
+ * the "iPhone with Dynamic Island (medium display)" slot that App Store Connect
+ * now shows first; it also takes 1179 x 2556. Override with SIZE=1290x2796.
+ * Frames are laid out on a canvas 1290 wide (`layoutWidth`) and scaled to the
+ * output size, so one config works at every size.
  *
  * Needs a Chromium: `puppeteer` if installed, or `puppeteer-core` plus
  * CHROME_PATH (or @sparticuz/chromium). Nothing is installed by this script.
@@ -23,7 +26,11 @@ if (!process.argv[2] || !fs.existsSync(configPath)) {
 const base = path.dirname(configPath)
 const config = JSON.parse(fs.readFileSync(configPath, "utf8"))
 const outDir = path.resolve(process.argv[3] || path.join(base, config.out || "screenshots"))
-const [W, H] = config.size || [1290, 2796]
+const [W, H] = process.env.SIZE ? process.env.SIZE.split("x").map(Number) : config.size || [1206, 2622]
+// Layout canvas: coordinates in configs are in this space (1290 wide), then scaled to W x H.
+const LW = config.layoutWidth || 1290
+const S = W / LW
+const LH = Math.ceil(H / S)
 const repoRoot = path.resolve(__dirname, "../..")
 
 const MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", ttf: "font/ttf", otf: "font/otf", svg: "image/svg+xml" }
@@ -96,7 +103,7 @@ function phone(frame, t) {
   const p = { ...frame.phone }
   const w = p.width ?? t.phoneWidth
   const top = p.top ?? t.phoneTop
-  const left = p.left ?? (W - w) / 2
+  const left = p.left ?? (LW - w) / 2
   const st = { ...t, ...(frame.status || {}) }
   // iPhone 16 Pro Max proportions: 440 x 956 pt screen, thin bezel, Dynamic Island.
   const bez = w * 0.032
@@ -153,7 +160,7 @@ function frameHtml(frame) {
 ${fontFaces()}
 *{box-sizing:border-box}
 html,body{margin:0;width:${W}px;height:${H}px;overflow:hidden}
-.frame{position:relative;width:${W}px;height:${H}px;overflow:hidden;background:#111}
+.frame{position:relative;width:${LW}px;height:${LH}px;overflow:hidden;background:#111;transform:scale(${S});transform-origin:0 0}
 .bgimg{position:absolute;inset:-60px;background-size:cover}
 .bgfill{position:absolute;inset:0}
 .grain{position:absolute;inset:0;opacity:.07;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}

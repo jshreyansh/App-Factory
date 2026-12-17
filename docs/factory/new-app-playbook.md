@@ -110,7 +110,7 @@ Full details: [backend/README.md](../../backend/README.md).
 ## 11. Owner's last steps before review
 
 - App Privacy answers in App Store Connect, matching what the app collects (for Fotodrop, all linked to the user and none used for tracking: Email Address and Name for sign-in; User ID and Device ID for app functionality and analytics; Purchase History; Coarse Location from PostHog's IP lookup; Product Interaction for analytics; Crash Data and Other Diagnostic Data from Sentry, which adds the account id when signed in. Photos are not collected because they never leave the phone).
-- Screenshots for 6.9" (1320 x 2868 or 1290 x 2796) and, if the app supports iPad, 13".
+- Screenshots at 1206 x 2622 for the "iPhone with Dynamic Island (medium display)" slot (the maker's default; it also takes 1179 x 2556), and, if the app supports iPad, 13".
 - Price and availability, review contact and notes (a demo account if sign-in is required).
 - Pick the build and the subscriptions on the version page, then **Submit for Review**. Agents never submit.
 

@@ -8,7 +8,7 @@ node scripts/store-screenshots/render.cjs apps/<slug>/store/screenshots.json [ou
 ONLY=carousel,film node scripts/store-screenshots/render.cjs apps/<slug>/store/screenshots.json /tmp/shots
 ```
 
-Output is one PNG per frame at `size` (default 1290 x 2796, Apple's 6.9 inch size). It goes to `out` in the config (Fotodrop: `.store-screenshots/carousel/`, ignored by git) unless you pass a folder.
+Output is one PNG per frame at `size` (default 1206 x 2622, the "iPhone with Dynamic Island (medium display)" slot App Store Connect now shows; it also takes 1179 x 2556). Run with `SIZE=1290x2796` for the 6.9 inch size. Layout coordinates are always on a canvas 1290 wide (`layoutWidth`) and get scaled, so the same config works at any size. It goes to `out` in the config (Fotodrop: `.store-screenshots/carousel/`, ignored by git) unless you pass a folder.
 
 It needs a Chromium through `puppeteer`, or `puppeteer-core` with `CHROME_PATH` or `@sparticuz/chromium`. The script installs nothing; in an agent sandbox point `NODE_PATH` at a folder that has them.
 
@@ -22,7 +22,7 @@ It needs a Chromium through `puppeteer`, or `puppeteer-core` with `CHROME_PATH` 
 
 ```jsonc
 {
-  "size": [1290, 2796],
+  "size": [1206, 2622],
   "out": "../../../.store-screenshots/<slug>",
   "fonts": { "Display": "~/node_modules/...ttf", "Serif": "...", "Hand": "..." }, // "~/" = repo root
   "theme": { "accentFont": "Serif", "statusBg": "#f4efe7", "statusColor": "#16130f" },
