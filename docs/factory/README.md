@@ -16,7 +16,7 @@ Last updated 2026-12-17, after app 1 (Fotodrop) reached TestFlight with sign-in,
 | Week | App | Pricing | Status |
 | --- | --- | --- | --- |
 | 1 | Fotodrop, photo dump and Instagram carousel maker (`apps/carousel`) | Weekly subscription | Submitted for App Review 2026-12-17 (build 7). See [apps/fotodrop.md](apps/fotodrop.md) |
-| 2 | MirrorStep: Dance Practice: mirror, slow down, beat steps and loop any dance video (`apps/dancemirror`) | One-time unlock | Feature-complete on branch `app/dancemirror` (PR #4); build 2 finished, TestFlight send waits on the App Store Connect Apple ID. See [apps/dancemirror.md](apps/dancemirror.md) |
+| 2 | MirrorStep: Dance Practice: mirror, slow down, beat steps and loop any dance video (`apps/dancemirror`) | One-time unlock | Feature-complete on branch `app/dancemirror` (PR #4); build 2 sent to TestFlight 2026-12-17. See [apps/dancemirror.md](apps/dancemirror.md) |
 | 3 | Sapio Nights: debate and puzzle game for couples with an AI judge | To decide | Not started; needs a shared AI backend with per-user cost limits |
 
 Next candidates after week 3: a Kundli (astrology) report app, and a "learn any move from any video" app built on the week 2 video code. The owner decides the order; ask before you start an app that isn't next on this list.

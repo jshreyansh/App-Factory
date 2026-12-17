@@ -9,7 +9,7 @@ Updated 2026-12-17. Week 2 app: offline dance practice mirror with on-device bea
 | Home-screen name | MirrorStep in the app's own screens (OTA). The iPhone home-screen label is still "Dance Mirror" in build 2; `app.json` `name` and the permission texts change to MirrorStep with the next build, since they move the fingerprint |
 | App Store name | MirrorStep: Dance Practice (owner's pick 2026-12-17; "Dance Mirror" and "Mimic Dance" were taken) |
 | Bundle id | `com.feynest.appfactory.dancemirror` |
-| App Store Connect Apple ID | Not created yet (`eas.json` > `submit.production.ios.ascAppId`) |
+| App Store Connect Apple ID | `6848782791`, SKU `dancemirror-001` (`eas.json` > `submit.production.ios.ascAppId`) |
 | Expo project | `@jshreyansh34/dancemirror`, id `4fbf7a96-c6e5-4923-bb8b-b49a6e274ee1`; update URL `https://u.expo.dev/4fbf7a96-c6e5-4923-bb8b-b49a6e274ee1` (created by CI 2026-12-17) |
 | Slug and URL scheme | `dancemirror` (Supabase redirect `dancemirror://**`) |
 | Paywall mode | `one_time`, entitlement `pro`, current offering |
@@ -37,7 +37,7 @@ Updated 2026-12-17. Week 2 app: offline dance practice mirror with on-device bea
 **Before the first TestFlight build (owner):**
 
 1. ~~`eas credentials --platform ios`~~ Done 2026-12-17: distribution certificate reused, new provisioning profile `7W753SSTJW`.
-2. ~~App Store Connect app~~ Created 2026-12-17 as "MirrorStep: Dance Practice", SKU `dancemirror-001`. Waiting on its Apple ID number for `eas.json` `ascAppId`; the submit of build 2 was refused without it.
+2. ~~App Store Connect app~~ Created 2026-12-17 as "MirrorStep: Dance Practice", SKU `dancemirror-001`. Apple ID `6848782791` is in `eas.json`; build 2 sent to TestFlight 2026-12-17.
 
 **After (owner, then agent wires keys and ships them by OTA):**
 
