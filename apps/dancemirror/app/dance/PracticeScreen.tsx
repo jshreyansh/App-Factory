@@ -467,13 +467,64 @@ function Practice({
     persist({ boundaries: b, stepsFrom: b.length ? from : "none" })
   }
 
+  // Right after Mark step, an Undo shows on the line above the strip for a few seconds.
+  const [undoMarks, setUndoMarks] = useState<number[] | null>(null)
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (undoTimer.current) clearTimeout(undoTimer.current)
+    },
+    [],
+  )
+
   const markStep = () => {
     const next = addBoundary(boundaries, player.currentTime, duration)
     if (next.length === boundaries.length) return
+    setUndoMarks(boundaries)
+    if (undoTimer.current) clearTimeout(undoTimer.current)
+    undoTimer.current = setTimeout(() => setUndoMarks(null), 5000)
     setBoundaries(next)
     persist({ boundaries: next, stepsFrom: "manual" })
     haptics.select?.()
     track("step_marked", { count: next.length + 1 })
+  }
+
+  const undoMark = () => {
+    if (!undoMarks) return
+    if (undoTimer.current) clearTimeout(undoTimer.current)
+    setBounds(undoMarks)
+    setUndoMarks(null)
+    haptics.select?.()
+    track("step_mark_undone")
+  }
+
+  /** Hold a step in the lane: loop it, or remove the mark on either side so it joins its neighbour. */
+  const stepMenu = (i: number) => {
+    const count = boundaries.length + 1
+    const merge = (markIndex: number) => {
+      setBounds(removeBoundary(boundaries, markIndex, duration))
+      track("step_merged")
+    }
+    const options: { text: string; style?: "cancel" | "destructive"; onPress?: () => void }[] = [
+      { text: `Loop step ${i + 1}`, onPress: () => loopSteps({ from: i, to: i }) },
+    ]
+    if (i > 0) {
+      options.push({
+        text: `Join with step ${i} (remove this mark)`,
+        style: "destructive",
+        onPress: () => merge(i - 1),
+      })
+    }
+    if (i < count - 1) {
+      options.push({
+        text: `Join with step ${i + 2}`,
+        style: "destructive",
+        onPress: () => merge(i),
+      })
+    }
+    options.push({ text: "Cancel", style: "cancel" })
+    haptics.select?.()
+    Alert.alert(`Step ${i + 1}`, "Joining two steps removes the mark between them.", options)
   }
 
   const applyBeats = (anchor: number, per: number) => {
@@ -1239,6 +1290,15 @@ function Practice({
                     <Text style={styles.infoText} numberOfLines={1}>
                       {infoLabel}
                     </Text>
+                    {undoMarks ? (
+                      <GlassPill
+                        small
+                        icon="undo"
+                        label="Undo"
+                        onPress={undoMark}
+                        testID="undo-mark"
+                      />
+                    ) : null}
                     <GlassPill
                       small
                       icon="plus"
@@ -1315,6 +1375,7 @@ function Practice({
                           range={abLoop ? null : range}
                           onTap={tapLaneStep}
                           onLoop={loopSteps}
+                          onHold={stepMenu}
                         />
                       ) : (
                         <Text style={styles.stripHint} numberOfLines={2}>
@@ -1718,7 +1779,8 @@ function Practice({
               </View>
               <Text style={styles.hint}>
                 Tap a step to loop it, then the next one to loop several in a row. Mark step adds a
-                split where the video is now; drag its mark on the bar to move it.
+                split where the video is now. Hold a step in the lane to join it with the one before
+                or after, which removes the mark between them.
               </Text>
 
               <View style={styles.divider} />

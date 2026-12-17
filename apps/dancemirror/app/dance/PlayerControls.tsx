@@ -222,6 +222,7 @@ export function StepLane({
   onTap,
   onLoop,
   bare,
+  onHold,
 }: {
   steps: Step[]
   currentStep: number
@@ -230,12 +231,15 @@ export function StepLane({
   onLoop: (range: StepRange) => void
   /** Smaller chips with no glass of its own, for inside the bottom strip. */
   bare?: boolean
+  /** Hold a step without dragging: e.g. a menu to loop it or join it with a neighbour. */
+  onHold?: (index: number) => void
 }) {
   const chipW = bare ? 36 : CHIP
   const chipH = bare ? 32 : 40
   const gap = bare ? 5 : GAP
   const [drag, setDrag] = useState<StepRange | null>(null)
   const anchor = useRef(-1)
+  const moved = useRef(false)
   const live = useRef<StepRange | null>(null)
   const count = steps.length
   const indexAt = (x: number) => Math.max(0, Math.min(count - 1, Math.floor(x / (chipW + gap))))
@@ -246,6 +250,7 @@ export function StepLane({
     .onStart((e) => {
       const i = indexAt(e.x)
       anchor.current = i
+      moved.current = false
       live.current = { from: i, to: i }
       setDrag(live.current)
       haptics.select?.()
@@ -255,13 +260,17 @@ export function StepLane({
       const next = { from: Math.min(anchor.current, i), to: Math.max(anchor.current, i) }
       const cur = live.current
       if (!cur || cur.from !== next.from || cur.to !== next.to) {
+        moved.current = true
         live.current = next
         setDrag(next)
         haptics.select?.()
       }
     })
     .onEnd(() => {
-      if (live.current) onLoop(live.current)
+      const r = live.current
+      if (!r) return
+      if (onHold && !moved.current) onHold(r.from)
+      else onLoop(r)
     })
     .onFinalize(() => {
       live.current = null
