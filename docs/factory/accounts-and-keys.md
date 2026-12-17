@@ -7,7 +7,7 @@ No secret value is written here or anywhere in the repo. This page says which ac
 | Service | What we use it for | Notes |
 | --- | --- | --- |
 | Apple Developer Program | Signing, App Store Connect, TestFlight | Under Feynest. Agreements, bank, tax, App Privacy and Submit for Review are his steps. |
-| GitHub `jshreyansh/App-Factory` | Code, PRs, CI | Public repo. CI is `.github/workflows/eas.yml`. |
+| GitHub `jshreyansh/App-Factory` | Code, PRs, CI, public app pages | Public repo. CI is `.github/workflows/eas.yml`. Privacy and support pages are GitHub Pages from `site/` (`.github/workflows/pages.yml`, source set to GitHub Actions by the owner once). |
 | Expo (EAS), account `jshreyansh34` | Cloud builds, TestFlight submits, OTA updates, store listing pushes | Free plan. |
 | Supabase, project "App Factory" | Sign-in and `profiles` for every app | Ref `kbciabrpjejvnfjajwlf`, region ap-south-1 (Mumbai). An older paused project ("jshreyansh's Project", Tokyo) is unrelated; leave it. |
 | RevenueCat | Purchases and entitlements | One project; one iOS app entry per app. |
