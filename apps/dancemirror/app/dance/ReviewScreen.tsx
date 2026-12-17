@@ -215,7 +215,7 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
   const mirrorStyle = mirrored ? { transform: [{ scaleX: -1 }] } : null
   const wallSeconds = Math.round((seg.end - seg.start) / recordedSpeed)
   // Full screen: the two videos sit edge to edge and get all the room the controls leave.
-  // In portrait each side may be up to 2:1 tall, cropping a little off the sides.
+  // Each shows its whole frame (no cropping), so no arms get cut off.
   // In landscape the controls move to a column on the right and the videos take the rest.
   const panelWidth = 300
   const paneWidth = landscape
@@ -283,7 +283,7 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
                   <VideoView
                     player={ref}
                     style={styles.media}
-                    contentFit="cover"
+                    contentFit="contain"
                     nativeControls={false}
                   />
                 </View>
@@ -293,7 +293,7 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
                 <VideoView
                   player={mine}
                   style={styles.media}
-                  contentFit="cover"
+                  contentFit="contain"
                   nativeControls={false}
                 />
                 <Label text="You" />
@@ -485,7 +485,7 @@ const styles = StyleSheet.create({
   labelText: { color: "#fff", fontSize: 12, fontWeight: "600" },
   media: { height: "100%", left: 0, position: "absolute", top: 0, width: "100%" },
   muted: { color: "rgba(255,255,255,0.7)", fontSize: 13 },
-  pane: { backgroundColor: "#111", flex: 1, overflow: "hidden" },
+  pane: { backgroundColor: "#000", flex: 1, overflow: "hidden" },
   panel: { alignSelf: "center", gap: 12, paddingTop: 12, width: "100%" },
   primary: {
     alignItems: "center",
