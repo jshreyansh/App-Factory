@@ -1,4 +1,5 @@
 export * from "./types"
+export { factoryBackend } from "./factoryBackend"
 export { createSupabaseClient, type AuthStorage, type SupabaseOptions } from "./client"
 export {
   AuthProvider,

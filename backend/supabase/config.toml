@@ -36,3 +36,7 @@ otp_expiry = 3600
 enabled = true
 client_id = "env(SUPABASE_AUTH_EXTERNAL_APPLE_CLIENT_ID)"
 secret = "env(SUPABASE_AUTH_EXTERNAL_APPLE_SECRET)"
+
+# delete-account checks the caller's session itself; the platform check only knows legacy keys.
+[functions.delete-account]
+verify_jwt = false

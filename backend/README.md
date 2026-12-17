@@ -15,23 +15,28 @@ supabase/
 - Turns on row-level security: a signed-in user can read and update only their own row, and only `display_name`, `avatar_url` and `signup_app`. Nobody can insert or delete rows directly.
 - Adds a trigger that creates the profile on sign-up, taking `app` and `full_name` from the sign-up metadata, and one that keeps `updated_at` current.
 
-## Set up the hosted project (once)
+## The hosted project
 
-Install the [Supabase CLI](https://supabase.com/docs/guides/cli), then from this `backend/` folder:
+The shared project is **App Factory** (ref `kbciabrpjejvnfjajwlf`, Mumbai). Its URL and publishable key live in
+`packages/auth/src/factoryBackend.ts`, so every app uses it without any `.env` entry. Both migrations and the
+`delete-account` function were applied on 2026-12-17.
+
+To apply a new migration or redeploy, install the [Supabase CLI](https://supabase.com/docs/guides/cli), then from this `backend/` folder:
 
 ```sh
 supabase login
-supabase link --project-ref YOUR-PROJECT-REF
-supabase db push                          # runs the migrations
-supabase functions deploy delete-account
+supabase link --project-ref kbciabrpjejvnfjajwlf
+supabase db push                                          # runs new migrations
+supabase functions deploy delete-account --no-verify-jwt  # the function checks the session itself
 ```
 
-In the Supabase dashboard:
+Dashboard settings that live outside this repo:
 
-1. **Authentication > Providers > Apple**: turn it on. For native iOS sign-in, put every app's bundle id in **Client IDs**, comma-separated (for example `com.feynest.appfactory.carousel,com.feynest.appfactory.dancemirror`). Add each new app's bundle id here before its release.
-2. **Authentication > Providers > Email**: keep it on. The apps sign in with a 6-digit code, so edit **Authentication > Emails > Magic Link** to include `{{ .Token }}` (for example "Your code is {{ .Token }}"). The default template only sends a link.
-3. **Authentication > Emails > SMTP**: add your own email provider before launch; Supabase's built-in sender is rate-limited and meant for testing.
-4. Copy **Project URL** and the **anon / publishable key** into each app's `.env`. Never put the service role key in an app.
+1. **Authentication > Emails**: the apps sign in with a 6-digit code, so both the **Magic Link** and the **Confirm signup** templates must include `{{ .Token }}` (new emails get Confirm signup, returning ones get Magic Link). The defaults only send a link.
+2. **Authentication > Sign In / Providers > Email**: keep Email on and **Email OTP Length** at 6, which is what the sign-in screen accepts.
+3. **Authentication > Sign In / Providers > Apple**: turn it on. For native iOS sign-in, put every app's bundle id in **Client IDs**, comma-separated (for example `com.feynest.appfactory.carousel,com.feynest.appfactory.dancemirror`). Add each new app's bundle id here before its release. The secret key field is only needed for web sign-in and for revoking Apple tokens.
+4. **Authentication > Emails > SMTP**: add your own email provider before launch. Supabase's built-in sender only mails members of your Supabase organization and has a low hourly limit, so it is for testing only.
+5. Never put the secret key in an app.
 
 ## Local development (optional)
 
