@@ -2,7 +2,10 @@
   "configVersion": 0,
   "apple": {
     "copyright": "2026 Feynest",
-    "categories": ["PHOTO_AND_VIDEO", "GRAPHICS_AND_DESIGN"],
+    "categories": [
+      "PHOTO_AND_VIDEO",
+      "GRAPHICS_AND_DESIGN"
+    ],
     "advisory": {
       "alcoholTobaccoOrDrugUseOrReferences": "NONE",
       "contests": "NONE",
@@ -43,7 +46,9 @@
           "split",
           "story"
         ],
-        "description": "Fotodrop turns your photos into posts people swipe through.\n\nPick your photos and Fotodrop lays them out for you. Make a photo dump, or one wide picture that flows across every slide so the post looks seamless when someone swipes.\n\nPHOTO DUMPS\n• Five styles: clean grid, seamless panorama, film strip, torn paper and editorial\n• Fotodrop spreads your photos across the slides for you\n• Tap two photos to swap them, or drag text where you want it\n\nMAKE IT YOURS\n• 21 templates for birthdays, outfits, trips, recaps, moodboards and more\n• 15 looks that change the colours and feel of every slide at once\n• 17 fonts, from handwritten to bold magazine type\n• Stickers like hearts, stars, flowers and little word tags\n• Undo and redo while you edit\n\nSAVE AND POST\n• Save every slide to your Photos in the right size and order\n• Post them in one go as a carousel\n\nFOTODROP PRO\nPro opens every template, look and font, the torn paper and editorial styles, and removes the small Fotodrop mark from your slides. Pro is a weekly subscription. Payment is charged to your Apple ID when you confirm the purchase. It renews automatically unless you turn it off at least 24 hours before the end of the week. You can manage or cancel it in your App Store account settings.\n\nTerms of Use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"
+        "description": "Fotodrop turns your photos into posts people swipe through.\n\nPick your photos and Fotodrop lays them out for you. Make a photo dump, or one wide picture that flows across every slide so the post looks seamless when someone swipes.\n\nPHOTO DUMPS\n• Five styles: clean grid, seamless panorama, film strip, torn paper and editorial\n• Fotodrop spreads your photos across the slides for you\n• Tap two photos to swap them, or drag text where you want it\n\nMAKE IT YOURS\n• 21 templates for birthdays, outfits, trips, recaps, moodboards and more\n• 15 looks that change the colours and feel of every slide at once\n• 17 fonts, from handwritten to bold magazine type\n• Stickers like hearts, stars, flowers and little word tags\n• Undo and redo while you edit\n\nSAVE AND POST\n• Save every slide to your Photos in the right size and order\n• Post them in one go as a carousel\n\nFOTODROP PRO\nPro opens every template, look and font, the torn paper and editorial styles, and removes the small Fotodrop mark from your slides. Pro is a weekly subscription. Payment is charged to your Apple ID when you confirm the purchase. It renews automatically unless you turn it off at least 24 hours before the end of the week. You can manage or cancel it in your App Store account settings.\n\nTerms of Use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/",
+        "privacyPolicyUrl": "https://jshreyansh.github.io/App-Factory/fotodrop/privacy/",
+        "supportUrl": "https://jshreyansh.github.io/App-Factory/fotodrop/support/"
       }
     }
   }
