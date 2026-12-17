@@ -9,7 +9,10 @@ import { factoryBackend } from "@app-factory/auth"
 export const env = {
   supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL || factoryBackend.url,
   supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || factoryBackend.publishableKey,
-  revenueCatIosKey: process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY,
+  // RevenueCat's public iOS SDK key for Fotodrop. Public keys are made to ship inside the app;
+  // keeping it here means builds and over-the-air updates both carry it.
+  revenueCatIosKey:
+    process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY || "appl_nFuIKFTjOLEiYLgRvOLKYmVFlSK",
   revenueCatAndroidKey: process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY,
   revenueCatEntitlementId: process.env.EXPO_PUBLIC_REVENUECAT_ENTITLEMENT_ID || "pro",
   devUnlock: process.env.EXPO_PUBLIC_DEV_UNLOCK === "true",

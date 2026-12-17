@@ -26,9 +26,9 @@ export const PaywallScreen: FC<PaywallScreenProps> = function PaywallScreen({ na
       title={`${factoryConfig.displayName} Pro`}
       subtitle="Make every post look designed."
       features={[
-        `All ${templates.length} templates, from Cover story to Photo booth`,
+        "Torn paper and editorial photo dumps",
+        `All ${templates.length} templates, every look and font`,
         "No watermark on your slides",
-        "Every new look we add",
       ]}
       hero={
         <Marquee speed={22}>

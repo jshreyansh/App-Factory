@@ -72,3 +72,12 @@ test("yearly is featured and its saving against weekly is worked out", () => {
   assert.equal(savingsPercent(w, [w, y]), null)
   assert.equal(savingsPercent(y, [y]), null)
 })
+
+test("an offering with only a weekly plan shows just that plan, with no saving", () => {
+  const w = { ...weekly, product: { ...weekly.product, price: 4.99 } } as unknown as PurchasesPackage
+  const shown = filterPackagesForMode([w], "subscription")
+  assert.deepEqual(shown, [w])
+  assert.equal(featuredPackage(shown), w)
+  assert.equal(savingsPercent(w, shown), null)
+  assert.equal(freeTrialLabel(w), null)
+})
