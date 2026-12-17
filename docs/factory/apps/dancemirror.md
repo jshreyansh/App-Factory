@@ -30,12 +30,13 @@ Updated 2026-12-17. Week 2 app: offline dance practice mirror with on-device bea
 
 - Review by Claude: typecheck, lint, 53 tests and the iOS bundle check pass (Uniwind native build in, no web styles). OTA is wired like Fotodrop: `@app-factory/updates`, fingerprint runtime, `checkAutomatically: NEVER`, `production` channel. Sign-in, paywall (`one_time`), Sentry and PostHog are wired and stay off until their keys are set.
 - First build tag created the Expo project, then stopped at "Credentials are not set up" (expected, no build minutes used).
+- Credentials set up by the owner; first production build started 2026-12-17. App Store Connect record being created (SKU `dancemirror-001`).
 
 ## Waiting on
 
 **Before the first TestFlight build (owner):**
 
-1. `git pull` branch `app/dancemirror`, then in `apps/dancemirror`: `eas credentials --platform ios`, profile production, reuse the distribution certificate, new provisioning profile.
+1. ~~`eas credentials --platform ios`~~ Done 2026-12-17: distribution certificate reused, new provisioning profile `7W753SSTJW`.
 2. App Store Connect > Apps > New App: iOS, a name (not plain "Dance Mirror", it's taken), bundle id `com.feynest.appfactory.dancemirror`, any SKU. Send the Apple ID number; the agent puts it in `eas.json` as `ascAppId`, builds and submits.
 
 **After (owner, then agent wires keys and ships them by OTA):**
