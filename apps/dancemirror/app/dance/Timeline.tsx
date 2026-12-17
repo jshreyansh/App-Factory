@@ -37,6 +37,8 @@ export type TimelineProps = {
   onTrimChange: (trim: Segment) => void
   onAbLoopChange?: (ab: Segment) => void
   onBoundaryTap?: (index: number) => void
+  /** Bar only, for the glass scrubber: no time badges and no numbered pins, step marks as thin ticks. */
+  compact?: boolean
 }
 
 const HANDLE_HIT = 26
@@ -118,7 +120,7 @@ export function Timeline(props: TimelineProps) {
           }
         }
         // Step markers grab from their pin row, or right on the marker.
-        const onPins = y >= BADGE_ROW - 4 && y <= BADGE_ROW + PIN_ROW + 6
+        const onPins = !p.compact && y >= BADGE_ROW - 4 && y <= BADGE_ROW + PIN_ROW + 6
         let best = -1
         let bestD = onPins ? HANDLE_HIT : PIN_HIT / 2
         p.boundaries.forEach((b, i) => {
@@ -217,13 +219,19 @@ export function Timeline(props: TimelineProps) {
   const highlightSeg = !props.trimMode ? (abLoop ?? selSeg) : null
   const range = props.trimMode || props.hasTrim ? trim : null
   const badgeLeft = (x: number) => Math.max(0, Math.min(x - BADGE_W / 2, width - BADGE_W))
-  const showPins = !props.trimMode && boundaries.length > 0
+  const compact = Boolean(props.compact)
+  const showPins = !compact && !props.trimMode && boundaries.length > 0
 
   return (
-    <View style={styles.wrap} onLayout={onLayout} {...responder.panHandlers} testID="timeline">
+    <View
+      style={compact ? styles.wrapCompact : styles.wrap}
+      onLayout={onLayout}
+      {...responder.panHandlers}
+      testID="timeline"
+    >
       {/* Time badges above the bar, as in Dance Buddy: the playhead's time and the total. */}
-      <View style={styles.badgeRow} pointerEvents="none">
-        {props.trimMode && width > 0 ? (
+      <View style={compact && !props.trimMode ? null : styles.badgeRow} pointerEvents="none">
+        {compact && !props.trimMode ? null : props.trimMode && width > 0 ? (
           <>
             <View style={[styles.badge, styles.badgeTrim, { left: badgeLeft(toX(trim.start)) }]}>
               <Text style={styles.badgeText}>{secs(trim.start)}</Text>
@@ -317,7 +325,14 @@ export function Timeline(props: TimelineProps) {
             <View key={`beat-${i}`} style={[styles.beat, { left: toX(b) }]} />
           ))}
           {boundaries.map((b, i) => (
-            <View key={`b-${i}`} style={[styles.boundary, { left: toX(b) - 1.5 }]} />
+            <View
+              key={`b-${i}`}
+              style={
+                compact
+                  ? [styles.tick, { left: toX(b) - 1 }]
+                  : [styles.boundary, { left: toX(b) - 1.5 }]
+              }
+            />
           ))}
           {abLoop ? (
             <>
@@ -454,6 +469,14 @@ const styles = StyleSheet.create({
     top: 6,
     width: THUMB,
   },
+  tick: {
+    backgroundColor: "rgba(255,255,255,0.85)",
+    borderRadius: 1,
+    height: 12,
+    position: "absolute",
+    top: 8,
+    width: 2,
+  },
   trimBase: {
     backgroundColor: "rgba(255,255,255,0.12)",
     borderRadius: 4,
@@ -514,4 +537,5 @@ const styles = StyleSheet.create({
   trimTrack: { height: 50 },
   // Inset from the screen edges so handles never sit where iOS starts its back swipe.
   wrap: { marginHorizontal: 14, paddingTop: 2 },
+  wrapCompact: { flex: 1, marginHorizontal: 4 },
 })
