@@ -26,6 +26,7 @@ import Reanimated, {
   useAnimatedStyle,
   useSharedValue,
   withTiming,
+  ZoomIn,
 } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
@@ -49,6 +50,8 @@ import {
   setCountdownSeconds,
   storeTake,
   updateSession,
+  COUNT_IN,
+  MAX_COUNTDOWN,
   type CountdownSeconds,
   type SavedLoop,
   type Session,
@@ -80,7 +83,6 @@ import { Timeline } from "./Timeline"
 import { useStopOnLeave } from "./useStopOnLeave"
 
 const SPEEDS = [0.25, 0.5, 0.75, 1] as const
-const COUNTDOWNS: readonly CountdownSeconds[] = [3, 5, 10]
 const LOOP_PRESETS = ["Intro", "Chorus", "Drop", "Hook", "Bridge"] as const
 
 /** How the camera and the reference share the screen while recording, as in Dance Buddy. */
@@ -222,6 +224,9 @@ function Practice({
     getCountdownSeconds(),
   )
   const [count, setCount] = useState<number>(countdownLength)
+  // The seconds shown on the custom countdown chip, kept while the count-in is picked.
+  const [customSecs, setCustomSecs] = useState<number>(() => countdownLength || 5)
+  const countIn = countdownLength === COUNT_IN
   const [analyzing, setAnalyzing] = useState(false)
   const [beatNote, setBeatNote] = useState<string | null>(null)
   const [beatsPerStep, setBeatsPerStep] = useState(8)
@@ -674,7 +679,7 @@ function Practice({
     const seg = segmentRef.current
     recordSegment.current = seg
     seek(seg.start)
-    setCount(Math.max(4, countdownLength))
+    setCount(countIn ? 4 : countdownLength)
     setPhase("countdown")
     haptics.select?.()
   }
@@ -690,7 +695,11 @@ function Practice({
     }
     beep(countSound)
     haptics.select?.()
-    const t = setTimeout(() => setCount((c) => c - 1), 1000)
+    // A count-in follows the song's tempo when we know it; seconds tick once a second.
+    const bpm = session.beat?.bpm ?? 0
+    const beatMs =
+      bpm >= 60 && bpm <= 200 ? Math.max(350, Math.min(1100, 60000 / (bpm * speed))) : 750
+    const t = setTimeout(() => setCount((c) => c - 1), countIn ? beatMs : 1000)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, count])
@@ -1411,20 +1420,52 @@ function Practice({
             <View style={styles.readyRow}>
               <Text style={styles.readyLabel}>Countdown</Text>
               <View style={styles.row}>
-                {COUNTDOWNS.map((n) => (
-                  <Chip
-                    key={n}
-                    label={`${n}s`}
-                    small
-                    active={countdownLength === n}
-                    onPress={() => {
-                      setCountdownLength(n)
-                      setCountdownSeconds(n)
-                      haptics.select?.()
-                    }}
-                    testID={`countdown-${n}`}
-                  />
-                ))}
+                <Chip
+                  label="5 6 7 8"
+                  small
+                  active={countIn}
+                  onPress={() => {
+                    setCountdownLength(COUNT_IN)
+                    setCountdownSeconds(COUNT_IN)
+                    haptics.select?.()
+                  }}
+                  testID="countdown-count-in"
+                />
+                <Chip
+                  label="−"
+                  small
+                  onPress={() => {
+                    const n = Math.max(1, customSecs - 1)
+                    setCustomSecs(n)
+                    setCountdownLength(n)
+                    setCountdownSeconds(n)
+                    haptics.select?.()
+                  }}
+                  testID="countdown-less"
+                />
+                <Chip
+                  label={`${customSecs}s`}
+                  small
+                  active={!countIn}
+                  onPress={() => {
+                    setCountdownLength(customSecs)
+                    setCountdownSeconds(customSecs)
+                    haptics.select?.()
+                  }}
+                  testID="countdown-seconds"
+                />
+                <Chip
+                  label="+"
+                  small
+                  onPress={() => {
+                    const n = Math.min(MAX_COUNTDOWN, customSecs + 1)
+                    setCustomSecs(n)
+                    setCountdownLength(n)
+                    setCountdownSeconds(n)
+                    haptics.select?.()
+                  }}
+                  testID="countdown-more"
+                />
               </View>
             </View>
             <Text style={styles.hint}>
@@ -1470,11 +1511,8 @@ function Practice({
             style={[StyleSheet.absoluteFill, styles.center, styles.countdownDim, styles.overCamera]}
             pointerEvents="none"
           >
-            {/* The last four counts read 5, 6, 7, 8 like a dance count-in; before that, seconds. */}
-            <Text style={styles.countdownHero} testID="countdown-number">
-              {count <= 4 ? 9 - count : count}
-            </Text>
-            {count > 4 ? <Text style={styles.countdownSub}>Get ready</Text> : null}
+            {/* A count-in reads 5, 6, 7, 8; a custom countdown reads 6, 5, 4, 3, 2, 1. */}
+            {count > 0 ? <CountNumber value={String(countIn ? 9 - count : count)} /> : null}
             <View style={styles.infoPill}>
               <Text style={styles.infoPillTitle}>Practice</Text>
               <Text style={styles.infoPillText}>
@@ -1520,7 +1558,7 @@ function Practice({
               style={[StyleSheet.absoluteFill, styles.center, styles.overCamera]}
               pointerEvents="none"
             >
-              <Text style={styles.countdownHero}>GO!</Text>
+              <CountNumber value="GO" small />
             </View>
           ) : null}
           <PressableScale
@@ -1821,6 +1859,36 @@ function Practice({
   )
 }
 
+/**
+ * A huge count number with a 3D look: two darker copies sit behind it, offset down and right,
+ * and it pops in on each count. Plain React Native text, so no preset line height clips it.
+ */
+function CountNumber({ value, small }: { value: string; small?: boolean }) {
+  const size = small ? 130 : 190
+  const text = { fontSize: size, lineHeight: Math.round(size * 1.1) }
+  return (
+    <Reanimated.View key={value} entering={ZoomIn.duration(220)} style={styles.countWrap}>
+      <RNText
+        style={[styles.countText, text, styles.countDepthFar]}
+        allowFontScaling={false}
+        accessible={false}
+      >
+        {value}
+      </RNText>
+      <RNText
+        style={[styles.countText, text, styles.countDepthNear]}
+        allowFontScaling={false}
+        accessible={false}
+      >
+        {value}
+      </RNText>
+      <RNText style={[styles.countText, text, styles.countFace]} allowFontScaling={false}>
+        {value}
+      </RNText>
+    </Reanimated.View>
+  )
+}
+
 /** Switches the camera between front and back before recording. */
 function FlipButton({ top, left, onPress }: { top: number; left: number; onPress: () => void }) {
   return (
@@ -1958,16 +2026,25 @@ const styles = StyleSheet.create({
   chipText: { color: C.text, fontSize: 14, fontWeight: "600" },
   controls: { gap: 10 },
   controlsDim: { backgroundColor: "rgba(0,0,0,0.38)" },
-  countdownDim: { backgroundColor: "rgba(0,0,0,0.3)" },
-  countdownHero: {
-    color: "#FFFFFF",
-    fontSize: 120,
-    fontWeight: "900",
-    textShadowColor: "rgba(0,0,0,0.8)",
-    textShadowOffset: { height: 4, width: 0 },
-    textShadowRadius: 8,
+  countDepthFar: {
+    color: "rgba(0,0,0,0.6)",
+    position: "absolute",
+    transform: [{ translateX: 9 }, { translateY: 12 }],
   },
-  countdownSub: { color: "#FFFFFF", fontSize: 18, fontWeight: "700", marginBottom: 16 },
+  countDepthNear: {
+    color: "#9A9AA2",
+    position: "absolute",
+    transform: [{ translateX: 4 }, { translateY: 6 }],
+  },
+  countFace: {
+    color: "#FFFFFF",
+    textShadowColor: "rgba(255,255,255,0.45)",
+    textShadowOffset: { height: 0, width: 0 },
+    textShadowRadius: 18,
+  },
+  countText: { fontVariant: ["tabular-nums"], fontWeight: "900", textAlign: "center" },
+  countWrap: { alignItems: "center", justifyContent: "center" },
+  countdownDim: { backgroundColor: "rgba(0,0,0,0.3)" },
   dBottom: { alignSelf: "center", gap: 10, maxWidth: 620, width: "100%" },
   dBottomEnd: { marginTop: "auto" },
   dTop: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },

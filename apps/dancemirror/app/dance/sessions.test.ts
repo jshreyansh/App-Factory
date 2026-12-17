@@ -119,7 +119,11 @@ describe("sessions storage", () => {
     markIntroSeen()
     expect(hasSeenIntro()).toBe(true)
 
+    expect(getCountdownSeconds()).toBe(0)
+    setCountdownSeconds(3)
     expect(getCountdownSeconds()).toBe(3)
+    setCountdownSeconds(25)
+    expect(getCountdownSeconds()).toBe(10)
     setCountdownSeconds(5)
     expect(getCountdownSeconds()).toBe(5)
     setCountdownSeconds(10)

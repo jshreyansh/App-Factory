@@ -55,7 +55,13 @@ const KEY = "dancemirror.sessions.v1"
 const INTRO_KEY = "dancemirror.intro_seen.v1"
 const COUNTDOWN_KEY = "dancemirror.countdown_seconds.v1"
 
-export type CountdownSeconds = 3 | 5 | 10
+/**
+ * How the dancer is counted in before recording: 0 is a dance count-in, "5, 6, 7, 8";
+ * 1 to 10 is a countdown in seconds, like 6, 5, 4, 3, 2, 1.
+ */
+export type CountdownSeconds = number
+export const COUNT_IN = 0
+export const MAX_COUNTDOWN = 10
 
 export function hasSeenIntro(): boolean {
   return load<boolean>(INTRO_KEY) === true
@@ -67,12 +73,12 @@ export function markIntroSeen(): void {
 
 export function getCountdownSeconds(): CountdownSeconds {
   const v = load<number>(COUNTDOWN_KEY)
-  if (v === 3 || v === 5 || v === 10) return v
-  return 3
+  if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= MAX_COUNTDOWN) return v
+  return COUNT_IN
 }
 
 export function setCountdownSeconds(seconds: CountdownSeconds): void {
-  save(COUNTDOWN_KEY, seconds)
+  save(COUNTDOWN_KEY, Math.max(0, Math.min(MAX_COUNTDOWN, Math.round(seconds))))
 }
 
 export function newId(): string {
