@@ -56,7 +56,7 @@ Ask the owner for step 2 here and the App Store Connect app (section 5) in one m
 ## 5. App Store Connect app (owner)
 
 1. Apps > New App: platform iOS, the App Store name, primary language, the bundle id (register it under Certificates, Identifiers & Profiles first if it isn't listed; EAS usually registers it), a SKU.
-2. Send the agent the app's Apple ID (the number in the App Store Connect URL). The agent puts it in `apps/<slug>/eas.json` as `submit.production.ios.ascAppId`.
+2. Send the agent the app's Apple ID (the number in the App Store Connect URL). The agent puts it in `apps/<slug>/eas.json` as `submit.production.ios.ascAppId`. Do this before the first TestFlight build: `eas.json` counts toward the runtime fingerprint, so adding it later cuts that build off from updates.
 3. Turn on the **Sign in with Apple** capability for the bundle id if the app uses sign-in (EAS usually does this from `usesAppleSignIn` in app.json).
 
 ## 6. Sign-in (Supabase, owner in the dashboard)

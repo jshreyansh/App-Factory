@@ -21,6 +21,8 @@ What went wrong while shipping Fotodrop (app 1), and what to do instead. Add you
 - **The App Store icon can't change over the air.** It's native.
 - **A key set only as an EAS environment variable doesn't travel in updates published from elsewhere.** That's why public keys are code defaults in `env.ts`.
 
+- **`eas.json` is part of the fingerprint.** Adding `ascAppId` after build 2 changed MirrorStep's runtime from `d043a4d8…` to `fe80d1c0…`, so updates published from later commits would never reach build 2 (2026-12-17). Put `ascAppId` in `eas.json` before the first build. If a build already went out without it, publish updates from a commit whose `eas.json` matches that build. Before any update, compare `npx expo-updates fingerprint:generate --platform ios` with the build's runtime on expo.dev.
+
 ## Payments
 
 - **The paywall said it couldn't load plans** while the **Paid Apps Agreement** was still pending (2026-12-17). StoreKit returns no products until the agreement is Active, whatever RevenueCat shows. Do the agreement first. The paywall now shows "Plans aren't available right now" with Try again, and sends the real error to Sentry through `paywall.onError`.

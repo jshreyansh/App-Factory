@@ -16,6 +16,7 @@ Updated 2026-12-17. Week 2 app: offline dance practice mirror with on-device bea
 | Proposed product | Non-consumable `dancemirror_pro_lifetime` mapped to RevenueCat package `$rc_lifetime` |
 | Sentry | Not created yet (org `feynest`, project `dancemirror`) |
 | PostHog | US cloud, project API key not set yet |
+| Runtimes | Build 2: `d043a4d889d36cbdc26b77423c98fcc88dfb6454` (eas.json without `ascAppId`). From the commit that restored `ascAppId`: `fe80d1c0006e4bb7619d1ff5ee763daec0a8aa55`, which only the next build will have |
 | Public keys | Defaults in `apps/dancemirror/app/config/env.ts` (all optional; empty until owner creates projects) |
 | Privacy and support | `site/dancemirror/privacy` and `/support`, live at `https://jshreyansh.github.io/App-Factory/dancemirror/privacy/` once merged to main (GitHub Pages deploys from main) |
 
