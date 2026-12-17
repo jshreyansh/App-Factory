@@ -1,0 +1,44 @@
+import { NativeModule, requireOptionalNativeModule } from "expo"
+
+export type PoseTrack = {
+  times: number[]
+  /** 19 joints × (x, y, confidence) per frame, 0..1 from the top-left; empty when no one was found. */
+  frames: number[][]
+  /** Upright picture size the points are measured against (0 when unknown). */
+  width?: number
+  height?: number
+}
+
+export type MediaInfo = {
+  duration: number
+  hasVideo: boolean
+  hasAudio: boolean
+  title?: string
+  artist?: string
+  /** file:// URI of the embedded cover art, saved as a JPEG. */
+  artworkUri?: string
+}
+
+export type SideBySideOptions = {
+  referenceUri: string
+  takeUri: string
+  referenceStart: number
+  referenceEnd: number
+  speed: number
+  referenceMirrored: boolean
+  posterUri?: string
+  posterTitle?: string
+  watermark?: string
+  referencePoses?: PoseTrack
+  takePoses?: PoseTrack
+}
+
+declare class MirrorStudioModule extends NativeModule {
+  isTestFlight(): boolean
+  readMediaInfoAsync(uri: string): Promise<MediaInfo>
+  detectPosesAsync(uri: string, fps: number): Promise<PoseTrack>
+  exportSideBySideAsync(options: SideBySideOptions): Promise<{ uri: string }>
+}
+
+/** Null on builds made before this module existed (build 2 and earlier), and off iOS. */
+export default requireOptionalNativeModule<MirrorStudioModule>("MirrorStudio")

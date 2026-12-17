@@ -14,6 +14,8 @@ export type Take = {
   segmentStart: number
   segmentEnd: number
   speed: number
+  /** JSON file of this take's body poses, once found. */
+  posesUri?: string
 }
 
 export type BeatInfo = {
@@ -49,11 +51,28 @@ export type Session = {
   loops: SavedLoop[]
   takes: Take[]
   isSample?: boolean
+  /** "audio" when the reference is a music file: a poster shows where the video would be. */
+  kind?: "video" | "audio"
+  /** Cover art from the music file, copied into the session folder. */
+  posterUri?: string
+  artist?: string
+  /** JSON file of the reference dancer's body poses, once found. */
+  refPosesUri?: string
 }
 
 const KEY = "dancemirror.sessions.v1"
 const INTRO_KEY = "dancemirror.intro_seen.v1"
 const COUNTDOWN_KEY = "dancemirror.countdown_seconds.v1"
+const SKELETON_KEY = "dancemirror.show_skeleton.v1"
+
+/** Skeleton lines over the dancers, while practising, recording and comparing. Off by default. */
+export function getShowSkeleton(): boolean {
+  return load<boolean>(SKELETON_KEY) === true
+}
+
+export function setShowSkeleton(on: boolean): void {
+  save(SKELETON_KEY, on)
+}
 
 /**
  * How the dancer is counted in before recording: 0 is a dance count-in, "5, 6, 7, 8";
@@ -146,6 +165,27 @@ function copyInto(sessionId: string, sourceUri: string, name: string): string {
   return dest.uri
 }
 
+/** Copies a file (cover art, pose data) into the session folder under `name`. */
+export function storeSessionFile(sessionId: string, sourceUri: string, name: string): string {
+  const dir = sessionDir(sessionId)
+  ensureDir(dir)
+  const dest = new File(dir, name)
+  if (dest.exists) dest.delete()
+  new File(sourceUri).copy(dest)
+  return dest.uri
+}
+
+/** Writes text into the session folder under `name` and returns its URI. */
+export function writeSessionFile(sessionId: string, name: string, text: string): string {
+  const dir = sessionDir(sessionId)
+  ensureDir(dir)
+  const dest = new File(dir, name)
+  if (dest.exists) dest.delete()
+  dest.create()
+  dest.write(text)
+  return dest.uri
+}
+
 export function storeTake(sessionId: string, takeId: string, sourceUri: string): string {
   try {
     return copyInto(sessionId, sourceUri, `take-${takeId}`)
@@ -174,8 +214,11 @@ export function deleteTake(sessionId: string, takeId: string): void {
   updateSession(sessionId, { takes: s.takes.filter((t) => t.id !== takeId) })
   try {
     if (take) {
-      const f = new File(take.uri)
-      if (f.exists) f.delete()
+      for (const uri of [take.uri, take.posesUri]) {
+        if (!uri) continue
+        const f = new File(uri)
+        if (f.exists) f.delete()
+      }
     }
   } catch {
     // ignore
@@ -188,6 +231,9 @@ export function makeSession(input: {
   videoUri: string
   duration: number
   isSample?: boolean
+  kind?: "video" | "audio"
+  posterUri?: string
+  artist?: string
 }): Session {
   const now = Date.now()
   return {
@@ -207,5 +253,8 @@ export function makeSession(input: {
     loops: [],
     takes: [],
     isSample: input.isSample,
+    kind: input.kind ?? "video",
+    posterUri: input.posterUri,
+    artist: input.artist,
   }
 }

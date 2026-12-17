@@ -43,12 +43,15 @@ import {
   RailButton,
   StepLane,
 } from "./PlayerControls"
+import { PosterView } from "./PosterView"
 import {
   getCountdownSeconds,
   getSession,
   newId,
   setCountdownSeconds,
   storeTake,
+  getShowSkeleton,
+  setShowSkeleton as saveShowSkeleton,
   updateSession,
   COUNT_IN,
   MAX_COUNTDOWN,
@@ -56,6 +59,8 @@ import {
   type SavedLoop,
   type Session,
 } from "./sessions"
+import { ensureReferencePoses, ensureTakePoses, studioAvailable, type PoseTrack } from "./skeleton"
+import { SkeletonOverlay } from "./SkeletonOverlay"
 import {
   addBoundary,
   addSavedLoop,
@@ -232,6 +237,12 @@ function Practice({
   const [beatsPerStep, setBeatsPerStep] = useState(8)
   const [anchorBeat, setAnchorBeat] = useState<number | null>(null)
   const [showBeats, setShowBeats] = useState(false)
+  const isMusic = session.kind === "audio"
+  /** Skeleton lines need the build 3 module and a video (not a song). */
+  const canSkeleton = studioAvailable && !isMusic
+  const [showSkeleton, setShowSkeletonState] = useState(() => canSkeleton && getShowSkeleton())
+  const [refPoses, setRefPoses] = useState<PoseTrack | null>(null)
+  const [posesBusy, setPosesBusy] = useState(false)
 
   const [permission, requestPermission] = useCameraPermissions()
 
@@ -460,6 +471,40 @@ function Practice({
     persist({ mirrored: next })
     haptics.select?.()
   }
+
+  const toggleSkeleton = () => {
+    const next = !showSkeleton
+    setShowSkeletonState(next)
+    saveShowSkeleton(next)
+    track("skeleton_toggled", { on: next })
+    haptics.select?.()
+  }
+
+  const getPlayerTime = useCallback(() => {
+    try {
+      return player.currentTime
+    } catch {
+      return 0
+    }
+  }, [player])
+
+  // The reference dancer's poses are read once, on the phone, the first time the skeleton is on.
+  useEffect(() => {
+    if (!showSkeleton || !canSkeleton || refPoses) return undefined
+    let alive = true
+    setPosesBusy(true)
+    ensureReferencePoses(session.id)
+      .then((t) => {
+        if (!alive) return
+        setRefPoses(t)
+        if (!t)
+          Alert.alert("Couldn't read the moves", "The skeleton isn't available for this video.")
+      })
+      .finally(() => alive && setPosesBusy(false))
+    return () => {
+      alive = false
+    }
+  }, [showSkeleton, canSkeleton, refPoses, session.id])
 
   const setBounds = (b: number[], from: Session["stepsFrom"] = "manual") => {
     setBoundaries(b)
@@ -785,6 +830,7 @@ function Practice({
     })
 
     const done = (uri: string | undefined) => {
+      const withSkeleton = showSkeleton
       player.pause()
       if (recordTimer.current) clearTimeout(recordTimer.current)
       setPhase("practice")
@@ -810,7 +856,9 @@ function Practice({
         },
       ]
       persist({ takes })
-      track("recording_done", { layout: recLayout })
+      // Find the take's poses now, so Compare can show its skeleton straight away.
+      if (withSkeleton) ensureTakePoses(session.id, takeId).catch(() => undefined)
+      track("recording_done", { layout: recLayout, skeleton: withSkeleton })
       navigation.navigate("Review", { sessionId: session.id, takeId })
     }
 
@@ -1059,6 +1107,7 @@ function Practice({
       `Loop ${range.from === range.to ? range.from + 1 : `${range.from + 1}–${range.to + 1}`}`,
     )
   if (loopActive) infoParts.push(`Rep ${reps + 1}`)
+  if (posesBusy) infoParts.push("Reading the moves…")
   const infoLabel = infoParts.length ? infoParts.join(" · ") : "No steps yet"
   let dancingLabel: string | null = null
   if (hasSteps) {
@@ -1108,15 +1157,32 @@ function Practice({
           refIsSmall && (recLayout === "swap" ? styles.pipBorder : styles.sideFrame),
         ]}
       >
-        <View style={[styles.fill, mirrorStyle]}>
-          <VideoView
-            player={player}
-            style={styles.media}
-            contentFit={refIsSmall ? "cover" : fit}
-            nativeControls={false}
-            allowsPictureInPicture={false}
+        {isMusic ? (
+          <PosterView
+            title={session.title}
+            artist={session.artist}
+            posterUri={session.posterUri}
+            compact={refIsSmall}
           />
-        </View>
+        ) : (
+          <View style={[styles.fill, mirrorStyle]}>
+            <VideoView
+              player={player}
+              style={styles.media}
+              contentFit={refIsSmall ? "cover" : fit}
+              nativeControls={false}
+              allowsPictureInPicture={false}
+            />
+            {showSkeleton ? (
+              <SkeletonOverlay
+                track={refPoses}
+                getTime={getPlayerTime}
+                aspect={videoAspect}
+                fit={refIsSmall ? "cover" : fit}
+              />
+            ) : null}
+          </View>
+        )}
       </View>
 
       {/* Camera, only while recording */}
@@ -1264,6 +1330,15 @@ function Practice({
                   onPress={() => setMuted((m) => !m)}
                   testID="rail-mute"
                 />
+                {canSkeleton ? (
+                  <RailButton
+                    icon="skeleton"
+                    label={showSkeleton ? "Hide skeleton" : "Show skeleton"}
+                    active={showSkeleton}
+                    onPress={toggleSkeleton}
+                    testID="tool-skeleton"
+                  />
+                ) : null}
                 <RailButton
                   icon="more"
                   label="Steps, trim and saved loops"
@@ -1524,6 +1599,27 @@ function Practice({
                 />
               </View>
             </View>
+            {canSkeleton ? (
+              <View style={styles.readyRow}>
+                <Text style={styles.readyLabel}>Skeleton</Text>
+                <View style={styles.row}>
+                  <Chip
+                    label="Off"
+                    small
+                    active={!showSkeleton}
+                    onPress={() => showSkeleton && toggleSkeleton()}
+                    testID="ready-skeleton-off"
+                  />
+                  <Chip
+                    label="On"
+                    small
+                    active={showSkeleton}
+                    onPress={() => !showSkeleton && toggleSkeleton()}
+                    testID="ready-skeleton-on"
+                  />
+                </View>
+              </View>
+            ) : null}
             <Text style={styles.hint}>
               Step back so your whole body fits. Mic stays off; recording stops by itself at the end
               of the segment.

@@ -1,6 +1,6 @@
 {
   "owner": "jshreyansh34",
-  "name": "Dance Mirror",
+  "name": "MirrorStep",
   "slug": "dancemirror",
   "scheme": "dancemirror",
   "version": "1.0.0",
@@ -77,7 +77,7 @@
     [
       "expo-camera",
       {
-        "cameraPermission": "Dance Mirror shows you on camera next to the dance video while you practise, and records your takes. Takes are saved without sound.",
+        "cameraPermission": "MirrorStep shows you on camera next to the dance video while you practise, and records your takes. Takes are saved without sound.",
         "microphonePermission": false,
         "recordAudioAndroid": false
       }
@@ -85,7 +85,7 @@
     [
       "expo-image-picker",
       {
-        "photosPermission": "Dance Mirror uses the video you pick as your dance reference. It stays on your phone.",
+        "photosPermission": "MirrorStep uses the video you pick as your dance reference. It stays on your phone.",
         "cameraPermission": false,
         "microphonePermission": false
       }
@@ -93,8 +93,8 @@
     [
       "expo-media-library",
       {
-        "photosPermission": "Dance Mirror saves your recorded takes to Photos when you ask.",
-        "savePhotosPermission": "Dance Mirror saves your recorded takes to Photos when you ask.",
+        "photosPermission": "MirrorStep saves your recorded takes to Photos when you ask.",
+        "savePhotosPermission": "MirrorStep saves your recorded takes to Photos when you ask.",
         "isAccessMediaLocationEnabled": false,
         "granularPermissions": [
           "video"

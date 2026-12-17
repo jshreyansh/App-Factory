@@ -426,12 +426,18 @@ importers:
       expo-device:
         specifier: ~55.0.21
         version: 55.0.21(expo@55.0.5)
+      expo-document-picker:
+        specifier: ~55.0.17
+        version: 55.0.17(expo@55.0.5)
       expo-file-system:
         specifier: ~55.0.26
         version: 55.0.26(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))
       expo-font:
         specifier: ~55.0.4
         version: 55.0.8(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
+      expo-glass-effect:
+        specifier: ~55.0.11
+        version: 55.0.11(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)
       expo-haptics:
         specifier: ~55.0.18
         version: 55.0.18(expo@55.0.5)
@@ -4196,6 +4202,11 @@ packages:
     peerDependencies:
       expo: '*'
 
+  expo-document-picker@55.0.17:
+    resolution: {integrity: sha512-tyrPB+k3lTI03umNP8cc912yZF7tgyo9v/+rEeW9h/u0fmMJAvegyaQl/YNW2MeKpjYa4+WwiLBGXVj54XHDog==}
+    peerDependencies:
+      expo: '*'
+
   expo-eas-client@55.0.5:
     resolution: {integrity: sha512-wRagCeSbSnSGVXgP7V+qiGfXzZ9hTVKWvKIOP7lwrX3MIEenNmNlO4D3RVC3aNU2GhmO3ZCZIIEre80KZoUUHA==}
 
@@ -4207,6 +4218,13 @@ packages:
 
   expo-font@55.0.8:
     resolution: {integrity: sha512-WyP75pnKqhLNktYwDn3xKAUNt5rLihRDv8XWGhhz6VEhVqypixpT86NA3uGtiDTlM3gGjhrYCY7o7ypXgCUOZg==}
+    peerDependencies:
+      expo: '*'
+      react: '*'
+      react-native: '*'
+
+  expo-glass-effect@55.0.11:
+    resolution: {integrity: sha512-wqq7GUOqSkfoFJzreZvBG0jzjsq5c582m3glhWSjcmIuByxXXWp6j6GY6hyFuYKzpOXhbuvusVxGCQi0yWnp3g==}
     peerDependencies:
       expo: '*'
       react: '*'
@@ -11009,6 +11027,10 @@ snapshots:
       expo: 55.0.5(@babel/core@7.29.20)(@expo/dom-webview@55.0.6)(@expo/metro-runtime@55.0.12)(react-dom@19.2.0(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
       ua-parser-js: 0.7.42
 
+  expo-document-picker@55.0.17(expo@55.0.5):
+    dependencies:
+      expo: 55.0.5(@babel/core@7.29.20)(@expo/dom-webview@55.0.6)(@expo/metro-runtime@55.0.12)(react-dom@19.2.0(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
+
   expo-eas-client@55.0.5: {}
 
   expo-file-system@55.0.26(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0)):
@@ -11020,6 +11042,12 @@ snapshots:
     dependencies:
       expo: 55.0.5(@babel/core@7.29.20)(@expo/dom-webview@55.0.6)(@expo/metro-runtime@55.0.12)(react-dom@19.2.0(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
       fontfaceobserver: 2.3.0
+      react: 19.2.0
+      react-native: 0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0)
+
+  expo-glass-effect@55.0.11(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0):
+    dependencies:
+      expo: 55.0.5(@babel/core@7.29.20)(@expo/dom-webview@55.0.6)(@expo/metro-runtime@55.0.12)(react-dom@19.2.0(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
       react: 19.2.0
       react-native: 0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0)
 

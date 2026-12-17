@@ -8,8 +8,10 @@ import { useFocusEffect } from "@react-navigation/native"
 
 import { canKeepAnotherSession } from "@/dance/access"
 import {
+  canPickMusic,
   loadSampleVideo,
   pickErrorMessage,
+  pickReferenceAudio,
   pickReferenceVideo,
   type PickedVideo,
 } from "@/dance/pickVideo"
@@ -20,6 +22,7 @@ import {
   newId,
   saveSession,
   storeReferenceVideo,
+  storeSessionFile,
   type Session,
 } from "@/dance/sessions"
 import { formatTime, stepsFromBoundaries } from "@/dance/steps"
@@ -60,16 +63,33 @@ export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
     const uri = storeReferenceVideo(id, video.uri)
     const duration = await durationOf({ ...video, uri })
     const count = listSessions().length
+    let posterUri: string | undefined
+    if (video.posterUri) {
+      try {
+        posterUri = storeSessionFile(id, video.posterUri, "poster.jpg")
+      } catch {
+        posterUri = undefined
+      }
+    }
     const session = makeSession({
       id,
-      title: isSample ? "Sample beat" : video.name?.replace(/\.[a-z0-9]+$/i, "") || "Practice",
+      title: isSample
+        ? "Sample beat"
+        : video.name?.replace(/\.[a-z0-9]+$/i, "") ||
+          (video.kind === "audio" ? "Song" : "Practice"),
       videoUri: uri,
       duration,
       isSample,
+      kind: video.kind,
+      posterUri,
+      artist: video.artist,
     })
     saveSession(session)
     setSessions(listSessions())
-    track(isSample ? "sample_opened" : "reference_picked", { sessions: count + 1 })
+    track(isSample ? "sample_opened" : "reference_picked", {
+      sessions: count + 1,
+      kind: video.kind ?? "video",
+    })
     navigation.navigate("Practice", { sessionId: id })
   }
 
@@ -112,6 +132,22 @@ export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
     } catch (e) {
       track("pick_failed", { reason: e instanceof Error ? e.message.slice(0, 120) : "unknown" })
       Alert.alert("Couldn't open that video", pickErrorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function pickMusic() {
+    setBusy(true)
+    try {
+      const song = await pickReferenceAudio()
+      if (song) await start(song)
+    } catch (e) {
+      track("pick_failed", {
+        kind: "audio",
+        reason: e instanceof Error ? e.message.slice(0, 120) : "unknown",
+      })
+      Alert.alert("Couldn't open that song", pickErrorMessage(e))
     } finally {
       setBusy(false)
     }
@@ -191,6 +227,21 @@ export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
             </View>
           </PressableScale>
 
+          {canPickMusic ? (
+            <PressableScale onPress={pickMusic} disabled={busy} testID="home-pick-music">
+              <View style={styles.sample}>
+                <View style={styles.sampleIcon}>
+                  <Icon name="music" size={16} color="#fff" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.cardTitle}>Practise to a song</Text>
+                  <Text style={styles.cardSub}>MP3, M4A or WAV from Files. Loop any part.</Text>
+                </View>
+                <Icon name="chevron-right" size={18} color="rgba(255,255,255,0.5)" />
+              </View>
+            </PressableScale>
+          ) : null}
+
           <PressableScale onPress={sample} disabled={busy} testID="home-sample">
             <View style={styles.sample}>
               <View style={styles.sampleIcon}>
@@ -248,7 +299,7 @@ export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
                   >
                     <View style={styles.session}>
                       <View style={styles.thumb}>
-                        <Icon name="play" size={18} color="#fff" />
+                        <Icon name={s.kind === "audio" ? "music" : "play"} size={18} color="#fff" />
                         <View style={styles.thumbBadge}>
                           <Text style={styles.thumbBadgeText}>{formatTime(s.duration)}</Text>
                         </View>

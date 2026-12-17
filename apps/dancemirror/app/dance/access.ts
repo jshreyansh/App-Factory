@@ -29,7 +29,11 @@ export function testerProAllowed(
   dev: boolean,
   revenueCatKey: string,
   nativeBuild: string | null,
+  /** From the native receipt check (build 3 and later); null on older builds. */
+  isTestFlight: boolean | null = null,
 ): boolean {
   if (dev) return true
+  // Build 3 and later can tell TestFlight from the App Store, so testers keep the switch there.
+  if (isTestFlight !== null) return isTestFlight
   return !revenueCatKey && nativeBuild !== null && TESTER_BUILDS.includes(nativeBuild)
 }

@@ -62,6 +62,8 @@ export const ICONS = {
   "sign-out": { ios: "rectangle.portrait.and.arrow.right", android: "logout" },
   "sparkles": { ios: "sparkles", android: "auto_awesome" },
   "split": { ios: "rectangle.split.2x1", android: "view_column" },
+  "music": { ios: "music.note", android: "music_note" },
+  "skeleton": { ios: "figure.dance", android: "accessibility_new" },
   "stack": { ios: "square.stack", android: "filter_none" },
   "steps": { ios: "list.number", android: "format_list_numbered" },
   "stop": { ios: "stop.fill", android: "stop" },

@@ -6,13 +6,30 @@ import { env } from "@/config/env"
 import { storage } from "@/utils/storage"
 
 import { testerProAllowed } from "./access"
+import MirrorStudio from "../../modules/mirror-studio"
 
 const KEY = "tester.pro"
 const listeners = new Set<() => void>()
 
 /** Whether this build shows the tester Pro switch (see testerProAllowed). */
 export function testerProAvailable(): boolean {
-  return testerProAllowed(__DEV__, env.revenueCatIosKey, Application.nativeBuildVersion)
+  return testerProAllowed(
+    __DEV__,
+    env.revenueCatIosKey,
+    Application.nativeBuildVersion,
+    readTestFlight(),
+  )
+}
+
+let testFlight: boolean | null | undefined
+function readTestFlight(): boolean | null {
+  if (testFlight !== undefined) return testFlight
+  try {
+    testFlight = MirrorStudio ? MirrorStudio.isTestFlight() : null
+  } catch {
+    testFlight = null
+  }
+  return testFlight
 }
 
 export function isTesterPro(): boolean {

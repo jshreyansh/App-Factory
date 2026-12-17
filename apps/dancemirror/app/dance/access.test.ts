@@ -27,4 +27,8 @@ describe("testerProAllowed", () => {
   it("is off once the RevenueCat key is in", () => {
     expect(testerProAllowed(false, "appl_key", "2")).toBe(false)
   })
+  it("follows the native TestFlight check when the build has one", () => {
+    expect(testerProAllowed(false, "appl_key", "3", true)).toBe(true)
+    expect(testerProAllowed(false, "", "2", false)).toBe(false)
+  })
 })

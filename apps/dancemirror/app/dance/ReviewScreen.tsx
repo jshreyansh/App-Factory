@@ -1,6 +1,7 @@
 /* eslint-disable react-native/no-color-literals, react-native/no-inline-styles -- video screens draw their own dark palette with StyleSheet */
-import { FC, useEffect, useMemo, useRef, useState } from "react"
+import { FC, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
+  ActivityIndicator,
   Alert,
   LayoutChangeEvent,
   PanResponder,
@@ -20,7 +21,18 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
 import { canSaveTake } from "./access"
-import { deleteTake, getSession, type Session, type Take } from "./sessions"
+import { canExportSideBySide, exportSideBySide } from "./exportVideo"
+import { PosterView } from "./PosterView"
+import {
+  deleteTake,
+  getSession,
+  getShowSkeleton,
+  setShowSkeleton,
+  type Session,
+  type Take,
+} from "./sessions"
+import { ensureReferencePoses, ensureTakePoses, studioAvailable, type PoseTrack } from "./skeleton"
+import { SkeletonOverlay } from "./SkeletonOverlay"
 import { takePlaybackRate, takeSyncTime } from "./steps"
 import { useUnlocked } from "./testerPro"
 import { useStopOnLeave } from "./useStopOnLeave"
@@ -50,6 +62,12 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
   const [playing, setPlaying] = useState(false)
   const [progress, setProgress] = useState(0)
   const [saved, setSaved] = useState(false)
+  const isMusic = session?.kind === "audio"
+  const [skeleton, setSkeleton] = useState(() => studioAvailable && getShowSkeleton())
+  const [refPoses, setRefPoses] = useState<PoseTrack | null>(null)
+  const [takePoses, setTakePoses] = useState<PoseTrack | null>(null)
+  const [readingPoses, setReadingPoses] = useState(false)
+  const [exporting, setExporting] = useState(false)
 
   const ref = useVideoPlayer(session?.videoUri ?? null, (p) => {
     p.timeUpdateEventInterval = 0.05
@@ -123,6 +141,50 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [take?.id])
 
+  // Skeleton lines: poses are read on the phone once per video, then kept with the session.
+  useEffect(() => {
+    setTakePoses(null)
+    if (!skeleton || !take) return undefined
+    let alive = true
+    setReadingPoses(true)
+    Promise.all([
+      isMusic ? Promise.resolve(null) : ensureReferencePoses(sessionId),
+      ensureTakePoses(sessionId, take.id),
+    ])
+      .then(([r, t]) => {
+        if (!alive) return
+        setRefPoses(r)
+        setTakePoses(t)
+      })
+      .finally(() => alive && setReadingPoses(false))
+    return () => {
+      alive = false
+    }
+  }, [skeleton, take, sessionId, isMusic])
+
+  const refTime = useCallback(() => {
+    try {
+      return ref.currentTime
+    } catch {
+      return 0
+    }
+  }, [ref])
+  const mineTime = useCallback(() => {
+    try {
+      return mine.currentTime
+    } catch {
+      return 0
+    }
+  }, [mine])
+
+  function toggleSkeleton() {
+    const next = !skeleton
+    setSkeleton(next)
+    setShowSkeleton(next)
+    track("skeleton_toggled", { on: next, where: "compare" })
+    haptics.select?.()
+  }
+
   const toggle = () => {
     haptics.select?.()
     if (ref.playing) {
@@ -173,9 +235,81 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
     }
   }
 
-  /** The green share button: Pro saves or shares the take. */
+  async function saveOrShareFile(uri: string, what: "side_by_side" | "take") {
+    Alert.alert(what === "side_by_side" ? "Your side-by-side video" : "Your take", undefined, [
+      {
+        text: "Save to Photos",
+        onPress: async () => {
+          try {
+            const perm = await MediaLibrary.requestPermissionsAsync(true)
+            if (!perm.granted) {
+              Alert.alert("Photos access needed", "Allow adding to Photos to save your video.")
+              return
+            }
+            await MediaLibrary.saveToLibraryAsync(uri)
+            if (what === "take") setSaved(true)
+            track(what === "take" ? "take_saved" : "side_by_side_saved")
+          } catch (e) {
+            Alert.alert("Couldn't save", e instanceof Error ? e.message : "Please try again.")
+          }
+        },
+      },
+      {
+        text: "Share…",
+        onPress: () => {
+          Share.share({ url: uri }).catch(() => undefined)
+          track(what === "take" ? "take_shared" : "side_by_side_shared")
+        },
+      },
+      { text: "Cancel", style: "cancel" },
+    ])
+  }
+
+  /** Side by side, stitched on the phone. Free with a small mark; the unlock removes it. */
+  async function exportStitched() {
+    if (!take || !session) return
+    ref.pause()
+    mine.pause()
+    setExporting(true)
+    track("side_by_side_export_started", { skeleton, watermark: !unlocked })
+    try {
+      const uri = await exportSideBySide(session, take, { watermark: !unlocked, skeleton })
+      track("side_by_side_exported", { skeleton, watermark: !unlocked })
+      saveOrShareFile(uri, "side_by_side")
+    } catch (e) {
+      track("side_by_side_export_failed", {
+        reason: e instanceof Error ? e.message.slice(0, 120) : "unknown",
+      })
+      Alert.alert("Couldn't make the video", e instanceof Error ? e.message : "Please try again.")
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  function takeOnly() {
+    if (!take) return
+    if (!canSaveTake(unlocked)) {
+      track("paywall_shown", { reason: "save_take" })
+      navigation.navigate("Paywall")
+      return
+    }
+    saveOrShareFile(take.uri, "take")
+  }
+
+  /** The green share button: side by side for everyone (marked when free), the take alone with Pro. */
   function share() {
     if (!take) return
+    if (canExportSideBySide) {
+      Alert.alert("Export", unlocked ? undefined : "Free videos carry a small MirrorStep mark.", [
+        {
+          text: skeleton ? "Side by side, with skeleton" : "Side by side",
+          onPress: exportStitched,
+        },
+        { text: unlocked ? "Just my take" : "Just my take (Pro)", onPress: takeOnly },
+        { text: "Cancel", style: "cancel" },
+      ])
+      return
+    }
     if (!canSaveTake(unlocked)) {
       track("paywall_shown", { reason: "save_take" })
       ref.pause()
@@ -279,15 +413,27 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
               onPress={toggle}
             >
               <View style={styles.pane}>
-                <View style={[styles.fill, mirrorStyle]}>
-                  <VideoView
-                    player={ref}
-                    style={styles.media}
-                    contentFit="contain"
-                    nativeControls={false}
+                {isMusic && session ? (
+                  <PosterView
+                    title={session.title}
+                    artist={session.artist}
+                    posterUri={session.posterUri}
+                    compact
                   />
-                </View>
-                <Label text="Reference" />
+                ) : (
+                  <View style={[styles.fill, mirrorStyle]}>
+                    <VideoView
+                      player={ref}
+                      style={styles.media}
+                      contentFit="contain"
+                      nativeControls={false}
+                    />
+                    {skeleton ? (
+                      <SkeletonOverlay track={refPoses} getTime={refTime} fit="contain" />
+                    ) : null}
+                  </View>
+                )}
+                <Label text={isMusic ? "Song" : "Reference"} />
               </View>
               <View style={styles.pane}>
                 <VideoView
@@ -296,6 +442,9 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
                   contentFit="contain"
                   nativeControls={false}
                 />
+                {skeleton ? (
+                  <SkeletonOverlay track={takePoses} getTime={mineTime} fit="contain" />
+                ) : null}
                 <Label text="You" />
               </View>
             </Pressable>
@@ -342,7 +491,7 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
               </PressableScale>
               <PressableScale onPress={share} accessibilityLabel="Share" testID="review-save">
                 <View style={[styles.roundSmall, { backgroundColor: "rgba(16,185,129,0.9)" }]}>
-                  {!unlocked ? (
+                  {!unlocked && !canExportSideBySide ? (
                     <Icon name="lock" size={18} color="#fff" />
                   ) : (
                     <Icon name="share" size={20} color="#fff" />
@@ -351,9 +500,24 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
               </PressableScale>
             </View>
 
-            <Text style={[styles.muted, { textAlign: "center" }]}>
-              Duration: {wallSeconds}s · {recordedSpeed}x speed
-            </Text>
+            <View style={styles.metaRow}>
+              <Text style={[styles.muted, { textAlign: "center" }]}>
+                Duration: {wallSeconds}s · {recordedSpeed}x speed
+                {readingPoses ? " · Reading the moves…" : ""}
+              </Text>
+              {studioAvailable ? (
+                <PressableScale
+                  onPress={toggleSkeleton}
+                  accessibilityLabel={skeleton ? "Hide skeleton" : "Show skeleton"}
+                  testID="review-skeleton"
+                >
+                  <View style={[styles.skeletonBtn, skeleton && styles.skeletonBtnOn]}>
+                    <Icon name="skeleton" size={15} color="#fff" />
+                    <Text style={styles.skeletonText}>Skeleton</Text>
+                  </View>
+                </PressableScale>
+              ) : null}
+            </View>
 
             {takes.length > 1 ? (
               <ScrollView
@@ -384,6 +548,17 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
           </View>
         </View>
       )}
+      {exporting ? (
+        <View style={styles.exporting} testID="review-exporting">
+          <View style={styles.exportCard}>
+            <ActivityIndicator color="#fff" size="large" />
+            <Text style={styles.exportTitle}>Making your video</Text>
+            <Text style={[styles.muted, { textAlign: "center" }]}>
+              Stitching side by side on your phone. Keep the app open.
+            </Text>
+          </View>
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -463,6 +638,21 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   emptyTitle: { color: "#fff", fontSize: 18, fontWeight: "700" },
+  exportCard: {
+    alignItems: "center",
+    backgroundColor: "#141416",
+    borderRadius: 20,
+    gap: 10,
+    marginHorizontal: 32,
+    padding: 24,
+  },
+  exportTitle: { color: "#fff", fontSize: 17, fontWeight: "800" },
+  exporting: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.6)",
+    justifyContent: "center",
+  },
   fill: { flex: 1 },
   headerBtn: {
     alignItems: "center",
@@ -484,6 +674,7 @@ const styles = StyleSheet.create({
   },
   labelText: { color: "#fff", fontSize: 12, fontWeight: "600" },
   media: { height: "100%", left: 0, position: "absolute", top: 0, width: "100%" },
+  metaRow: { alignItems: "center", flexDirection: "row", gap: 10, justifyContent: "center" },
   muted: { color: "rgba(255,255,255,0.7)", fontSize: 13 },
   pane: { backgroundColor: "#000", flex: 1, overflow: "hidden" },
   panel: { alignSelf: "center", gap: 12, paddingTop: 12, width: "100%" },
@@ -532,6 +723,17 @@ const styles = StyleSheet.create({
     height: 4,
     overflow: "hidden",
   },
+  skeletonBtn: {
+    alignItems: "center",
+    backgroundColor: "rgba(255,255,255,0.12)",
+    borderRadius: 14,
+    flexDirection: "row",
+    gap: 5,
+    height: 28,
+    paddingHorizontal: 10,
+  },
+  skeletonBtnOn: { backgroundColor: "rgba(90,242,217,0.35)" },
+  skeletonText: { color: "#fff", fontSize: 12, fontWeight: "700" },
   takeRow: { gap: 8 },
   title: { color: "#fff", flex: 1, fontSize: 18, fontWeight: "800", textAlign: "center" },
   titleRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },

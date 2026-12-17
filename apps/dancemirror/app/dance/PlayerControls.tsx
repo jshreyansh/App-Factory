@@ -2,6 +2,7 @@
 import { useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
 import { BlurView } from "expo-blur"
+import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect"
 import { LinearGradient } from "expo-linear-gradient"
 import { Icon, PressableScale, Text, haptics, type IconName } from "@app-factory/ui"
 import { Gesture, GestureDetector, ScrollView } from "react-native-gesture-handler"
@@ -15,6 +16,16 @@ const RED = "#E1002D"
  * Frosted glass, like the controls in Apple's Photos player: a dark blur of the video behind,
  * a thin light edge and a soft shine on top. Real Liquid Glass needs a native module (build 3).
  */
+/** Apple's Liquid Glass on iOS 26 and later; a blur with a shine everywhere else. */
+const liquidGlass = (() => {
+  if (Platform.OS !== "ios") return false
+  try {
+    return isLiquidGlassAvailable() && isGlassEffectAPIAvailable()
+  } catch {
+    return false
+  }
+})()
+
 export function Glass({
   style,
   children,
@@ -27,6 +38,19 @@ export function Glass({
   /** A coloured glass, like the red loop button. */
   tint?: string
 }) {
+  if (liquidGlass) {
+    return (
+      <GlassView
+        glassEffectStyle="regular"
+        colorScheme="dark"
+        tintColor={tint}
+        isInteractive
+        style={[styles.liquid, { borderRadius: radius }, style]}
+      >
+        {children}
+      </GlassView>
+    )
+  }
   return (
     <View style={[styles.glass, { borderRadius: radius }, style]}>
       {Platform.OS === "web" ? (
@@ -396,6 +420,7 @@ const styles = StyleSheet.create({
   lineLoop: { backgroundColor: "rgba(255,255,255,0.35)", bottom: 0, position: "absolute", top: 0 },
   linePlayed: { backgroundColor: RED, bottom: 0, left: 0, position: "absolute", top: 0 },
   lineTick: { backgroundColor: "#FFFFFF", bottom: 0, position: "absolute", top: 0, width: 2 },
+  liquid: { overflow: "hidden" },
   pill: {
     alignItems: "center",
     flexDirection: "row",
