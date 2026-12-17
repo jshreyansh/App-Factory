@@ -18,8 +18,8 @@
   "frames": [
     {
       "id": "carousel",
-      "headline": "12 photos.\n*One carousel.*",
-      "sub": "Drop them in, Fotodrop lays them out",
+      "headline": "Photo dumps\n*that swipe.*",
+      "sub": "Turn your camera roll into a carousel",
       "background": {
         "gradient": "linear-gradient(160deg,#ff6a3d 0%,#f0388b 70%,#c4206f 100%)"
       },
@@ -45,7 +45,7 @@
     },
     {
       "id": "seamless",
-      "headline": "Seamless\n*swipes*",
+      "headline": "Seamless\n*panoramas*",
       "sub": "One photo runs across every slide",
       "background": {
         "image": "../assets/samples/sample-3.jpg",
