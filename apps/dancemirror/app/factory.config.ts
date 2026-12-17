@@ -35,7 +35,7 @@ export const factoryConfig = {
     /** How long launch may wait for a fresh update before opening the app as it is. */
     launchWaitMs: 2500,
     /** Shown for a moment while the app restarts into an update; match the splash. */
-    reloadScreen: { backgroundColor: "#191015" },
+    reloadScreen: { backgroundColor: "#000000" },
   } satisfies OtaConfig,
 
   /** Crash reports and analytics: see packages/telemetry/README.md. Off until the keys are set. */
