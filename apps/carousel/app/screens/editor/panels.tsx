@@ -4,12 +4,9 @@ import {
   Button,
   Icon,
   IconButton,
-  Input,
-  Label,
   PressableScale,
   Slider,
   Text,
-  TextField,
   cn,
   haptics,
 } from "@app-factory/ui"
@@ -229,22 +226,21 @@ export function TextPanel({
   styles: textStyles,
   selected,
   onSelect,
-  onChangeText,
   onStyle,
   onAdd,
   onRemove,
-  onFocusInput,
+  onEdit,
 }: {
   texts: TextElement[]
   values: Record<string, string>
   styles: Record<string, TextStyleChoice>
   selected: string | null
   onSelect: (id: string) => void
-  onChangeText: (id: string, value: string) => void
   onStyle: (id: string, change: TextStyleChoice) => void
   onAdd: () => void
   onRemove: (id: string) => void
-  onFocusInput: () => void
+  /** Opens the full-screen editor to type the words */
+  onEdit: (id: string) => void
 }) {
   const active = texts.find((t) => t.id === selected) ?? texts[0]
   const [category, setCategory] = useState<FontCategory | "All">("All")
@@ -267,7 +263,7 @@ export function TextPanel({
               testID={`text-pick-${i}`}
               label={textName(t, i, values)}
               selected={t.id === active?.id}
-              onPress={() => onSelect(t.id)}
+              onPress={() => (t.id === active?.id ? onEdit(t.id) : onSelect(t.id))}
             />
           ))}
         </ScrollView>
@@ -279,17 +275,28 @@ export function TextPanel({
 
       {active ? (
         <View className="gap-5">
-          <TextField>
-            <Label>Words</Label>
-            <Input
-              testID="text-input"
-              value={values[active.id] ?? ""}
-              onChangeText={(v) => onChangeText(active.id, v)}
-              multiline={active.default.includes("\n")}
-              onFocus={onFocusInput}
-              placeholder={active.default}
-            />
-          </TextField>
+          <PressableScale
+            testID="text-input"
+            accessibilityRole="button"
+            accessibilityLabel={`Edit the words: ${values[active.id] ?? active.default}`}
+            onPress={() => onEdit(active.id)}
+          >
+            <View className="flex-row items-center gap-3 rounded-2xl bg-default px-4 py-3.5">
+              <Text
+                numberOfLines={2}
+                className="flex-1"
+                style={{ fontFamily: fontInfo(style.font ?? active.font).family }}
+              >
+                {(values[active.id] ?? active.default) || "Tap to type"}
+              </Text>
+              <View className="flex-row items-center gap-1">
+                <Icon name="text" size={15} tone="muted" />
+                <Text variant="label" tone="muted">
+                  Edit
+                </Text>
+              </View>
+            </View>
+          </PressableScale>
 
           <View className="gap-3">
             <SectionTitle>Font</SectionTitle>

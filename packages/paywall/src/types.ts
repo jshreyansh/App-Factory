@@ -29,4 +29,9 @@ export interface PaywallConfig {
    * before RevenueCat is set up. Ignored in release builds.
    */
   devUnlock?: boolean
+  /**
+   * Called with every RevenueCat error, with where it happened ("offerings", "purchase", ...).
+   * Send it to crash reports here. People never see these raw messages.
+   */
+  onError?: (error: unknown, where: string) => void
 }

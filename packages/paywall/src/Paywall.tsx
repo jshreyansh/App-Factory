@@ -61,7 +61,8 @@ export function Paywall({
   onClose,
   onUnlocked,
 }: PaywallProps) {
-  const { ready, configured, packages, purchase, restore, hasEntitlement, error } = usePaywall()
+  const { ready, configured, packages, purchase, restore, hasEntitlement, refresh, refreshing } =
+    usePaywall()
   const isPreview = packages.length === 0 && !!previewPackages?.length
   const shown = isPreview ? (previewPackages ?? []) : packages
   const ordered = orderFeaturedFirst(shown)
@@ -194,7 +195,13 @@ export function Paywall({
             <Notice text="Payments aren't set up in this build yet." />
           ) : null}
           {ready && configured && shown.length === 0 ? (
-            <Notice text={error ?? "No plans are available right now."} />
+            <Unavailable
+              loading={refreshing}
+              onRetry={() => {
+                haptics.press()
+                refresh()
+              }}
+            />
           ) : null}
           {ordered.map((pkg) => (
             <PlanCard
@@ -294,6 +301,32 @@ function FooterLink({
         {label}
       </Text>
     </Pressable>
+  )
+}
+
+/** Shown when the store sends no plans. The real error goes to crash reports, never on screen. */
+function Unavailable({ loading, onRetry }: { loading: boolean; onRetry: () => void }) {
+  return (
+    <View
+      className="items-center gap-3 rounded-3xl bg-surface-secondary px-5 py-5"
+      testID="paywall-unavailable"
+    >
+      <Text variant="subheading" align="center">
+        Plans aren't available right now
+      </Text>
+      <Text variant="label" tone="muted" align="center">
+        The App Store didn't send the prices. Check your connection and try again soon.
+      </Text>
+      <Button
+        label="Try again"
+        variant="secondary"
+        size="md"
+        onPress={onRetry}
+        isLoading={loading}
+        isDisabled={loading}
+        testID="paywall-retry"
+      />
+    </View>
   )
 }
 

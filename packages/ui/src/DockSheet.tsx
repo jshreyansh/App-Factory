@@ -17,8 +17,8 @@ import { springs } from "./motion";
  * A tool tray docked to the bottom of a screen, like the editing trays in Instagram's Edits,
  * InShot and Instagram comments. It sits over the content above it with rounded top corners:
  * drag its handle (or the header under it) up to take almost the whole screen, with the content
- * dimmed behind, or down to tuck it away to its header so the content shows in full. Scrolling
- * its body while it sits low lifts it to full height first.
+ * dimmed behind, or down to tuck it away to its header so the content shows in full. Its body
+ * scrolls at any height, so it stays where the user left it, halfway included.
  *
  * Place it last inside a container that fills the space it may cover. `heights` are the sheet's
  * visible heights, lowest first: tucked, resting and full. Colours come from class names only,
@@ -139,9 +139,6 @@ export function DockSheet({
           contentContainerStyle={{
             paddingHorizontal: 20,
             paddingBottom: bottomInset + 24,
-          }}
-          onScrollBeginDrag={() => {
-            if (index < 2) settle(2);
           }}
         >
           {children}

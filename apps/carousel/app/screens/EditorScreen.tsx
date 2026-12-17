@@ -1,5 +1,9 @@
 import { FC, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
+  // The hold menu uses the native action sheet on iPhone and an alert on Android.
+  // eslint-disable-next-line react-native/split-platform-components
+  ActionSheetIOS,
+  Alert,
   Image,
   PixelRatio,
   Platform,
@@ -11,6 +15,7 @@ import {
 import { useEntitlement } from "@app-factory/paywall"
 import { captureError, track } from "@app-factory/telemetry"
 import {
+  BusyOverlay,
   Button,
   DockSheet,
   Icon,
@@ -49,6 +54,8 @@ import { screenshotMode } from "@/carousel/preview"
 import {
   addSticker,
   addText,
+  duplicatePlacedText,
+  duplicateSticker,
   EXPORT_WIDTH,
   exportSize,
   leftoverPhotos,
@@ -81,6 +88,7 @@ import { getTemplate, photoSlots, textElements, type Template } from "@/carousel
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
 import { CollagePanel, LooksPanel, TextPanel } from "./editor/panels"
+import { TextEditor, textDraft, type TextDraft } from "./editor/TextEditor"
 
 interface EditorScreenProps extends AppStackScreenProps<"Editor"> {}
 
@@ -151,6 +159,9 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
   const [swapFrom, setSwapFrom] = useState<number | null>(null)
   const [dragging, setDragging] = useState(false)
   const [sharingStory, setSharingStory] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
+  /** The text being typed in the full-screen editor: an id, or "new" for a new text box. */
+  const [typing, setTyping] = useState<string | null>(null)
 
   // What the slides draw: the template or collage at the chosen slide count, framed, with
   // stickers and text boxes. Photos, words and colours don't change it.
@@ -197,7 +208,11 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
   const proLocked = proNeeded.length > 0 && !isActive
 
   async function addPhotos() {
-    const picked = await pickPhotos(isCollage ? DUMP_PICK_LIMIT : slots)
+    // The picker covers the screen, so this only shows once it closes and the photos copy in.
+    setBusy("Adding your photos")
+    const picked = await pickPhotos(isCollage ? DUMP_PICK_LIMIT : slots).finally(() =>
+      setBusy(null),
+    )
     if (picked.length === 0) return
     haptics.success()
     setProject((p) => withPicked(p, picked))
@@ -239,9 +254,104 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
               })),
         ),
       onDragging: setDragging,
+      onRemove: (id) => removeItem(id),
+      onLongPress: (id) => itemMenu(id),
+      onTapSelected: (id) => {
+        if (!project.stickers.some((s) => s.id === id)) setTyping(id)
+      },
     }),
+    // removeItem and itemMenu read the project through setProject, so they stay current.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [selected, project.stickers, setProject],
   )
+
+  /** Deletes a placed sticker or text box. */
+  function removeItem(id: string) {
+    haptics.tap()
+    setProject((p) =>
+      p.stickers.some((s) => s.id === id) ? removeSticker(p, id) : removePlacedText(p, id),
+    )
+    setSelectedSticker((s) => (s === id ? null : s))
+    setSelectedText((t) => (t === id ? null : t))
+  }
+
+  function duplicateItem(id: string) {
+    haptics.success()
+    setProject((p) =>
+      p.stickers.some((s) => s.id === id) ? duplicateSticker(p, id) : duplicatePlacedText(p, id),
+    )
+  }
+
+  /** A held sticker or text: the native action sheet with edit, duplicate and delete. */
+  function itemMenu(id: string) {
+    haptics.select()
+    const isText = !project.stickers.some((s) => s.id === id)
+    const actions: { label: string; run: () => void; destructive?: boolean }[] = [
+      ...(isText ? [{ label: "Edit text", run: () => setTyping(id) }] : []),
+      { label: "Duplicate", run: () => duplicateItem(id) },
+      { label: "Delete", run: () => removeItem(id), destructive: true },
+    ]
+    if (Platform.OS === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          options: [...actions.map((a) => a.label), "Cancel"],
+          destructiveButtonIndex: actions.length - 1,
+          cancelButtonIndex: actions.length,
+        },
+        (i) => actions[i]?.run(),
+      )
+    } else if (Platform.OS === "android") {
+      Alert.alert(
+        isText ? "Text" : "Sticker",
+        undefined,
+        [
+          ...actions.map((a) => ({
+            text: a.label,
+            style: a.destructive ? ("destructive" as const) : ("default" as const),
+            onPress: a.run,
+          })),
+          { text: "Cancel", style: "cancel" as const },
+        ],
+        { cancelable: true },
+      )
+    }
+  }
+
+  /** What the full-screen text editor starts from. */
+  const typingDraft = useMemo<TextDraft>(() => {
+    if (!typing || typing === "new") return textDraft("", undefined, { align: "center" })
+    const el = texts.find((t) => t.id === typing)
+    return textDraft(project.texts[typing] ?? el?.default ?? "", project.textStyles[typing], {
+      font: el?.font,
+      align: el?.align,
+    })
+    // Only when it opens; typing changes then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typing])
+
+  function finishTyping(draft: TextDraft) {
+    const id = typing
+    setTyping(null)
+    if (!id) return
+    const words = draft.words.replace(/\s+$/, "")
+    const style = { font: draft.font, color: draft.color, align: draft.align }
+    if (id === "new") {
+      if (!words.trim()) return
+      const added = addText(project, page, words)
+      const newId = added.placedTexts[added.placedTexts.length - 1].id
+      setProject(() => styleText(added, newId, style))
+      setSelectedText(newId)
+      setSelectedSticker(null)
+      setTool("text")
+      return
+    }
+    const placed = project.placedTexts.some((t) => t.id === id)
+    if (!words.trim() && placed) {
+      removeItem(id)
+      return
+    }
+    setProject((p) => styleText({ ...p, texts: { ...p.texts, [id]: words } }, id, style))
+  }
 
   function placeSticker(kind: StickerKind) {
     haptics.tap()
@@ -251,12 +361,11 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
     setSelectedText(null)
   }
 
+  /** Add text opens the full-screen editor; the box goes on the slide once they press Done. */
   function placeText() {
     haptics.tap()
-    const next = addText(project, page)
-    setProject(() => next)
-    setSelectedText(next.placedTexts[next.placedTexts.length - 1].id)
     setSelectedSticker(null)
+    setTyping("new")
   }
 
   async function shareStory() {
@@ -275,7 +384,8 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
 
   const replaceSlot = useCallback(
     async (slot: number) => {
-      const [photo] = await pickPhotos(1)
+      setBusy("Adding your photo")
+      const [photo] = await pickPhotos(1).finally(() => setBusy(null))
       if (!photo) return
       haptics.tap()
       setProject((p) => replaceSlotIn(p, slot, photo))
@@ -334,6 +444,14 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
       contentClassName="max-w-[640px] px-0"
       overlay={
         <>
+          {busy ? <BusyOverlay label={busy} /> : null}
+          <TextEditor
+            visible={typing !== null}
+            title={typing === "new" ? "Add text" : "Edit text"}
+            initial={typingDraft}
+            onCancel={() => setTyping(null)}
+            onDone={finishTyping}
+          />
           {exportState.step === "rendering" && !screenshotMode ? (
             <ExportStage
               project={project}
@@ -630,17 +748,10 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
                   styles={project.textStyles}
                   selected={selectedText}
                   onSelect={setSelectedText}
-                  onChangeText={(id, value) =>
-                    setProject((p) => ({ ...p, texts: { ...p.texts, [id]: value } }), `text-${id}`)
-                  }
                   onStyle={(id, change) => setProject((p) => styleText(p, id, change))}
                   onAdd={placeText}
-                  onRemove={(id) => {
-                    haptics.tap()
-                    setProject((p) => removePlacedText(p, id))
-                    setSelectedText(null)
-                  }}
-                  onFocusInput={() => setTrayIndex(2)}
+                  onRemove={removeItem}
+                  onEdit={(id) => setTyping(id)}
                 />
               ) : null}
             </Animated.View>

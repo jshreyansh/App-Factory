@@ -1,6 +1,8 @@
 import {
   addSticker,
   addText,
+  duplicatePlacedText,
+  duplicateSticker,
   exportSize,
   fillSlots,
   fitLeftovers,
@@ -77,6 +79,18 @@ describe("editing a project", () => {
     expect(p.stickers[0].x).toBeLessThan(2)
     expect(removeSticker(p, p.stickers[0].id).stickers).toHaveLength(0)
   })
+
+  it("duplicates a sticker a little lower and to the right", () => {
+    const p = addSticker(newProject(t, [a]), "heart", 0)
+    const s = p.stickers[0]
+    const q = duplicateSticker(p, s.id)
+    expect(q.stickers).toHaveLength(2)
+    const copy = q.stickers[1]
+    expect(copy.id).not.toBe(s.id)
+    expect(copy.kind).toBe(s.kind)
+    expect(copy.x).toBeCloseTo(s.x + 0.05)
+    expect(duplicateSticker(p, "missing")).toBe(p)
+  })
 })
 
 describe("templates", () => {
@@ -144,6 +158,19 @@ describe("collage projects", () => {
     const q = removePlacedText(styleText(p, id, { font: "caveat" }), id)
     expect(q.placedTexts).toEqual([])
     expect(q.textStyles[id]).toBeUndefined()
+  })
+
+  it("duplicates a text box with its words and style", () => {
+    const p = addText(newCollageProject("film", pics), 0)
+    const id = p.placedTexts[0].id
+    const styled = styleText({ ...p, texts: { ...p.texts, [id]: "hello" } }, id, { font: "caveat" })
+    const q = duplicatePlacedText(styled, id)
+    expect(q.placedTexts).toHaveLength(2)
+    const copy = q.placedTexts[1]
+    expect(copy.id).not.toBe(id)
+    expect(q.texts[copy.id]).toBe("hello")
+    expect(q.textStyles[copy.id]?.font).toBe("caveat")
+    expect(copy.y).toBeGreaterThan(styled.placedTexts[0].y)
   })
 
   it("draws a text's chosen font and size", () => {

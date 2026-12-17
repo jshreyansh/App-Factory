@@ -293,6 +293,40 @@ export function removePlacedText(project: Project, id: string): Project {
   }
 }
 
+/** Copies a placed text box (words and style too), a little lower and to the right. */
+export function duplicatePlacedText(project: Project, id: string): Project {
+  const source = project.placedTexts.find((t) => t.id === id)
+  if (!source) return project
+  textCount += 1
+  const copy: PlacedText = {
+    ...source,
+    id: `t${Date.now().toString(36)}${textCount}`,
+    x: source.x + 0.04,
+    y: Math.min(source.y + 0.06, 0.9),
+  }
+  const style = project.textStyles[id]
+  return {
+    ...project,
+    placedTexts: [...project.placedTexts, copy],
+    texts: { ...project.texts, [copy.id]: project.texts[id] ?? "" },
+    textStyles: style ? { ...project.textStyles, [copy.id]: style } : project.textStyles,
+  }
+}
+
+/** Copies a placed sticker, a little lower and to the right. */
+export function duplicateSticker(project: Project, id: string): Project {
+  const source = project.stickers.find((s) => s.id === id)
+  if (!source) return project
+  stickerCount += 1
+  const copy: PlacedSticker = {
+    ...source,
+    id: `s${Date.now().toString(36)}${stickerCount}`,
+    x: source.x + 0.05,
+    y: Math.min(source.y + 0.05, 0.9),
+  }
+  return { ...project, stickers: [...project.stickers, copy] }
+}
+
 export function styleText(project: Project, id: string, change: TextStyleChoice): Project {
   return {
     ...project,

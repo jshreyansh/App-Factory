@@ -234,8 +234,14 @@ jobs:
         run: |
           # Pushes store.config.json (name, subtitle, categories, age rating, description, keywords)
           # with the App Store Connect API key already stored on Expo for this app.
-          eas metadata:lint
-          eas metadata:push --profile "$PROFILE" --non-interactive
+          # eas can print config errors and still exit 0, so the output is checked too.
+          set -o pipefail
+          eas metadata:lint 2>&1 | tee /tmp/lint.log
+          eas metadata:push --profile "$PROFILE" --non-interactive 2>&1 | tee /tmp/push.log
+          if grep -qiE "errors? found|missing the required|failed" /tmp/lint.log /tmp/push.log; then
+            echo "::error title=App Store listing not pushed::eas metadata reported errors; see the log above."
+            exit 1
+          fi
           echo "::notice title=App Store listing pushed::apps/$APP/store.config.json"
           echo "- Pushed the App Store listing for $APP" >> "$GITHUB_STEP_SUMMARY"
 

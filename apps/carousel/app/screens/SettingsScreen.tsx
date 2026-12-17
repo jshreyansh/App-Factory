@@ -3,6 +3,7 @@ import { Alert, Linking, StyleSheet, View } from "react-native"
 import * as Application from "expo-application"
 import { useAuth } from "@app-factory/auth"
 import { useEntitlement, usePaywall } from "@app-factory/paywall"
+import { telemetryStatus } from "@app-factory/telemetry"
 import {
   BrandGradient,
   Icon,
@@ -26,6 +27,7 @@ export const SettingsScreen: FC<SettingsScreenProps> = function SettingsScreen({
   const { isActive } = useEntitlement()
   const { restore, configured } = usePaywall()
   const updates = useOtaUpdates()
+  const telemetry = telemetryStatus()
   const { enabled: authEnabled, isSignedIn, user, signOut, deleteAccount } = useAuth()
 
   async function onRestore() {
@@ -159,6 +161,16 @@ export const SettingsScreen: FC<SettingsScreenProps> = function SettingsScreen({
         </Text>
         <Text variant="caption" tone="muted" align="center" className="-mt-6">
           {updates.info.label}
+        </Text>
+        <Text
+          variant="caption"
+          tone="muted"
+          align="center"
+          className="-mt-6"
+          testID="settings-telemetry"
+        >
+          Crash reports {telemetry.crashes ? "on" : "off"} · Analytics{" "}
+          {telemetry.analytics ? "on" : "off"}
         </Text>
       </View>
     </Screen>

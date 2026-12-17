@@ -2,6 +2,7 @@ import { forwardRef, memo, useMemo, useRef, useState } from "react"
 // Slides set every font and colour themselves, so they use the plain Text, not the themed wrapper.
 /* eslint-disable no-restricted-imports */
 import {
+  ActivityIndicator,
   Image,
   PanResponder,
   Pressable,
@@ -63,6 +64,9 @@ const TRANSPARENT = "transparent"
 const SELECTED_EDGE = "rgba(255,255,255,0.95)"
 const SELECTED_FILL = "rgba(20,10,30,0.12)"
 const SWAP_FILL = "rgba(255,255,255,0.28)"
+const LOADING_FILL = "rgba(0,0,0,0.38)"
+const BADGE_FILL = "#141018"
+const BADGE_EDGE = "#FFFFFF"
 const PHOTO_EMPTY = "#D9D4CC"
 
 export interface StickerControls {
@@ -71,6 +75,12 @@ export interface StickerControls {
   /** dx and dy are in slide units: slide widths and slide heights */
   onMove: (id: string, dx: number, dy: number) => void
   onDragging: (dragging: boolean) => void
+  /** The small x on the selected item */
+  onRemove?: (id: string) => void
+  /** Held still for a moment: offers edit, duplicate and delete */
+  onLongPress?: (id: string) => void
+  /** Tapped again while already selected, such as to edit a text's words */
+  onTapSelected?: (id: string) => void
 }
 
 /** Mixes two #rrggbb colours; t = 0 gives a, t = 1 gives b. */
@@ -441,15 +451,28 @@ function Sticker({
  * Selects an item on press and follows the finger while it drags; the move is saved when the
  * finger lifts, so only this item redraws while it moves.
  */
+const LONG_PRESS_MS = 450
+const MOVE_SLOP = 6
+
 function useDrag(id: string, controls: StickerControls, width: number, height: number) {
   const [offset, setOffset] = useState({ dx: 0, dy: 0 })
   const latest = useRef({ controls, width, height })
   latest.current = { controls, width, height }
 
   const responder = useMemo(() => {
+    let wasSelected = false
+    let moved = false
+    let held = false
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const stopTimer = () => {
+      if (timer) clearTimeout(timer)
+      timer = null
+    }
     const finish = (dx: number, dy: number) => {
+      stopTimer()
       const { controls: c, width: w, height: h } = latest.current
-      if (dx !== 0 || dy !== 0) c.onMove(id, dx / w, dy / h)
+      if (!held && moved && (dx !== 0 || dy !== 0)) c.onMove(id, dx / w, dy / h)
+      else if (!held && !moved && wasSelected) c.onTapSelected?.(id)
       setOffset({ dx: 0, dy: 0 })
       c.onDragging(false)
     }
@@ -458,16 +481,68 @@ function useDrag(id: string, controls: StickerControls, width: number, height: n
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
-        latest.current.controls.onSelect(id)
-        latest.current.controls.onDragging(true)
+        const c = latest.current.controls
+        wasSelected = c.selected === id
+        moved = false
+        held = false
+        c.onSelect(id)
+        c.onDragging(true)
+        stopTimer()
+        if (c.onLongPress) {
+          timer = setTimeout(() => {
+            timer = null
+            if (moved) return
+            held = true
+            latest.current.controls.onLongPress?.(id)
+          }, LONG_PRESS_MS)
+        }
       },
-      onPanResponderMove: (_, g) => setOffset({ dx: g.dx, dy: g.dy }),
+      onPanResponderMove: (_, g) => {
+        if (held) return
+        if (!moved && Math.abs(g.dx) + Math.abs(g.dy) > MOVE_SLOP) {
+          moved = true
+          stopTimer()
+        }
+        if (moved) setOffset({ dx: g.dx, dy: g.dy })
+      },
       onPanResponderRelease: (_, g) => finish(g.dx, g.dy),
       onPanResponderTerminate: (_, g) => finish(g.dx, g.dy),
     })
   }, [id])
 
   return { offset, handlers: responder.panHandlers }
+}
+
+/** The small x on a selected text or sticker that deletes it. */
+function RemoveBadge({
+  id,
+  controls,
+  label,
+}: {
+  id: string
+  controls: StickerControls
+  label: string
+}) {
+  if (!controls.onRemove || controls.selected !== id) return null
+  return (
+    <Pressable
+      testID={`remove-${id}`}
+      accessibilityRole="button"
+      accessibilityLabel={`Delete ${label}`}
+      hitSlop={10}
+      onPress={() => controls.onRemove?.(id)}
+      style={styles.removeBadge}
+    >
+      <Svg width={10} height={10} viewBox="0 0 10 10">
+        <Path
+          d="M1.5 1.5 L8.5 8.5 M8.5 1.5 L1.5 8.5"
+          stroke="#FFFFFF"
+          strokeWidth={2}
+          strokeLinecap="round"
+        />
+      </Svg>
+    </Pressable>
+  )
 }
 
 /** A text box the user added: press to select it, drag to move it. */
@@ -500,12 +575,13 @@ function DraggableText({
     <View
       {...handlers}
       accessibilityRole="button"
-      accessibilityLabel={`Text ${value}, drag to move`}
+      accessibilityLabel={`Text ${value}, drag to move, hold for more`}
       style={[styles.sticker, selected && styles.stickerSelected, style]}
     >
       <Text style={textStyle(el, width, height, swatch, false)}>
         {el.upper ? value.toUpperCase() : value}
       </Text>
+      <RemoveBadge id={el.id} controls={controls} label="this text" />
     </View>
   )
 }
@@ -544,10 +620,11 @@ function DraggableSticker({
     <View
       {...handlers}
       accessibilityRole="button"
-      accessibilityLabel={`${STICKERS[el.kind].label} sticker, drag to move`}
+      accessibilityLabel={`${STICKERS[el.kind].label} sticker, drag to move, hold for more`}
       style={[styles.sticker, selected && styles.stickerSelected, style]}
     >
       <StickerArt kind={el.kind} width={w} color={stickerColor(el, swatch)} />
+      <RemoveBadge id={id} controls={controls} label="this sticker" />
     </View>
   )
 }
@@ -608,10 +685,30 @@ function Photo({
     ...(el.arch ? { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 } : null),
   }
 
+  // In the editor, a spinner sits on each photo until it has loaded. Exports never show it.
+  const sourceKey = typeof source === "object" && source ? (source.uri ?? null) : (source ?? null)
+  const [loadedKey, setLoadedKey] = useState<unknown>(undefined)
+  const loading = !!onPress && source != null && loadedKey !== sourceKey
+
   const content = (
     <View style={inner}>
       {source ? (
-        <Image source={source} resizeMode="cover" style={styles.fill} onLoadEnd={onImageLoad} />
+        <Image
+          source={source}
+          resizeMode="cover"
+          style={styles.fill}
+          onLoadEnd={() => {
+            setLoadedKey(sourceKey)
+            onImageLoad?.()
+          }}
+        />
+      ) : null}
+      {loading ? (
+        <View pointerEvents="none" style={[styles.fill, styles.layer, styles.loading]}>
+          <View style={styles.loadingBadge}>
+            <ActivityIndicator color="#FFFFFF" />
+          </View>
+        </View>
       ) : null}
       {source && look ? <LookLayers look={look} width={w} /> : null}
       {swapping ? (
@@ -639,8 +736,30 @@ const styles = StyleSheet.create({
   canvas: { position: "absolute", top: 0 },
   fill: { height: "100%", width: "100%" },
   layer: { left: 0, position: "absolute", top: 0 },
+  loading: { alignItems: "center", justifyContent: "center" },
+  loadingBadge: {
+    alignItems: "center",
+    backgroundColor: LOADING_FILL,
+    borderRadius: 999,
+    height: 36,
+    justifyContent: "center",
+    width: 36,
+  },
   overlay: { mixBlendMode: "overlay" },
   preview: { backgroundColor: PHOTO_EMPTY, isolation: "isolate", overflow: "hidden" },
+  removeBadge: {
+    alignItems: "center",
+    backgroundColor: BADGE_FILL,
+    borderColor: BADGE_EDGE,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    height: 24,
+    justifyContent: "center",
+    left: -11,
+    position: "absolute",
+    top: -11,
+    width: 24,
+  },
   screen: { mixBlendMode: "screen" },
   slide: { overflow: "hidden" },
   sticker: {

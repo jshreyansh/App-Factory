@@ -32,8 +32,10 @@ export interface PaywallContextValue {
   offering: PurchasesOffering | null
   /** Packages in the offering that match `config.mode`. */
   packages: PurchasesPackage[]
-  /** The last error from RevenueCat, if any. */
+  /** The last error from RevenueCat, if any. For logs only: show people a plain message instead. */
   error: string | null
+  /** True while plans are loading again after `refresh()`. */
+  refreshing: boolean
   hasEntitlement: (entitlementId?: string) => boolean
   purchase: (pkg: PurchasesPackage) => Promise<PurchaseResult>
   restore: () => Promise<boolean>
@@ -69,7 +71,19 @@ export function PaywallProvider({
   const [customerInfo, setCustomerInfo] = useState<CustomerInfo | null>(null)
   const [offering, setOffering] = useState<PurchasesOffering | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
   const configuredRef = useRef(false)
+  const onErrorRef = useRef(config.onError)
+  onErrorRef.current = config.onError
+
+  const report = useCallback((e: unknown, where: string) => {
+    setError(message(e))
+    try {
+      onErrorRef.current?.(e, where)
+    } catch {
+      // Reporting must never break purchases.
+    }
+  }, [])
 
   const apiKey = Platform.OS === "ios" ? config.apiKeys.ios : config.apiKeys.android
 
@@ -77,24 +91,31 @@ export function PaywallProvider({
     const offerings = await Purchases.getOfferings()
     const chosen = config.offeringId ? offerings.all[config.offeringId] : offerings.current
     setOffering(chosen ?? null)
-    if (!chosen) {
-      setError(
-        config.offeringId
-          ? `RevenueCat offering "${config.offeringId}" was not found.`
-          : "No current offering is set in RevenueCat.",
+    if (chosen) setError(null)
+    else {
+      report(
+        new Error(
+          config.offeringId
+            ? `RevenueCat offering "${config.offeringId}" was not found.`
+            : "No current offering is set in RevenueCat.",
+        ),
+        "offerings",
       )
     }
-  }, [config.offeringId])
+  }, [config.offeringId, report])
 
   const refresh = useCallback(async () => {
     if (!configuredRef.current) return
+    setRefreshing(true)
     try {
       setCustomerInfo(await Purchases.getCustomerInfo())
       await loadOffering()
     } catch (e) {
-      setError(message(e))
+      report(e, "offerings")
+    } finally {
+      setRefreshing(false)
     }
-  }, [loadOffering])
+  }, [loadOffering, report])
 
   useEffect(() => {
     if (!apiKey) {
@@ -121,7 +142,7 @@ export function PaywallProvider({
         setCustomerInfo(await Purchases.getCustomerInfo())
         await loadOffering()
       } catch (e) {
-        setError(message(e))
+        report(e, "setup")
       } finally {
         if (!cancelled) setReady(true)
       }
@@ -131,7 +152,7 @@ export function PaywallProvider({
       cancelled = true
       Purchases.removeCustomerInfoUpdateListener(listener)
     }
-  }, [apiKey, config.debugLogs, loadOffering])
+  }, [apiKey, config.debugLogs, loadOffering, report])
 
   const hasEntitlement = useCallback(
     (entitlementId = config.entitlementId) => {
@@ -141,17 +162,20 @@ export function PaywallProvider({
     [customerInfo, config.entitlementId, config.devUnlock],
   )
 
-  const purchase = useCallback(async (pkg: PurchasesPackage): Promise<PurchaseResult> => {
-    try {
-      const { customerInfo: info } = await Purchases.purchasePackage(pkg)
-      setCustomerInfo(info)
-      return "purchased"
-    } catch (e) {
-      if (isUserCancelled(e)) return "cancelled"
-      setError(message(e))
-      return "error"
-    }
-  }, [])
+  const purchase = useCallback(
+    async (pkg: PurchasesPackage): Promise<PurchaseResult> => {
+      try {
+        const { customerInfo: info } = await Purchases.purchasePackage(pkg)
+        setCustomerInfo(info)
+        return "purchased"
+      } catch (e) {
+        if (isUserCancelled(e)) return "cancelled"
+        report(e, "purchase")
+        return "error"
+      }
+    },
+    [report],
+  )
 
   const restore = useCallback(async () => {
     if (!configuredRef.current) return false
@@ -160,10 +184,10 @@ export function PaywallProvider({
       setCustomerInfo(info)
       return Boolean(info.entitlements.active[config.entitlementId])
     } catch (e) {
-      setError(message(e))
+      report(e, "restore")
       return false
     }
-  }, [config.entitlementId])
+  }, [config.entitlementId, report])
 
   const presentPaywall = useCallback(async () => {
     if (!configuredRef.current) return false
@@ -191,15 +215,18 @@ export function PaywallProvider({
     )
   }, [config.entitlementId, hasEntitlement, offering, refresh])
 
-  const identify = useCallback(async (appUserId: string) => {
-    if (!configuredRef.current) return
-    try {
-      const { customerInfo: info } = await Purchases.logIn(appUserId)
-      setCustomerInfo(info)
-    } catch (e) {
-      setError(message(e))
-    }
-  }, [])
+  const identify = useCallback(
+    async (appUserId: string) => {
+      if (!configuredRef.current) return
+      try {
+        const { customerInfo: info } = await Purchases.logIn(appUserId)
+        setCustomerInfo(info)
+      } catch (e) {
+        report(e, "identify")
+      }
+    },
+    [report],
+  )
 
   const reset = useCallback(async () => {
     if (!configuredRef.current) return
@@ -207,9 +234,9 @@ export function PaywallProvider({
       if (await Purchases.isAnonymous()) return
       setCustomerInfo(await Purchases.logOut())
     } catch (e) {
-      setError(message(e))
+      report(e, "reset")
     }
-  }, [])
+  }, [report])
 
   const value = useMemo<PaywallContextValue>(
     () => ({
@@ -220,6 +247,7 @@ export function PaywallProvider({
       offering,
       packages: offering ? filterPackagesForMode(offering.availablePackages, config.mode) : [],
       error,
+      refreshing,
       hasEntitlement,
       purchase,
       restore,
@@ -236,6 +264,7 @@ export function PaywallProvider({
       customerInfo,
       offering,
       error,
+      refreshing,
       hasEntitlement,
       purchase,
       restore,

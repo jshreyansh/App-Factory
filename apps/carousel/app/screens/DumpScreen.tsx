@@ -4,6 +4,7 @@ import { useEntitlement } from "@app-factory/paywall"
 import { track } from "@app-factory/telemetry"
 import {
   Badge,
+  BusyOverlay,
   Button,
   Icon,
   PressableScale,
@@ -39,6 +40,7 @@ export const DumpScreen: FC<DumpScreenProps> = function DumpScreen({ navigation,
   const { isActive } = useEntitlement()
   const [photos, setPhotos] = useState<PhotoSource[] | null>(null)
   const [samples, setSamples] = useState(false)
+  const [adding, setAdding] = useState(false)
   const contentWidth = Math.min(width, 560) - 40
   // A grid first when they came for a collage.
   const ways = useMemo(() => {
@@ -48,7 +50,9 @@ export const DumpScreen: FC<DumpScreenProps> = function DumpScreen({ navigation,
   }, [route.params?.style])
 
   async function pick() {
-    const picked = await pickPhotos(DUMP_PICK_LIMIT)
+    // The picker covers the screen, so this only shows once it closes and the photos copy in.
+    setAdding(true)
+    const picked = await pickPhotos(DUMP_PICK_LIMIT).finally(() => setAdding(false))
     if (picked.length === 0) return
     track("photos_picked", { count: picked.length, flow: "dump" })
     haptics.success()
@@ -85,6 +89,7 @@ export const DumpScreen: FC<DumpScreenProps> = function DumpScreen({ navigation,
       scroll
       contentClassName="gap-5 pt-2"
       header={<TopBar title="Photo dump" onBack={() => navigation.goBack()} />}
+      overlay={adding ? <BusyOverlay label="Adding your photos" /> : null}
     >
       {!photos ? (
         <View className="gap-4 pt-4">
