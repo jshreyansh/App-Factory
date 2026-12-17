@@ -1,6 +1,6 @@
 # Fotodrop: v1 spec
 
-App Store name "Fotodrop: Photo Dump Carousel" (renamed from Fotodrop on Dec 17 because another App Store app uses that name; the SKU stays seamly-001 and the bundle ID stays com.feynest.appfactory.carousel). The home screen shows "Fotodrop". The Expo slug and the link scheme stay `carousel`, because the EAS project and the Supabase sign-in redirect (carousel://**) use them.
+App Store name "Fotodrop: Collage & Carousel" (the owner's pick on Dec 17; the name is Fotodrop because another App Store app already uses Fotodump; the SKU stays seamly-001 and the bundle ID stays com.feynest.appfactory.carousel). The home screen shows "Fotodrop". The Expo slug and the link scheme stay `carousel`, because the EAS project and the Supabase sign-in redirect (carousel://**) use them.
 
 Week 1 of the app factory. The goal for the week is one paying user, so v1 is the smallest app that makes a good-looking Instagram carousel and asks for money at the right moments.
 

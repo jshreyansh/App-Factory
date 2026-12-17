@@ -1,5 +1,7 @@
 # App Factory
 
+> **Agents: read [AGENTS.md](AGENTS.md) first.** The factory's goals, decisions, new-app playbook and gotchas are in [docs/factory/](docs/factory/README.md).
+
 One monorepo for shipping an iOS app a week. Every app starts from the same template and plugs into the same shared services, so a fix to the paywall or sign-in lands in every app at once.
 
 ## What's inside
@@ -7,7 +9,7 @@ One monorepo for shipping an iOS app a week. Every app starts from the same temp
 ```
 apps/
   template/          Ignite (Expo SDK 55, React Native 0.83) starter that every app is copied from
-  carousel/          Week 1: Fotodrop (was Seamly), a photo dump and Instagram carousel maker (App Store name "Fotodrop: Photo Dump Carousel") (see apps/carousel/SPEC.md)
+  carousel/          Week 1: Fotodrop (was Seamly), a photo dump and Instagram carousel maker (App Store name "Fotodrop: Collage & Carousel") (see apps/carousel/SPEC.md)
 packages/
   paywall/           RevenueCat paywall: subscriptions, one-time unlocks, or both
   auth/              Supabase sign-in (Apple + email code), user profile, account deletion

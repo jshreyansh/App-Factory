@@ -1,0 +1,61 @@
+# Gotchas and fixes
+
+What went wrong while shipping Fotodrop (app 1), and what to do instead. Add yours at the end of the right section, with the date.
+
+## Builds and runtime
+
+- **iOS got Uniwind's web build, so the app showed unstyled text and then crashed on launch** (build 5, 2026-12-16). Ignite's `metro.config.js` set `unstable_conditionNames: ["require", "default", "browser"]` for every platform (an axios workaround). Uniwind lists `browser` before `react-native` in its exports, so iOS bundled the web build: `className` was ignored and Reanimated got undefined colours on the UI thread, which aborts the app (SIGABRT in `worklets::scheduleOnUI`). Fix: `["require", "default"]`; Expo adds `browser` for web and `react-native` for native itself. Guard: the iOS bundle check in [shipping.md](shipping.md).
+- **An error boundary can't catch a crash on the UI thread.** Worklet errors kill the app before React sees them. Test what runs in worklets (animations, gestures) with real values.
+- **First build fails with "Credentials are not set up"** for a new bundle id. Expected: the owner runs `eas credentials --platform ios` once per app.
+- **A build stopped mid-compile with no error in the Xcode log** (2026-12-16). It was an Expo worker problem; the same commit built fine on retry. Run `node scripts/eas-build-errors.mjs` first; if it shows nothing, retry once.
+- **CI failed on `--frozen-lockfile`** after a package added a dependency without the lockfile (2026-12-17). Commit `pnpm-lock.yaml` with every dependency change.
+- **RevenueCat 12.x needs React Native 0.88.** Stay on 11.1.1 until the template moves to a newer Expo SDK.
+- **`expo-updates` CLI and `api.expo.dev` may be blocked in an agent sandbox.** For package versions, read `node_modules/expo/bundledNativeModules.json`.
+
+## Over-the-air updates
+
+- **New keys reached phones only on the second launch.** Build 7 shipped without the Sentry and PostHog keys; the update with them came later, and apps apply an update on the next launch. So the first sessions sent nothing. Put public keys in `env.ts` before the build, and tell the owner to open the app twice after an update.
+- **An icon change moves the fingerprint**, so updates published after an icon commit don't reach the older build. Plan icon changes into a build.
+- **The App Store icon can't change over the air.** It's native.
+- **A key set only as an EAS environment variable doesn't travel in updates published from elsewhere.** That's why public keys are code defaults in `env.ts`.
+
+## Payments
+
+- **The paywall said it couldn't load plans** while the **Paid Apps Agreement** was still pending (2026-12-17). StoreKit returns no products until the agreement is Active, whatever RevenueCat shows. Do the agreement first. The paywall now shows "Plans aren't available right now" with Try again, and sends the real error to Sentry through `paywall.onError`.
+- **Review screenshot size:** a 1170 x 2532 phone screenshot was refused for the subscription's review screenshot; 1284 x 2778 was accepted. Resize, and use a screenshot from a build that shows the real app name and prices.
+- **Don't "Add for Review" the first subscription alone.** It goes in with the app version.
+- **The paywall shows nothing on web.** RevenueCat has no web config here, so web screenshots show "Payments aren't set up in this build yet". Use `EXPO_PUBLIC_SCREENSHOTS=1` for sample prices in screenshots.
+
+## Sign-in
+
+- **Native Sign in with Apple needs only the bundle id in Supabase's Apple Client IDs.** No Services ID, no `.p8`.
+- **Supabase locks email templates until custom SMTP is set**, and its built-in sender only mails members of the Supabase organization. So for now email sign-in sends a link (`<scheme>://auth-callback`), which needs `<scheme>://**` in Redirect URLs. Set custom SMTP before launch, then add `{{ .Token }}` for 6-digit codes.
+- **Keep the URL scheme when renaming an app.** The Supabase redirect list uses it.
+- **Supabase legacy anon and service-role keys stop working at the end of 2026.** The edge function uses the new secret keys; apps use the `sb_publishable_` key.
+
+## Names and listing
+
+- **Check the name on the App Store before you build branding.** "Seamly" and "Fotodump" were taken; we renamed twice. The App Store name may differ from the home-screen name and is limited to 30 characters.
+- **`eas metadata:push` refuses a listing without `privacyPolicyUrl`**, and it used to exit with success anyway. The workflow now fails when the output reports errors.
+- **The App Store Connect key must be on Expo** for submits and metadata pushes from CI. If a run says "No App Store Connect API Key found", the owner runs `eas metadata:push` (or `eas submit`) once in a terminal.
+
+## Telemetry
+
+- **The Sentry setup wizard isn't needed.** `@sentry/react-native` is already in the repo; the owner only creates the project and sends the DSN.
+- **Sentry stays empty unless something breaks.** Errors shown on screen but handled (like the paywall error) were never sent until we added `captureError`. Report handled errors that matter.
+- **Source maps aren't uploaded yet**, so JavaScript stack traces in Sentry are minified. Adding the `@sentry/react-native/expo` plugin needs a `SENTRY_AUTH_TOKEN`, or the build fails.
+- **PostHog region matters.** The host must match the project's region (`us.i.posthog.com` for us).
+
+## UI and code
+
+- **HeroUI Native styles must be imported by the app's own `global.css`** (`heroui-native/styles`); Uniwind's `@variant` only works from the app's CSS chain.
+- **Entrance animations half-run on web when a screen mounts under a modal**, so `enterUp()` is off on web.
+- **Prettier without `--config .prettierrc` reformats `packages/*` with semicolons** when run from an app folder. Always pass the config.
+- **A drag handler that grabs scroll gestures fights the tray's scroll.** The DockSheet tray used to jump to full height on scroll; now it only changes height from its handle.
+- **Users expected Instagram-style editing**: a full-screen text editor, an x on the selected item, press-and-hold for options, a half-height tools tray, and a spinner whenever photos load. Build these from the start; the parts are in `packages/ui` (`DockSheet`, `BusyOverlay`) and `apps/carousel/app/screens/editor/`.
+- **Negative sizes crash SVG on some platforms.** Return nothing when a computed width is 0 or less.
+
+## Content and review risk
+
+- **Photos need a clear right to use them.** Stock or Instagram photos of real people are a copyright risk. Lingerie, swimwear, smoking or shirtless shots in sample art or store screenshots risk rejection or a 17+ rating. Note each sample's source in `assets/samples/SOURCES.md`.
+- **Rival apps are for ideas only.** Apple rejects look-alikes; use our own art, wording and layout.
