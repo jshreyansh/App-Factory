@@ -32,11 +32,12 @@ supabase functions deploy delete-account --no-verify-jwt  # the function checks 
 
 Dashboard settings that live outside this repo:
 
-1. **Authentication > Emails**: the apps sign in with a 6-digit code, so both the **Magic Link** and the **Confirm signup** templates must include `{{ .Token }}` (new emails get Confirm signup, returning ones get Magic Link). The defaults only send a link.
+1. **Authentication > URL Configuration > Redirect URLs**: add `<scheme>://**` for every app (for example `carousel://**`). Email sign-in links return to `<scheme>://auth-callback`, and Supabase only redirects to addresses on this list.
 2. **Authentication > Sign In / Providers > Email**: keep Email on and **Email OTP Length** at 6, which is what the sign-in screen accepts.
 3. **Authentication > Sign In / Providers > Apple**: turn it on. For native iOS sign-in, put every app's bundle id in **Client IDs**, comma-separated (for example `com.feynest.appfactory.carousel,com.feynest.appfactory.dancemirror`). Add each new app's bundle id here before its release. The secret key field is only needed for web sign-in and for revoking Apple tokens.
-4. **Authentication > Emails > SMTP**: add your own email provider before launch. Supabase's built-in sender only mails members of your Supabase organization and has a low hourly limit, so it is for testing only.
-5. Never put the secret key in an app.
+4. **Authentication > Emails > SMTP Settings**: needed before launch. Supabase's built-in sender only mails members of your Supabase organization, a few emails an hour. It also locks the email templates until you add your own sender.
+5. **Authentication > Emails > Templates** (after step 4): add `{{ .Token }}` to the **Confirm sign up** and **Magic link or OTP** templates, so people get a 6-digit code. Until then the emails carry only a link; tapping it on the phone opens the app and signs in (packages/auth/src/emailLink.ts). Both work once codes are on.
+6. Never put the secret key in an app.
 
 ## Local development (optional)
 

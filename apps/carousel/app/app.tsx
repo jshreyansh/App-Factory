@@ -97,6 +97,8 @@ export function App() {
   const linking = {
     prefixes: [prefix],
     config,
+    // Email sign-in links (<scheme>://auth-callback) are handled by AuthProvider, not navigation.
+    filter: (url: string) => !url.includes("auth-callback"),
   }
 
   // otherwise, we're ready to render the app. The outer ErrorBoundary catches errors in the

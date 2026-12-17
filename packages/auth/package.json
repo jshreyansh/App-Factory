@@ -12,6 +12,7 @@
     "@supabase/supabase-js": "^2",
     "expo-apple-authentication": "*",
     "expo-crypto": "*",
+    "expo-linking": "*",
     "react": "*",
     "react-native": "*",
     "react-native-url-polyfill": "*"

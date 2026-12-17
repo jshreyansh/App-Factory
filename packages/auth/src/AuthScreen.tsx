@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import {
   ActivityIndicator,
   Alert,
@@ -35,11 +35,33 @@ export function AuthScreen({
   onSkip,
   onSignedIn,
 }: AuthScreenProps) {
-  const { enabled, isAppleAvailable, signInWithApple, sendEmailCode, verifyEmailCode } = useAuth()
+  const {
+    enabled,
+    isSignedIn,
+    isAppleAvailable,
+    signInWithApple,
+    sendEmailCode,
+    verifyEmailCode,
+  } = useAuth()
   const [email, setEmail] = useState("")
   const [code, setCode] = useState("")
   const [codeSent, setCodeSent] = useState(false)
   const [busy, setBusy] = useState(false)
+
+  // Calls onSignedIn once, whichever comes first: a button finishing, or a sign-in from the
+  // email link, which happens outside this screen.
+  const wasSignedIn = useRef(isSignedIn)
+  const finished = useRef(false)
+  const finish = () => {
+    if (finished.current) return
+    finished.current = true
+    onSignedIn?.()
+  }
+  useEffect(() => {
+    if (isSignedIn && !wasSignedIn.current) finish()
+    wasSignedIn.current = isSignedIn
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSignedIn])
 
   async function run(action: () => Promise<boolean | void>) {
     setBusy(true)
@@ -68,7 +90,7 @@ export function AuthScreen({
           cornerRadius={12}
           style={styles.apple}
           onPress={async () => {
-            if (await run(signInWithApple)) onSignedIn?.()
+            if (await run(signInWithApple)) finish()
           }}
         />
       ) : null}
@@ -85,6 +107,11 @@ export function AuthScreen({
             editable={!codeSent && !busy}
             style={styles.input}
           />
+          {codeSent ? (
+            <Text style={styles.hint}>
+              Check your email. Enter the code, or tap the link in it on this phone.
+            </Text>
+          ) : null}
           {codeSent ? (
             <TextInput
               value={code}
@@ -106,7 +133,7 @@ export function AuthScreen({
               if (!codeSent) {
                 if (await run(() => sendEmailCode(email))) setCodeSent(true)
               } else if (await run(() => verifyEmailCode(email, code))) {
-                onSignedIn?.()
+                finish()
               }
             }}
           >
@@ -143,6 +170,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 28, fontWeight: "700" },
   subtitle: { fontSize: 16, opacity: 0.7 },
   notice: { fontSize: 14, opacity: 0.7 },
+  hint: { fontSize: 14, opacity: 0.7 },
   apple: { height: 50, width: "100%" },
   form: { gap: 10 },
   input: {

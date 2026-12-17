@@ -7,10 +7,12 @@ import {
   useMemo,
   useState,
 } from "react"
-import { Platform } from "react-native"
+import { Alert, Platform } from "react-native"
+import * as Linking from "expo-linking"
 import type { Session, SupabaseClient, User } from "@supabase/supabase-js"
 
 import { getAppleCredential, isAppleSignInAvailable } from "./apple"
+import { EMAIL_LINK_PATH, parseEmailLink } from "./emailLink"
 import type { Profile, ProfileUpdate } from "./types"
 
 export interface AuthContextValue {
@@ -25,7 +27,10 @@ export interface AuthContextValue {
   isAppleAvailable: boolean
   /** Returns false if the user closed the Apple sheet. */
   signInWithApple: () => Promise<boolean>
-  /** Emails a 6-digit code. New emails get an account automatically. */
+  /**
+   * Emails a 6-digit code (or, until the email templates include the code, a sign-in link that
+   * opens the app). New emails get an account automatically.
+   */
   sendEmailCode: (email: string) => Promise<void>
   verifyEmailCode: (email: string, code: string) => Promise<void>
   signInWithPassword: (email: string, password: string) => Promise<void>
@@ -73,6 +78,28 @@ export function AuthProvider({ client, appSlug, children }: PropsWithChildren<Au
     })
     const { data } = client.auth.onAuthStateChange((_event, next) => setSession(next))
     return () => data.subscription.unsubscribe()
+  }, [client])
+
+  // Sign-in links from emails open the app at <scheme>://auth-callback (see emailLink.ts).
+  useEffect(() => {
+    if (!client) return
+    const handle = async (url: string | null) => {
+      if (!url) return
+      const result = parseEmailLink(url)
+      if (!result) return
+      if (result.kind === "error") {
+        Alert.alert("Couldn't sign in", result.message)
+        return
+      }
+      const { error } = await client.auth.setSession({
+        access_token: result.accessToken,
+        refresh_token: result.refreshToken,
+      })
+      if (error) Alert.alert("Couldn't sign in", error.message)
+    }
+    Linking.getInitialURL().then(handle)
+    const subscription = Linking.addEventListener("url", ({ url }) => handle(url))
+    return () => subscription.remove()
   }, [client])
 
   const refreshProfile = useCallback(async () => {
@@ -133,7 +160,11 @@ export function AuthProvider({ client, appSlug, children }: PropsWithChildren<Au
     async (email: string) => {
       const { error } = await requireClient(client).auth.signInWithOtp({
         email: email.trim(),
-        options: { shouldCreateUser: true, data: { app: appSlug } },
+        options: {
+          shouldCreateUser: true,
+          data: { app: appSlug },
+          emailRedirectTo: Linking.createURL(EMAIL_LINK_PATH),
+        },
       })
       if (error) throw error
     },
