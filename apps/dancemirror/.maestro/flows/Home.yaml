@@ -1,0 +1,8 @@
+# flow: Home
+# intent: the app launches to the home screen
+appId: ${MAESTRO_APP_ID}
+onFlowStart:
+  - runFlow: ../shared/_OnFlowStart.yaml
+---
+- assertVisible:
+    id: "home-heading"
