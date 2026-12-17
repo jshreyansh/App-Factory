@@ -926,9 +926,6 @@ function Practice({
   const slideUp = useAnimatedStyle(() => ({
     transform: [{ translateY: (1 - shown.value) * 18 }],
   }))
-  const slideSide = useAnimatedStyle(() => ({
-    transform: [{ translateX: (1 - shown.value) * 16 }],
-  }))
 
   // Reps count afresh whenever what loops changes.
   useEffect(() => {
@@ -1230,7 +1227,8 @@ function Practice({
                 onPress={() => navigation.navigate("Home")}
                 testID="practice-back"
               />
-              <View style={styles.topRight}>
+              {/* Takes and the player options share one glass bar at the top. */}
+              <Glass style={styles.topBar}>
                 {session.takes.length ? (
                   <PressableScale
                     onPress={() => {
@@ -1240,49 +1238,46 @@ function Practice({
                     testID="practice-takes"
                     accessibilityLabel="Your takes"
                   >
-                    <Glass style={styles.takesPill}>
+                    <View style={styles.topTakes}>
                       <Icon name="film" size={16} color="#fff" />
                       <Text style={styles.takesCount}>{session.takes.length}</Text>
-                    </Glass>
+                    </View>
                   </PressableScale>
                 ) : null}
-              </View>
+                <RailButton
+                  icon="mirror"
+                  label={mirrored ? "Mirror on" : "Mirror off"}
+                  active={mirrored}
+                  onPress={toggleMirror}
+                  testID="tool-mirror"
+                />
+                <RailButton
+                  text={`${speed}×`}
+                  label={`Speed ${speed}×`}
+                  active={speed !== 1}
+                  onPress={cycleSpeed}
+                  testID="bottom-speed"
+                />
+                <RailButton
+                  icon={muted ? "mute" : "volume"}
+                  label={muted ? "Unmute" : "Mute"}
+                  onPress={() => setMuted((m) => !m)}
+                  testID="rail-mute"
+                />
+                <RailButton
+                  icon="more"
+                  label="Steps, trim and saved loops"
+                  active={stepsOpen}
+                  onPress={() => setStepsOpen(true)}
+                  testID="tool-steps"
+                />
+              </Glass>
             </Reanimated.View>
 
             {!trimMode ? (
               <>
-                {/* Middle stays clear for the dancer; a slim rail on the right edge. */}
-                <Reanimated.View style={[styles.fMiddle, slideSide]} pointerEvents="box-none">
-                  <Glass radius={24} style={styles.rail}>
-                    <RailButton
-                      icon="mirror"
-                      label={mirrored ? "Mirror on" : "Mirror off"}
-                      active={mirrored}
-                      onPress={toggleMirror}
-                      testID="tool-mirror"
-                    />
-                    <RailButton
-                      text={`${speed}×`}
-                      label={`Speed ${speed}×`}
-                      active={speed !== 1}
-                      onPress={cycleSpeed}
-                      testID="bottom-speed"
-                    />
-                    <RailButton
-                      icon={muted ? "mute" : "volume"}
-                      label={muted ? "Unmute" : "Mute"}
-                      onPress={() => setMuted((m) => !m)}
-                      testID="rail-mute"
-                    />
-                    <RailButton
-                      icon="more"
-                      label="Steps, trim and saved loops"
-                      active={stepsOpen}
-                      onPress={() => setStepsOpen(true)}
-                      testID="tool-steps"
-                    />
-                  </Glass>
-                </Reanimated.View>
+                {/* The middle stays clear for the dancer. */}
+                <View style={styles.fMiddle} pointerEvents="none" />
 
                 <Reanimated.View style={[styles.dBottom, slideUp]} pointerEvents="box-none">
                   {/* The line above the strip: where you are on the left, Mark step on the right. */}
@@ -2135,7 +2130,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     right: 0,
   },
-  fMiddle: { alignItems: "flex-end", flex: 1, justifyContent: "center" },
+  fMiddle: { flex: 1 },
   fill: { flex: 1 },
   frame: { backgroundColor: "#000", overflow: "hidden", position: "absolute" },
   grabber: {
@@ -2241,7 +2236,6 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     width: 100,
   },
-  rail: { alignItems: "center", gap: 2, paddingVertical: 6, width: 48 },
   readyCard: {
     backgroundColor: "rgba(11,10,18,0.94)",
     borderColor: "rgba(255,255,255,0.12)",
@@ -2348,14 +2342,15 @@ const styles = StyleSheet.create({
   stripHint: { color: "rgba(255,255,255,0.7)", flex: 1, fontSize: 13, paddingHorizontal: 8 },
   stripRow: { alignItems: "center", flexDirection: "row", gap: 4 },
   takesCount: { color: C.text, fontWeight: "800" },
-  takesPill: {
+  topBar: { alignItems: "center", flexDirection: "row", gap: 2, paddingHorizontal: 4 },
+  topTakes: {
     alignItems: "center",
     flexDirection: "row",
-    gap: 6,
-    height: 44,
-    paddingHorizontal: 14,
+    gap: 5,
+    height: 38,
+    justifyContent: "center",
+    paddingHorizontal: 10,
   },
-  topRight: { alignItems: "center", flexDirection: "row", gap: 10 },
   trimPanel: { gap: 6, paddingBottom: 10, paddingHorizontal: 4, paddingTop: 10 },
   trimRow: {
     alignItems: "center",

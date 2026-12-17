@@ -110,7 +110,9 @@ export function Timeline(props: TimelineProps) {
             return
           }
         }
-        if (p.abLoop && !p.trimMode && p.onAbLoopChange) {
+        // In the compact player bar only the scrubber responds; step ticks and loop edges are
+        // just for show there.
+        if (p.abLoop && !p.trimMode && !p.compact && p.onAbLoopChange) {
           const da = Math.abs(px(p.abLoop.start) - x)
           const db = Math.abs(px(p.abLoop.end) - x)
           if (Math.min(da, db) <= HANDLE_HIT) {
@@ -123,7 +125,7 @@ export function Timeline(props: TimelineProps) {
         const onPins = !p.compact && y >= BADGE_ROW - 4 && y <= BADGE_ROW + PIN_ROW + 6
         let best = -1
         let bestD = onPins ? HANDLE_HIT : PIN_HIT / 2
-        p.boundaries.forEach((b, i) => {
+        ;(p.compact ? [] : p.boundaries).forEach((b, i) => {
           const d = Math.abs(px(b) - x)
           if (d < bestD) {
             bestD = d
