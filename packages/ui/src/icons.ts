@@ -17,6 +17,7 @@ export const ICONS = {
   "briefcase": { ios: "briefcase", android: "work" },
   "calendar": { ios: "calendar", android: "calendar_month" },
   "camera": { ios: "camera", android: "photo_camera" },
+  "camera-flip": { ios: "arrow.triangle.2.circlepath.camera", android: "flip_camera_ios" },
   "carousel": { ios: "rectangle.split.3x1", android: "view_carousel" },
   "check": { ios: "checkmark", android: "check" },
   "chevron-down": { ios: "chevron.down", android: "expand_more" },

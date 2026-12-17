@@ -169,7 +169,18 @@ function Practice({
     p.preservesPitch = true
     p.playbackRate = session.speed
   })
-  useStopOnLeave([player])
+  // The count-in clicks: a short beep on each count, a brighter one on GO.
+  const countSound = useVideoPlayer(require("@assets/sounds/count.wav"))
+  const goSound = useVideoPlayer(require("@assets/sounds/go.wav"))
+  useStopOnLeave([player, countSound, goSound])
+  const beep = (p: typeof countSound) => {
+    try {
+      p.currentTime = 0
+      p.play()
+    } catch {
+      // A missed beep is fine; the number still shows.
+    }
+  }
 
   const [duration, setDuration] = useState(session.duration)
   // eslint-disable-next-line react-hooks/exhaustive-deps -- one clock for the screen's life
@@ -203,6 +214,7 @@ function Practice({
   const [loadFailed, setLoadFailed] = useState(false)
   const [videoAspect, setVideoAspect] = useState<number | null>(null)
   const [camReady, setCamReady] = useState(false)
+  const [facing, setFacing] = useState<"front" | "back">("front")
   const [showGo, setShowGo] = useState(false)
   const [recSeconds, setRecSeconds] = useState(0)
   const [phase, setPhase] = useState<Phase>("practice")
@@ -662,7 +674,7 @@ function Practice({
     const seg = segmentRef.current
     recordSegment.current = seg
     seek(seg.start)
-    setCount(countdownLength)
+    setCount(Math.max(4, countdownLength))
     setPhase("countdown")
     haptics.select?.()
   }
@@ -671,9 +683,12 @@ function Practice({
     if (phase !== "countdown") return
     if (count <= 0) {
       setShowGo(true)
+      beep(goSound)
+      haptics.success?.()
       beginRecording()
       return
     }
+    beep(countSound)
     haptics.select?.()
     const t = setTimeout(() => setCount((c) => c - 1), 1000)
     return () => clearTimeout(t)
@@ -1061,10 +1076,10 @@ function Practice({
             <CameraView
               ref={cameraRef}
               style={styles.media}
-              facing="front"
+              facing={facing}
               mode="video"
               mute
-              mirror
+              mirror={facing === "front"}
               onCameraReady={() => setCamReady(true)}
             />
           ) : (
@@ -1351,6 +1366,11 @@ function Practice({
       {phase === "ready" ? (
         <>
           <CloseButton top={insets.top + 8} left={insets.left + 16} onPress={closeRecording} />
+          <FlipButton
+            top={insets.top + 8}
+            left={insets.left + 72}
+            onPress={() => setFacing((f) => (f === "front" ? "back" : "front"))}
+          />
           <LayoutPicker
             value={recLayout}
             onChange={setRecLayout}
@@ -1447,10 +1467,14 @@ function Practice({
       {phase === "countdown" ? (
         <>
           <View
-            style={[StyleSheet.absoluteFill, styles.center, styles.countdownDim]}
+            style={[StyleSheet.absoluteFill, styles.center, styles.countdownDim, styles.overCamera]}
             pointerEvents="none"
           >
-            <Text style={styles.countdownHero}>{count}</Text>
+            {/* The last four counts read 5, 6, 7, 8 like a dance count-in; before that, seconds. */}
+            <Text style={styles.countdownHero} testID="countdown-number">
+              {count <= 4 ? 9 - count : count}
+            </Text>
+            {count > 4 ? <Text style={styles.countdownSub}>Get ready</Text> : null}
             <View style={styles.infoPill}>
               <Text style={styles.infoPillTitle}>Practice</Text>
               <Text style={styles.infoPillText}>
@@ -1492,7 +1516,10 @@ function Practice({
             </View>
           </View>
           {showGo ? (
-            <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
+            <View
+              style={[StyleSheet.absoluteFill, styles.center, styles.overCamera]}
+              pointerEvents="none"
+            >
               <Text style={styles.countdownHero}>GO!</Text>
             </View>
           ) : null}
@@ -1794,6 +1821,25 @@ function Practice({
   )
 }
 
+/** Switches the camera between front and back before recording. */
+function FlipButton({ top, left, onPress }: { top: number; left: number; onPress: () => void }) {
+  return (
+    <PressableScale
+      onPress={() => {
+        haptics.select?.()
+        onPress()
+      }}
+      style={{ position: "absolute", top, left, zIndex: 10 }}
+      testID="camera-flip"
+      accessibilityLabel="Switch camera"
+    >
+      <View style={styles.roundBtn}>
+        <Icon name="camera-flip" size={20} color="#fff" />
+      </View>
+    </PressableScale>
+  )
+}
+
 function CloseButton({ top, left, onPress }: { top: number; left: number; onPress: () => void }) {
   return (
     <PressableScale
@@ -1921,6 +1967,7 @@ const styles = StyleSheet.create({
     textShadowOffset: { height: 4, width: 0 },
     textShadowRadius: 8,
   },
+  countdownSub: { color: "#FFFFFF", fontSize: 18, fontWeight: "700", marginBottom: 16 },
   dBottom: { alignSelf: "center", gap: 10, maxWidth: 620, width: "100%" },
   dBottomEnd: { marginTop: "auto" },
   dTop: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
@@ -2024,6 +2071,7 @@ const styles = StyleSheet.create({
   loaderTitle: { color: "#fff", fontSize: 17, fontWeight: "700" },
   media: { height: "100%", left: 0, position: "absolute", top: 0, width: "100%" },
   muted: { color: C.muted, fontSize: 13 },
+  overCamera: { zIndex: 8 },
   panelTitle: { color: C.text, fontSize: 16, fontWeight: "700" },
   pipBorder: { borderColor: "#fff", borderRadius: 12, borderWidth: 2, ...shadow },
   practicePill: {
