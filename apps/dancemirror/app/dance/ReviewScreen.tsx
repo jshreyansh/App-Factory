@@ -1,34 +1,39 @@
 /* eslint-disable react-native/no-color-literals, react-native/no-inline-styles -- video screens draw their own dark palette with StyleSheet */
-import { FC, useEffect, useRef, useState } from "react"
+import { FC, useEffect, useMemo, useRef, useState } from "react"
 import {
   Alert,
+  LayoutChangeEvent,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   useWindowDimensions,
   View,
 } from "react-native"
+import { BlurView } from "expo-blur"
 import * as MediaLibrary from "expo-media-library"
 import { useVideoPlayer, VideoView } from "expo-video"
 import { useEntitlement } from "@app-factory/paywall"
 import { track } from "@app-factory/telemetry"
-import { Icon, PressableScale, Text } from "@app-factory/ui"
+import { Icon, PressableScale, Text, haptics } from "@app-factory/ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
 import { canSaveTake } from "./access"
 import { deleteTake, getSession, type Session, type Take } from "./sessions"
-import { formatTime, takePlaybackRate, takeSyncTime } from "./steps"
+import { takePlaybackRate, takeSyncTime } from "./steps"
 
 interface Props extends AppStackScreenProps<"Review"> {}
 
-const SPEEDS = [0.25, 0.5, 0.75, 1] as const
+const RED = "#E1002D"
 
 /**
- * Review: the take beside the reference, both starting together at the recorded segment
- * and staying in sync even when the take was recorded in slow-mo. Retake, Save to Photos.
+ * Compare Your Dance, the sheet Dance Buddy shows after a take: the reference and the take side
+ * by side, starting together at the recorded segment and staying in sync (also when the take was
+ * recorded in slow-mo), with replay, play/pause and share, then Close or Retake.
  */
 export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route }) {
   const insets = useSafeAreaInsets()
@@ -42,11 +47,9 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
   )
   const take = takes.find((t) => t.id === selectedId) ?? takes[takes.length - 1]
   const { isActive: unlocked } = useEntitlement()
-  // Default review speed to the speed the take was recorded at so the dancer plays at natural 1x.
-  const [speed, setSpeed] = useState<number>(take?.speed ?? 1)
-  const [mirrored, setMirrored] = useState(session?.mirrored ?? false)
-  const [sideBySide, setSideBySide] = useState(false)
+  const mirrored = session?.mirrored ?? false
   const [playing, setPlaying] = useState(false)
+  const [progress, setProgress] = useState(0)
   const [saved, setSaved] = useState(false)
 
   const ref = useVideoPlayer(session?.videoUri ?? null, (p) => {
@@ -63,13 +66,21 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
     : { start: 0, end: session?.duration ?? 0 }
   const segRef = useRef(seg)
   segRef.current = seg
-  const recordedSpeedRef = useRef(take?.speed ?? 1)
-  recordedSpeedRef.current = take?.speed ?? 1
+  const recordedSpeed = take?.speed || 1
+  const recordedSpeedRef = useRef(recordedSpeed)
+  recordedSpeedRef.current = recordedSpeed
+  const scrubbing = useRef(false)
+
+  const seekTo = (fraction: number) => {
+    const s = segRef.current
+    const t = s.start + Math.max(0, Math.min(1, fraction)) * (s.end - s.start)
+    ref.currentTime = t
+    mine.currentTime = takeSyncTime(t, s.start, recordedSpeedRef.current)
+    setProgress(Math.max(0, Math.min(1, fraction)))
+  }
 
   const restart = () => {
-    const s = segRef.current
-    ref.currentTime = s.start
-    mine.currentTime = 0
+    seekTo(0)
     ref.play()
     mine.play()
   }
@@ -77,10 +88,13 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
   useEffect(() => {
     const sub = ref.addListener("timeUpdate", ({ currentTime }) => {
       const s = segRef.current
+      if (scrubbing.current) return
       if (currentTime >= s.end - 0.04) {
         restart()
         return
       }
+      const len = s.end - s.start
+      if (len > 0) setProgress(Math.max(0, Math.min(1, (currentTime - s.start) / len)))
       // Keep the take in step with the reference, accounting for slow-mo recording speed.
       const expected = takeSyncTime(currentTime, s.start, recordedSpeedRef.current)
       if (Math.abs(mine.currentTime - expected) > 0.2 && expected >= 0) {
@@ -95,23 +109,22 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ref, mine])
 
+  // Play the reference at the speed the take was recorded at, so the dancer plays at natural 1x.
   useEffect(() => {
-    ref.playbackRate = speed
-    mine.playbackRate = takePlaybackRate(speed, take?.speed ?? 1)
+    ref.playbackRate = recordedSpeed
+    mine.playbackRate = takePlaybackRate(recordedSpeed, recordedSpeed)
     ref.preservesPitch = true
     mine.preservesPitch = true
-  }, [ref, mine, speed, take?.speed])
+  }, [ref, mine, recordedSpeed])
 
   useEffect(() => {
     setSaved(false)
-    if (take) {
-      setSpeed(take.speed || 1)
-      restart()
-    }
+    if (take) restart()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [take?.id])
 
   const toggle = () => {
+    haptics.select?.()
     if (ref.playing) {
       ref.pause()
       mine.pause()
@@ -121,20 +134,38 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
     }
   }
 
-  async function saveToPhotos() {
-    if (!take) return
-    if (!canSaveTake(unlocked)) {
-      track("paywall_shown", { reason: "save_take" })
-      navigation.navigate("Paywall")
-      return
-    }
+  const close = () => {
+    ref.pause()
+    mine.pause()
+    if (navigation.canGoBack()) navigation.goBack()
+    else navigation.navigate("Home")
+  }
+
+  function retake() {
+    ref.pause()
+    mine.pause()
+    const isSubSegment =
+      take &&
+      session &&
+      (take.segmentStart > 0.05 ||
+        (session.duration > 0 && take.segmentEnd < session.duration - 0.05))
+    track("retake_tapped")
+    navigation.popTo(
+      "Practice",
+      isSubSegment
+        ? { sessionId, abStart: take.segmentStart, abEnd: take.segmentEnd, retake: Date.now() }
+        : { sessionId, retake: Date.now() },
+    )
+  }
+
+  async function saveToPhotos(t: Take) {
     try {
       const perm = await MediaLibrary.requestPermissionsAsync(true)
       if (!perm.granted) {
         Alert.alert("Photos access needed", "Allow adding to Photos to save your take.")
         return
       }
-      await MediaLibrary.saveToLibraryAsync(take.uri)
+      await MediaLibrary.saveToLibraryAsync(t.uri)
       setSaved(true)
       track("take_saved")
     } catch (e) {
@@ -142,18 +173,27 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
     }
   }
 
-  function retake() {
-    const isSubSegment =
-      take &&
-      session &&
-      (take.segmentStart > 0.05 ||
-        (session.duration > 0 && take.segmentEnd < session.duration - 0.05))
-    navigation.replace(
-      "Practice",
-      isSubSegment
-        ? { sessionId, abStart: take.segmentStart, abEnd: take.segmentEnd }
-        : { sessionId },
-    )
+  /** The green share button: Pro saves or shares the take. */
+  function share() {
+    if (!take) return
+    if (!canSaveTake(unlocked)) {
+      track("paywall_shown", { reason: "save_take" })
+      ref.pause()
+      mine.pause()
+      navigation.navigate("Paywall")
+      return
+    }
+    Alert.alert("Your take", undefined, [
+      { text: saved ? "Saved to Photos" : "Save to Photos", onPress: () => saveToPhotos(take) },
+      {
+        text: "Share…",
+        onPress: () => {
+          Share.share({ url: take.uri }).catch(() => undefined)
+          track("take_shared")
+        },
+      },
+      { text: "Cancel", style: "cancel" },
+    ])
   }
 
   function removeTake(t: Take) {
@@ -172,134 +212,132 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
     ])
   }
 
-  if (!session) {
-    return (
-      <View style={[styles.fill, styles.center, styles.bg]}>
-        <Text style={styles.text}>This session is no longer on this phone.</Text>
-      </View>
-    )
-  }
-
   const mirrorStyle = mirrored ? { transform: [{ scaleX: -1 }] } : null
-  const horizontalStage = landscape || sideBySide
+  const wallSeconds = Math.round((seg.end - seg.start) / recordedSpeed)
+  const videoHeight = landscape
+    ? Math.max(160, height - insets.top - insets.bottom - 230)
+    : Math.min(height * 0.48, ((width - 40) / 2) * (16 / 9))
 
   return (
-    <View style={[styles.fill, styles.bg, { paddingTop: insets.top }]}>
-      <View style={styles.topBar}>
-        <PressableScale onPress={() => navigation.navigate("Practice", { sessionId })}>
-          <View style={styles.iconBtn}>
-            <Icon name="back" size={20} tone="brand-foreground" />
-          </View>
-        </PressableScale>
-        <Text style={styles.title}>Review</Text>
-        {take ? (
-          <PressableScale
-            onPress={() => removeTake(take)}
-            accessibilityLabel="Delete take"
-            testID="review-delete"
-          >
-            <View style={styles.iconBtn}>
-              <Icon name="trash" size={18} tone="brand-foreground" />
-            </View>
-          </PressableScale>
-        ) : (
-          <View style={{ width: 38 }} />
-        )}
-      </View>
+    <View style={styles.fill}>
+      <Pressable style={[StyleSheet.absoluteFill, styles.backdrop]} onPress={close} />
+      <View
+        style={[
+          styles.sheet,
+          { paddingBottom: Math.max(insets.bottom, 12) + 12, maxHeight: height - insets.top },
+          landscape && { alignSelf: "center", width: Math.min(width, 720) },
+        ]}
+      >
+        {Platform.OS === "ios" ? (
+          <BlurView tint="dark" intensity={40} style={StyleSheet.absoluteFill} />
+        ) : null}
+        <View style={[StyleSheet.absoluteFill, styles.sheetTint]} />
 
-      {!take ? (
-        <View style={[styles.fill, styles.center, { padding: 24 }]}>
-          <Text style={[styles.text, { fontSize: 18, fontWeight: "700" }]}>No takes yet</Text>
-          <Text style={[styles.muted, { textAlign: "center" }]}>
-            Record yourself practising and your take plays here next to the reference.
-          </Text>
-          <PressableScale onPress={retake}>
-            <View style={styles.primary}>
-              <Text style={styles.primaryText}>Go to practice</Text>
-            </View>
-          </PressableScale>
+        <View style={styles.grabber} />
+        <View style={styles.titleRow}>
+          <View style={{ width: 36 }} />
+          <Text style={styles.title}>Compare Your Dance</Text>
+          {take ? (
+            <PressableScale
+              onPress={() => removeTake(take)}
+              accessibilityLabel="Delete take"
+              testID="review-delete"
+            >
+              <View style={styles.trashBtn}>
+                <Icon name="trash" size={16} color="rgba(255,255,255,0.8)" />
+              </View>
+            </PressableScale>
+          ) : (
+            <View style={{ width: 36 }} />
+          )}
         </View>
-      ) : (
-        <>
-          <Pressable
-            style={[
-              styles.fill,
-              { flexDirection: horizontalStage ? "row" : "column", gap: 6, paddingHorizontal: 8 },
-            ]}
-            onPress={toggle}
-          >
-            <View style={styles.pane}>
-              <View style={[styles.fill, mirrorStyle]}>
+
+        {!take ? (
+          <View style={[styles.center, { paddingVertical: 32 }]}>
+            <Text style={styles.emptyTitle}>No takes yet</Text>
+            <Text style={[styles.muted, { textAlign: "center" }]}>
+              Tap Record & Compare while you practise and your take plays here next to the
+              reference.
+            </Text>
+            <PressableScale onPress={close}>
+              <View style={[styles.primary, { paddingHorizontal: 24 }]}>
+                <Text style={styles.btnText}>Back to practice</Text>
+              </View>
+            </PressableScale>
+          </View>
+        ) : (
+          <>
+            <Pressable style={[styles.videos, { height: videoHeight }]} onPress={toggle}>
+              <View style={[styles.pane, styles.paneLeft]}>
+                <View style={[styles.fill, mirrorStyle]}>
+                  <VideoView
+                    player={ref}
+                    style={styles.media}
+                    contentFit="cover"
+                    nativeControls={false}
+                  />
+                </View>
+                <Label text="Reference" />
+              </View>
+              <View style={[styles.pane, styles.paneRight]}>
                 <VideoView
-                  player={ref}
+                  player={mine}
                   style={styles.media}
-                  contentFit="contain"
+                  contentFit="cover"
                   nativeControls={false}
                 />
+                <Label text="You" />
               </View>
-              <Label text={mirrored ? "Reference · Mirror" : "Reference"} />
-              {mirrored ? (
-                <View style={styles.sideLabels} pointerEvents="none">
-                  <Text style={styles.sideLabel}>L</Text>
-                  <Text style={styles.sideLabel}>R</Text>
-                </View>
-              ) : null}
-            </View>
-            <View style={styles.pane}>
-              <VideoView
-                player={mine}
-                style={styles.media}
-                contentFit="contain"
-                nativeControls={false}
-              />
-              <Label text="You" />
-              {!playing ? (
-                <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
-                  <View style={styles.playBadge}>
-                    <Text style={{ color: "#fff", fontSize: 24 }}>▶</Text>
-                  </View>
-                </View>
-              ) : null}
-            </View>
-          </Pressable>
+            </Pressable>
 
-          <View style={[styles.controls, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-            <Text style={styles.muted}>
-              {formatTime(seg.start, true)} – {formatTime(seg.end, true)} · recorded at {take.speed}
-              x · loops together
-            </Text>
-            <View style={styles.row}>
-              {SPEEDS.map((s) => (
-                <PressableScale key={s} onPress={() => setSpeed(s)}>
-                  <View style={[styles.chip, speed === s && styles.chipOn]}>
-                    <Text style={styles.chipText}>{s}x</Text>
-                  </View>
-                </PressableScale>
-              ))}
-              <PressableScale onPress={() => setMirrored((m) => !m)}>
-                <View style={[styles.chip, mirrored && styles.chipOn]}>
-                  <Text style={styles.chipText}>Mirror</Text>
+            <Scrubber
+              value={progress}
+              onStart={() => {
+                scrubbing.current = true
+                ref.pause()
+                mine.pause()
+              }}
+              onChange={seekTo}
+              onEnd={() => {
+                scrubbing.current = false
+              }}
+            />
+
+            <View style={styles.controls}>
+              <PressableScale onPress={restart} accessibilityLabel="Replay" testID="review-restart">
+                <View style={[styles.roundSmall, { backgroundColor: "rgba(255,255,255,0.9)" }]}>
+                  <Icon name="replay" size={22} color="#000" />
                 </View>
               </PressableScale>
-              {!landscape ? (
-                <PressableScale onPress={() => setSideBySide((v) => !v)} testID="review-layout">
-                  <View style={[styles.chip, sideBySide && styles.chipOn]}>
-                    <Text style={styles.chipText}>{sideBySide ? "Side" : "Stacked"}</Text>
-                  </View>
-                </PressableScale>
-              ) : null}
-              <PressableScale onPress={restart} testID="review-restart">
-                <View style={styles.chip}>
-                  <Text style={styles.chipText}>↺ Restart</Text>
+              <PressableScale
+                onPress={toggle}
+                accessibilityLabel={playing ? "Pause" : "Play"}
+                testID="review-play"
+              >
+                <View style={styles.roundBig}>
+                  <Icon name={playing ? "pause" : "play"} size={28} color="#fff" />
+                </View>
+              </PressableScale>
+              <PressableScale onPress={share} accessibilityLabel="Share" testID="review-save">
+                <View style={[styles.roundSmall, { backgroundColor: "rgba(16,185,129,0.9)" }]}>
+                  {!unlocked ? (
+                    <Icon name="lock" size={18} color="#fff" />
+                  ) : (
+                    <Icon name="share" size={20} color="#fff" />
+                  )}
                 </View>
               </PressableScale>
             </View>
+
+            <Text style={[styles.muted, { textAlign: "center" }]}>
+              Duration: {wallSeconds}s · {recordedSpeed}x speed
+            </Text>
 
             {takes.length > 1 ? (
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.row}
+                contentContainerStyle={styles.takeRow}
               >
                 {takes.map((t, i) => (
                   <PressableScale
@@ -315,59 +353,109 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
               </ScrollView>
             ) : null}
 
-            <View style={styles.row}>
-              <PressableScale onPress={retake} style={{ flex: 1 }} testID="review-retake">
+            <View style={styles.buttons}>
+              <PressableScale onPress={close} style={{ flex: 1 }} testID="review-close">
                 <View style={styles.secondary}>
-                  <Text style={styles.secondaryText}>Retake</Text>
+                  <Text style={styles.btnText}>Close</Text>
                 </View>
               </PressableScale>
-              <PressableScale onPress={saveToPhotos} style={{ flex: 1 }} testID="review-save">
+              <PressableScale onPress={retake} style={{ flex: 1 }} testID="review-retake">
                 <View style={styles.primary}>
-                  {!unlocked ? <Icon name="lock" size={16} tone="brand-foreground" /> : null}
-                  <Text style={styles.primaryText}>
-                    {saved ? "Saved to Photos" : "Save to Photos"}
-                  </Text>
+                  <Icon name="replay" size={16} color="#fff" />
+                  <Text style={styles.btnText}>Retake</Text>
                 </View>
               </PressableScale>
             </View>
-            {Platform.OS === "web" ? (
-              <Text style={styles.muted}>Saving to Photos works on iPhone.</Text>
-            ) : null}
-          </View>
-        </>
-      )}
+          </>
+        )}
+      </View>
+    </View>
+  )
+}
+
+/** A red scrubber with a white thumb, like Dance Buddy's slider. */
+function Scrubber({
+  value,
+  onStart,
+  onChange,
+  onEnd,
+}: {
+  value: number
+  onStart: () => void
+  onChange: (fraction: number) => void
+  onEnd: () => void
+}) {
+  const [width, setWidth] = useState(0)
+  const widthRef = useRef(0)
+  const handlers = useRef({ onStart, onChange, onEnd })
+  handlers.current = { onStart, onChange, onEnd }
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: (e) => {
+          handlers.current.onStart()
+          handlers.current.onChange(e.nativeEvent.locationX / (widthRef.current || 1))
+        },
+        onPanResponderMove: (e) =>
+          handlers.current.onChange(e.nativeEvent.locationX / (widthRef.current || 1)),
+        onPanResponderRelease: () => handlers.current.onEnd(),
+        onPanResponderTerminate: () => handlers.current.onEnd(),
+      }),
+    [],
+  )
+  const onLayout = (e: LayoutChangeEvent) => {
+    widthRef.current = e.nativeEvent.layout.width
+    setWidth(e.nativeEvent.layout.width)
+  }
+  const x = Math.max(0, Math.min(1, value)) * width
+  return (
+    <View style={styles.scrub} onLayout={onLayout} {...responder.panHandlers} testID="review-scrub">
+      <View style={styles.scrubTrack} pointerEvents="none">
+        <View style={[styles.scrubFill, { width: x }]} />
+      </View>
+      <View style={[styles.scrubThumb, { left: x - 8 }]} pointerEvents="none" />
     </View>
   )
 }
 
 function Label({ text }: { text: string }) {
   return (
-    <View style={styles.label}>
+    <View style={styles.label} pointerEvents="none">
       <Text style={styles.labelText}>{text}</Text>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  bg: { backgroundColor: "#0B0A12" },
+  backdrop: { backgroundColor: "rgba(0,0,0,0.55)" },
+  btnText: { color: "#fff", fontSize: 16, fontWeight: "700" },
+  buttons: { flexDirection: "row", gap: 10, marginTop: 4 },
   center: { alignItems: "center", gap: 12, justifyContent: "center" },
   chip: {
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: "rgba(255,255,255,0.1)",
     borderRadius: 999,
     paddingHorizontal: 13,
     paddingVertical: 8,
   },
-  chipOn: { backgroundColor: "#FF4FA3" },
+  chipOn: { backgroundColor: RED },
   chipText: { color: "#fff", fontSize: 14, fontWeight: "600" },
-  controls: { gap: 10, paddingHorizontal: 14, paddingTop: 10 },
-  fill: { flex: 1 },
-  iconBtn: {
+  controls: {
     alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
-    borderRadius: 19,
-    height: 38,
+    flexDirection: "row",
+    gap: 16,
     justifyContent: "center",
-    width: 38,
+  },
+  emptyTitle: { color: "#fff", fontSize: 18, fontWeight: "700" },
+  fill: { flex: 1 },
+  grabber: {
+    alignSelf: "center",
+    backgroundColor: "rgba(255,255,255,0.3)",
+    borderRadius: 2,
+    height: 4,
+    width: 40,
   },
   label: {
     backgroundColor: "rgba(0,0,0,0.5)",
@@ -380,52 +468,84 @@ const styles = StyleSheet.create({
   },
   labelText: { color: "#fff", fontSize: 12, fontWeight: "600" },
   media: { height: "100%", left: 0, position: "absolute", top: 0, width: "100%" },
-  muted: { color: "rgba(255,255,255,0.62)", fontSize: 13 },
-  pane: { backgroundColor: "#000", borderRadius: 16, flex: 1, overflow: "hidden" },
-  playBadge: {
-    alignItems: "center",
-    backgroundColor: "rgba(0,0,0,0.45)",
-    borderRadius: 30,
-    height: 60,
-    justifyContent: "center",
-    width: 60,
-  },
+  muted: { color: "rgba(255,255,255,0.7)", fontSize: 13 },
+  pane: { backgroundColor: "#000", flex: 1, overflow: "hidden" },
+  paneLeft: { borderBottomLeftRadius: 8, borderTopLeftRadius: 8 },
+  paneRight: { borderBottomRightRadius: 8, borderTopRightRadius: 8 },
   primary: {
     alignItems: "center",
-    backgroundColor: "#FF4FA3",
-    borderRadius: 26,
+    backgroundColor: RED,
+    borderRadius: 14,
     flexDirection: "row",
     gap: 8,
-    height: 52,
+    height: 50,
     justifyContent: "center",
-    paddingHorizontal: 18,
   },
-  primaryText: { color: "#fff", fontSize: 16, fontWeight: "700" },
-  row: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  roundBig: {
+    alignItems: "center",
+    backgroundColor: RED,
+    borderRadius: 32,
+    height: 64,
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOffset: { height: 2, width: 0 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    width: 64,
+  },
+  roundSmall: {
+    alignItems: "center",
+    borderRadius: 24,
+    height: 48,
+    justifyContent: "center",
+    width: 48,
+  },
+  scrub: { height: 28, justifyContent: "center" },
+  scrubFill: { backgroundColor: RED, height: "100%" },
+  scrubThumb: {
+    backgroundColor: "#fff",
+    borderRadius: 8,
+    height: 16,
+    position: "absolute",
+    top: 6,
+    width: 16,
+  },
+  scrubTrack: {
+    backgroundColor: "rgba(255,255,255,0.3)",
+    borderRadius: 2,
+    height: 4,
+    overflow: "hidden",
+  },
   secondary: {
     alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.1)",
-    borderRadius: 26,
-    height: 52,
+    backgroundColor: "rgba(255,255,255,0.12)",
+    borderRadius: 14,
+    height: 50,
     justifyContent: "center",
   },
-  secondaryText: { color: "#fff", fontSize: 16, fontWeight: "700" },
-  sideLabel: {
-    color: "rgba(255,255,255,0.85)",
-    fontSize: 30,
-    fontWeight: "800",
-    textShadowColor: "rgba(0,0,0,0.6)",
-    textShadowRadius: 6,
-  },
-  sideLabels: {
-    bottom: 10,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    left: 14,
+  sheet: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    bottom: 0,
+    gap: 12,
+    left: 0,
+    overflow: "hidden",
+    paddingHorizontal: 20,
+    paddingTop: 12,
     position: "absolute",
-    right: 14,
+    right: 0,
   },
-  text: { color: "#fff" },
-  title: { color: "#fff", flex: 1, fontSize: 16, fontWeight: "600", textAlign: "center" },
-  topBar: { alignItems: "center", flexDirection: "row", height: 48, paddingHorizontal: 12 },
+  sheetTint: { backgroundColor: "rgba(11,10,18,0.78)" },
+  takeRow: { gap: 8 },
+  title: { color: "#fff", fontSize: 20, fontWeight: "800", textAlign: "center" },
+  titleRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
+  trashBtn: {
+    alignItems: "center",
+    backgroundColor: "rgba(255,255,255,0.1)",
+    borderRadius: 18,
+    height: 36,
+    justifyContent: "center",
+    width: 36,
+  },
+  videos: { flexDirection: "row", gap: 1 },
 })

@@ -71,7 +71,11 @@ const AppStack = () => {
       )}
 
       <Stack.Screen name="Practice" component={PracticeScreen} />
-      <Stack.Screen name="Review" component={ReviewScreen} />
+      <Stack.Screen
+        name="Review"
+        component={ReviewScreen}
+        options={{ presentation: "transparentModal", animation: "slide_from_bottom" }}
+      />
       <Stack.Screen name="Settings" component={SettingsScreen} />
       {/** 🔥 Your screens go here */}
       {/* IGNITE_GENERATOR_ANCHOR_APP_STACK_SCREENS */}

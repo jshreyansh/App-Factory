@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from "react"
 import { LayoutChangeEvent, PanResponder, StyleSheet, View } from "react-native"
 import { Text } from "@app-factory/ui"
 
-import { MIN_STEP, moveBoundary, type Segment, type Step } from "./steps"
+import { formatTime, MIN_STEP, moveBoundary, type Segment, type Step } from "./steps"
 
 type Drag =
   | { kind: "seek" }
@@ -37,7 +37,7 @@ export type TimelineProps = {
   onBoundaryTap?: (index: number) => void
 }
 
-const HANDLE_HIT = 22
+const HANDLE_HIT = 26
 
 /**
  * The practice timeline: tap or drag to seek, drag a step boundary to adjust it,
@@ -167,150 +167,284 @@ export function Timeline(props: TimelineProps) {
         }
       : null
   const highlightSeg = !props.trimMode ? (props.abLoop ?? selSeg) : null
-  const showTrimDim = (props.trimMode || props.hasTrim) && width > 0
+  const range = props.trimMode || props.hasTrim ? props.trim : null
+  const badgeLeft = (x: number) => Math.max(0, Math.min(x - BADGE_W / 2, width - BADGE_W))
 
   return (
-    <View style={styles.wrap} onLayout={onLayout} {...responder.panHandlers} testID="timeline">
-      <View style={styles.track}>
-        {props.beats?.map((b, i) => (
-          <View key={`beat-${i}`} style={[styles.beat, { left: toX(b) }]} />
-        ))}
-        {showTrimDim ? (
+    <View
+      style={[styles.wrap, props.trimMode && styles.wrapTrim]}
+      onLayout={onLayout}
+      {...responder.panHandlers}
+      testID="timeline"
+    >
+      {/* Time badges above the bar, as in Dance Buddy: the playhead's time and the total. */}
+      <View style={styles.badgeRow} pointerEvents="none">
+        {props.trimMode && width > 0 ? (
           <>
-            <View style={[styles.dim, { left: 0, width: toX(props.trim.start) }]} />
             <View
-              style={[
-                styles.dim,
-                { left: toX(props.trim.end), width: Math.max(0, width - toX(props.trim.end)) },
-              ]}
-            />
+              style={[styles.badge, styles.badgeTrim, { left: badgeLeft(toX(props.trim.start)) }]}
+            >
+              <Text style={styles.badgeText}>{secs(props.trim.start)}</Text>
+            </View>
+            <View
+              style={[styles.badge, styles.badgeTrim, { left: badgeLeft(toX(props.trim.end)) }]}
+            >
+              <Text style={styles.badgeText}>{secs(props.trim.end)}</Text>
+            </View>
+          </>
+        ) : width > 0 ? (
+          <>
+            <View style={[styles.badge, { left: badgeLeft(toX(props.currentTime)) }]}>
+              <Text style={styles.badgeText}>{formatTime(props.currentTime, true)}</Text>
+            </View>
+            <View style={[styles.badge, styles.badgeTotal]}>
+              <Text style={styles.badgeTextDim}>{formatTime(duration)}</Text>
+            </View>
           </>
         ) : null}
-        {highlightSeg ? (
+      </View>
+
+      {props.trimMode ? (
+        <View style={styles.trimTrack} pointerEvents="none">
+          <View style={styles.trimBase} />
+          {props.beats?.map((b, i) => (
+            <View key={`beat-${i}`} style={[styles.beatTall, { left: toX(b) }]} />
+          ))}
+          <View style={[styles.trimOutside, { left: 0, width: toX(props.trim.start) }]} />
           <View
             style={[
-              styles.selected,
+              styles.trimOutside,
+              { left: toX(props.trim.end), width: Math.max(0, width - toX(props.trim.end)) },
+            ]}
+          />
+          <View
+            style={[
+              styles.trimRange,
               {
-                left: toX(highlightSeg.start),
-                width: Math.max(0, toX(highlightSeg.end) - toX(highlightSeg.start)),
+                left: toX(props.trim.start),
+                width: Math.max(0, toX(props.trim.end) - toX(props.trim.start)),
               },
             ]}
           />
-        ) : null}
-        <View style={[styles.played, { width: toX(props.currentTime) }]} />
-      </View>
-      {props.boundaries.map((b, i) => (
-        <View key={`b-${i}`} style={[styles.boundary, { left: toX(b) - 5 }]}>
-          <View style={styles.boundaryKnob} />
+          <View style={[styles.trimPlayhead, { left: toX(props.currentTime) - 1.5 }]} />
+          <TrimHandle label="IN" left={toX(props.trim.start)} />
+          <TrimHandle label="OUT" left={toX(props.trim.end)} />
         </View>
-      ))}
-      {props.abLoop && !props.trimMode ? (
-        <>
-          <View
-            style={[styles.abHandle, { left: Math.max(0, toX(props.abLoop.start) - 9) }]}
-            pointerEvents="none"
-          >
-            <Text style={styles.abHandleText}>A</Text>
+      ) : (
+        <View style={styles.bar} pointerEvents="none">
+          <View style={styles.rail}>
+            {range ? (
+              <>
+                <View style={[styles.dim, { left: 0, width: toX(range.start) }]} />
+                <View
+                  style={[
+                    styles.dim,
+                    { left: toX(range.end), width: Math.max(0, width - toX(range.end)) },
+                  ]}
+                />
+              </>
+            ) : null}
+            {highlightSeg ? (
+              <View
+                style={[
+                  styles.selected,
+                  {
+                    left: toX(highlightSeg.start),
+                    width: Math.max(0, toX(highlightSeg.end) - toX(highlightSeg.start)),
+                  },
+                ]}
+              />
+            ) : null}
+            <View style={[styles.played, { width: toX(props.currentTime) }]} />
           </View>
-          <View
-            style={[
-              styles.abHandle,
-              { left: Math.min(Math.max(0, width - 18), toX(props.abLoop.end) - 9) },
-            ]}
-            pointerEvents="none"
-          >
-            <Text style={styles.abHandleText}>B</Text>
-          </View>
-        </>
-      ) : null}
-      {props.trimMode ? (
-        <>
-          <View style={[styles.trimHandle, { left: toX(props.trim.start) - 7 }]} />
-          <View style={[styles.trimHandle, { left: toX(props.trim.end) - 7 }]} />
-        </>
-      ) : null}
-      <View style={[styles.playhead, { left: toX(props.currentTime) - 1.5 }]} />
+          {props.beats?.map((b, i) => (
+            <View key={`beat-${i}`} style={[styles.beat, { left: toX(b) }]} />
+          ))}
+          {props.boundaries.map((b, i) => (
+            <View key={`b-${i}`} style={[styles.boundary, { left: toX(b) - 1.5 }]} />
+          ))}
+          {props.abLoop ? (
+            <>
+              <View style={[styles.abHandle, { left: Math.max(0, toX(props.abLoop.start) - 9) }]}>
+                <Text style={styles.abHandleText}>A</Text>
+              </View>
+              <View
+                style={[
+                  styles.abHandle,
+                  { left: Math.min(Math.max(0, width - 18), toX(props.abLoop.end) - 9) },
+                ]}
+              >
+                <Text style={styles.abHandleText}>B</Text>
+              </View>
+            </>
+          ) : null}
+          <View style={[styles.thumb, { left: toX(props.currentTime) - THUMB / 2 }]} />
+        </View>
+      )}
     </View>
   )
 }
 
+/** A white trim handle with a dark grip and its IN or OUT label, as in Dance Buddy. */
+function TrimHandle({ label, left }: { label: string; left: number }) {
+  return (
+    <View style={[styles.trimHandle, { left: left - 12 }]}>
+      <View style={styles.trimGrip} />
+      <Text style={styles.trimLabel}>{label}</Text>
+    </View>
+  )
+}
+
+/** Seconds with two decimals, like "10.25s", for trim points. */
+function secs(t: number) {
+  return `${(Math.round(t * 100) / 100).toString()}s`
+}
+
+const RED = "#E1002D"
+const THUMB = 16
+const BADGE_W = 64
+
 const styles = StyleSheet.create({
   abHandle: {
     alignItems: "center",
-    backgroundColor: "#FF4FA3",
+    backgroundColor: RED,
     borderColor: "#FFFFFF",
     borderRadius: 6,
     borderWidth: 1,
-    bottom: 6,
+    height: 22,
     justifyContent: "center",
     position: "absolute",
-    top: 6,
+    top: 3,
     width: 18,
   },
-  abHandleText: {
-    color: "#FFFFFF",
-    fontSize: 10,
-    fontWeight: "800",
-  },
-  beat: {
-    backgroundColor: "rgba(255,255,255,0.35)",
-    bottom: 0,
-    height: 6,
+  abHandleText: { color: "#FFFFFF", fontSize: 10, fontWeight: "800" },
+  badge: {
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.85)",
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     position: "absolute",
+    top: 0,
+    width: BADGE_W,
+  },
+  badgeRow: { height: 26 },
+  badgeText: { color: "#FFFFFF", fontSize: 12, fontVariant: ["tabular-nums"], fontWeight: "700" },
+  badgeTextDim: {
+    color: "rgba(255,255,255,0.9)",
+    fontSize: 12,
+    fontVariant: ["tabular-nums"],
+    fontWeight: "600",
+  },
+  badgeTotal: { backgroundColor: "rgba(0,0,0,0.75)", right: 0 },
+  badgeTrim: { backgroundColor: "rgba(0,0,0,0.9)" },
+  bar: { height: 28, justifyContent: "center" },
+  beat: {
+    backgroundColor: "rgba(255,255,255,0.45)",
+    height: 8,
+    position: "absolute",
+    top: 18,
+    width: 1,
+  },
+  beatTall: {
+    backgroundColor: "rgba(255,255,255,0.35)",
+    bottom: 5,
+    position: "absolute",
+    top: 5,
     width: 1,
   },
   boundary: {
-    alignItems: "center",
-    bottom: 4,
-    position: "absolute",
-    top: 4,
-    width: 10,
-  },
-  boundaryKnob: {
     backgroundColor: "#FFD166",
     borderRadius: 2,
-    flex: 1,
-    width: 3,
-  },
-  dim: {
-    backgroundColor: "rgba(0,0,0,0.55)",
-    bottom: 0,
-    position: "absolute",
-    top: 0,
-  },
-  played: {
-    backgroundColor: "rgba(255,255,255,0.10)",
-    bottom: 0,
-    position: "absolute",
-    top: 0,
-  },
-  playhead: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 2,
-    bottom: 2,
-    position: "absolute",
-    top: 2,
-    width: 3,
-  },
-  selected: {
-    backgroundColor: "rgba(255, 79, 163, 0.45)",
-    bottom: 0,
-    position: "absolute",
-    top: 0,
-  },
-  track: {
-    backgroundColor: "rgba(255,255,255,0.10)",
-    borderRadius: 8,
-    height: 28,
-    overflow: "hidden",
-  },
-  trimHandle: {
-    backgroundColor: "#4FD1FF",
-    borderRadius: 4,
-    bottom: 6,
+    height: 16,
     position: "absolute",
     top: 6,
-    width: 14,
+    width: 3,
   },
-  wrap: { height: 48, justifyContent: "center" },
+  dim: { backgroundColor: "rgba(0,0,0,0.6)", bottom: 0, position: "absolute", top: 0 },
+  played: { backgroundColor: RED, bottom: 0, left: 0, position: "absolute", top: 0 },
+  rail: {
+    backgroundColor: "rgba(255,255,255,0.3)",
+    borderRadius: 2,
+    height: 4,
+    overflow: "hidden",
+  },
+  selected: {
+    backgroundColor: "rgba(255,255,255,0.55)",
+    bottom: 0,
+    position: "absolute",
+    top: 0,
+  },
+  thumb: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: THUMB / 2,
+    height: THUMB,
+    position: "absolute",
+    shadowColor: "#000",
+    shadowOffset: { height: 1, width: 0 },
+    shadowOpacity: 0.4,
+    shadowRadius: 3,
+    top: 6,
+    width: THUMB,
+  },
+  trimBase: {
+    backgroundColor: "rgba(255,255,255,0.12)",
+    borderRadius: 4,
+    bottom: 5,
+    left: 0,
+    position: "absolute",
+    right: 0,
+    top: 5,
+  },
+  trimGrip: { backgroundColor: "#000000", borderRadius: 1, height: 12, width: 6 },
+  trimHandle: {
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 4,
+    height: 24,
+    justifyContent: "center",
+    position: "absolute",
+    shadowColor: "#000",
+    shadowOffset: { height: 2, width: 0 },
+    shadowOpacity: 0.4,
+    shadowRadius: 4,
+    top: 13,
+    width: 24,
+  },
+  trimLabel: {
+    color: "#FFFFFF",
+    fontSize: 9,
+    fontWeight: "700",
+    position: "absolute",
+    top: -16,
+  },
+  trimOutside: {
+    backgroundColor: "rgba(0,0,0,0.55)",
+    bottom: 5,
+    position: "absolute",
+    top: 5,
+  },
+  trimPlayhead: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 1.5,
+    bottom: 5,
+    position: "absolute",
+    top: 5,
+    width: 3,
+  },
+  trimRange: {
+    backgroundColor: "rgba(0,0,0,0.38)",
+    borderBottomWidth: 1,
+    borderColor: "#FFFFFF",
+    borderLeftWidth: 3,
+    borderRadius: 4,
+    borderRightWidth: 3,
+    borderTopWidth: 1,
+    bottom: 5,
+    position: "absolute",
+    top: 5,
+  },
+  trimTrack: { height: 50 },
+  wrap: { paddingTop: 2 },
+  wrapTrim: { paddingTop: 2 },
 })

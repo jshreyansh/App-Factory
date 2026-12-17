@@ -4,6 +4,7 @@ import { FC, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   Platform,
   Pressable,
   ScrollView,
@@ -18,7 +19,7 @@ import { useKeepAwake } from "expo-keep-awake"
 import * as ScreenOrientation from "expo-screen-orientation"
 import { useVideoPlayer, VideoView } from "expo-video"
 import { track } from "@app-factory/telemetry"
-import { Icon, PressableScale, Text, haptics } from "@app-factory/ui"
+import { Icon, PressableScale, Text, haptics, type IconName } from "@app-factory/ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
@@ -63,9 +64,9 @@ const SPEEDS = [0.25, 0.5, 0.75, 1] as const
 const COUNTDOWNS: readonly CountdownSeconds[] = [3, 5, 10]
 const LOOP_PRESETS = ["Intro", "Chorus", "Drop", "Hook", "Bridge"] as const
 
-type Layout = "stack" | "side" | "pip" | "ghost"
-type Phase = "practice" | "countdown" | "recording"
-type Tool = "steps" | "loops" | "speed" | null
+/** How the camera and the reference share the screen while recording, as in Dance Buddy. */
+type RecLayout = "pip" | "side" | "swap"
+type Phase = "practice" | "ready" | "countdown" | "recording"
 
 const C = {
   bg: "#0B0A12",
@@ -75,6 +76,9 @@ const C = {
   text: "#FFFFFF",
   muted: "rgba(255,255,255,0.62)",
   accent: "#FF4FA3",
+  red: "#E1002D",
+  rail: "rgba(0,0,0,0.65)",
+  green: "rgba(16,185,129,0.9)",
   beat: "#FFD166",
   trim: "#4FD1FF",
 }
@@ -83,7 +87,7 @@ interface Props extends AppStackScreenProps<"Practice"> {}
 
 export const PracticeScreen: FC<Props> = function PracticeScreen({ navigation, route }) {
   useKeepAwake()
-  const { sessionId, step, abStart, abEnd } = route.params
+  const { sessionId, step, abStart, abEnd, retake } = route.params
   const [session, setSession] = useState<Session | undefined>(() => getSession(sessionId))
 
   useEffect(() => {
@@ -111,6 +115,7 @@ export const PracticeScreen: FC<Props> = function PracticeScreen({ navigation, r
       setSession={setSession}
       navigation={navigation}
       initialStep={step}
+      retake={retake}
       initialAb={
         abStart !== undefined && abEnd !== undefined && abEnd - abStart >= MIN_STEP
           ? { start: abStart, end: abEnd }
@@ -126,12 +131,15 @@ function Practice({
   navigation,
   initialStep,
   initialAb,
+  retake,
 }: {
   session: Session
   setSession: (s: Session) => void
   navigation: Props["navigation"]
   initialStep?: number
   initialAb: Segment | null
+  /** Set by Compare's Retake: open the ready card straight away. */
+  retake?: number
 }) {
   const insets = useSafeAreaInsets()
   const { width, height } = useWindowDimensions()
@@ -162,9 +170,16 @@ function Practice({
   const [trim, setTrim] = useState<Segment>(
     session.trim ?? { start: 0, end: session.duration || 0 },
   )
-  const [layout, setLayout] = useState<Layout>("stack")
-  const [cameraOn, setCameraOn] = useState(true)
-  const [tool, setTool] = useState<Tool>(initialStep !== undefined ? "steps" : null)
+  const [recLayout, setRecLayout] = useState<RecLayout>("pip")
+  const [stepsOpen, setStepsOpen] = useState(false)
+  const [railOpen, setRailOpen] = useState(false)
+  const [muted, setMuted] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [videoAspect, setVideoAspect] = useState<number | null>(null)
+  const [camReady, setCamReady] = useState(false)
+  const [showGo, setShowGo] = useState(false)
+  const [recSeconds, setRecSeconds] = useState(0)
   const [phase, setPhase] = useState<Phase>("practice")
   const [countdownLength, setCountdownLength] = useState<CountdownSeconds>(() =>
     getCountdownSeconds(),
@@ -214,6 +229,8 @@ function Practice({
 
   const cameraRef = useRef<CameraView>(null)
   const stopRequested = useRef(false)
+  const cancelled = useRef(false)
+  const loaderOpacity = useRef(new Animated.Value(1)).current
   const recordTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const recordSegment = useRef<Segment>({ start: 0, end: 0 })
 
@@ -228,6 +245,8 @@ function Practice({
   // Duration and playback state.
   useEffect(() => {
     const s = player.addListener("statusChange", ({ status }) => {
+      if (status === "readyToPlay") setLoaded(true)
+      if (status === "error") setLoadFailed(true)
       if (status === "readyToPlay" && player.duration > 0) {
         setDuration(player.duration)
         setTrim((t) => (t.end > 0 ? t : { start: 0, end: player.duration }))
@@ -239,9 +258,16 @@ function Practice({
       }
     })
     const pc = player.addListener("playingChange", ({ isPlaying }) => setPlaying(isPlaying))
+    // Fill the screen with a portrait video on a portrait phone (as Dance Buddy does); letterbox
+    // anything whose shape is far from the screen's so no dancer gets cropped out.
+    const sl = player.addListener("sourceLoad", ({ availableVideoTracks }) => {
+      const size = availableVideoTracks[0]?.size
+      if (size && size.width > 0 && size.height > 0) setVideoAspect(size.width / size.height)
+    })
     return () => {
       s.remove()
       pc.remove()
+      sl.remove()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player])
@@ -267,7 +293,7 @@ function Practice({
         if (currentTime >= seg.end - 0.04) finishRecording()
         return
       }
-      if (phaseRef.current === "countdown") return
+      if (phaseRef.current === "countdown" || phaseRef.current === "ready") return
       const target = loopTarget(currentTime, seg, loopingRef.current && seg.end < duration + 0.01)
       const wholeVideo = seg.start <= 0.01 && seg.end >= duration - 0.01
       if (target !== null && !(wholeVideo && !loopingRef.current)) {
@@ -383,13 +409,6 @@ function Practice({
     haptics.select?.()
   }
 
-  const cycleCountdown = () => {
-    const next = COUNTDOWNS[(COUNTDOWNS.indexOf(countdownLength) + 1) % COUNTDOWNS.length]
-    setCountdownLength(next)
-    setCountdownSeconds(next)
-    haptics.select?.()
-  }
-
   const setBounds = (b: number[], from: Session["stepsFrom"] = "manual") => {
     setBoundaries(b)
     setRange(null)
@@ -451,7 +470,6 @@ function Practice({
   }
 
   const onStepTap = (index: number) => {
-    setTool(null)
     setAbLoop(null)
     setActiveLoopId(null)
     const next = tapStep(range, index)
@@ -565,8 +583,20 @@ function Practice({
   const activeSavedLoop = activeLoopId ? savedLoops.find((l) => l.id === activeLoopId) : undefined
   const canSaveActiveSegment = Boolean(abLoop || (range && hasSteps))
 
+  // ---------- loader ----------
+  // A black "Setting up for practice" screen that fades out once the video can play.
+  useEffect(() => {
+    if (!loaded) return
+    Animated.timing(loaderOpacity, { toValue: 0, duration: 350, useNativeDriver: true }).start()
+  }, [loaded, loaderOpacity])
+
+  useEffect(() => {
+    player.muted = muted
+  }, [player, muted])
+
   // ---------- recording ----------
-  const startCountdown = async () => {
+  /** Record & Compare: pause, bring the camera up and show the ready card. */
+  const openReady = async () => {
     if (Platform.OS !== "web" && !permission?.granted) {
       const res = await requestPermission()
       if (!res.granted) {
@@ -574,40 +604,78 @@ function Practice({
         return
       }
     }
-    setTool(null)
-    setCameraOn(true)
+    setStepsOpen(false)
+    setRailOpen(false)
     player.pause()
+    setCamReady(false)
+    seek(segmentRef.current.start)
+    setPhase("ready")
+    track("record_ready_opened")
+  }
+
+  // Compare's Retake brings the dancer back here with the ready card open.
+  useEffect(() => {
+    if (retake) openReady()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [retake])
+
+  const startCountdown = () => {
     const seg = segmentRef.current
     recordSegment.current = seg
     seek(seg.start)
     setCount(countdownLength)
     setPhase("countdown")
+    haptics.select?.()
   }
 
   useEffect(() => {
     if (phase !== "countdown") return
     if (count <= 0) {
+      setShowGo(true)
       beginRecording()
       return
     }
+    haptics.select?.()
     const t = setTimeout(() => setCount((c) => c - 1), 1000)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, count])
 
+  useEffect(() => {
+    if (!showGo) return
+    const t = setTimeout(() => setShowGo(false), 800)
+    return () => clearTimeout(t)
+  }, [showGo])
+
+  // The REC clock.
+  useEffect(() => {
+    if (phase !== "recording") return
+    const started = Date.now()
+    setRecSeconds(0)
+    const t = setInterval(() => setRecSeconds((Date.now() - started) / 1000), 250)
+    return () => clearInterval(t)
+  }, [phase])
+
   const beginRecording = () => {
     stopRequested.current = false
+    cancelled.current = false
     setPhase("recording")
     const seg = recordSegment.current
     seek(seg.start)
     player.play()
-    track("practice_started", { speed, mirrored, segment: Math.round(seg.end - seg.start) })
+    track("practice_started", {
+      speed,
+      mirrored,
+      layout: recLayout,
+      segment: Math.round(seg.end - seg.start),
+    })
 
     const done = (uri: string | undefined) => {
       player.pause()
       if (recordTimer.current) clearTimeout(recordTimer.current)
       setPhase("practice")
-      if (!uri) return
+      setShowGo(false)
+      if (!uri || cancelled.current) return
       const takeId = newId()
       let stored = uri
       try {
@@ -628,13 +696,13 @@ function Practice({
         },
       ]
       persist({ takes })
-      track("recording_done")
+      track("recording_done", { layout: recLayout })
       navigation.navigate("Review", { sessionId: session.id, takeId })
     }
 
     const cam = cameraRef.current
     if (!cam || Platform.OS === "web") {
-      // No camera recording here (web preview): nothing to review.
+      // No camera recording here (web preview): nothing to compare.
       setPhase("practice")
       player.pause()
       return
@@ -648,246 +716,577 @@ function Practice({
       .catch(() => done(undefined))
   }
 
-  const cancelCountdown = () => setPhase("practice")
-
-  // ---------- layout ----------
-  const effectiveLayout: Layout = landscape && layout === "stack" ? "side" : layout
-  const mirrorStyle = mirrored ? { transform: [{ scaleX: -1 as number }] } : null
-
-  const reference = (
-    <View style={styles.pane}>
-      <View style={[styles.fill, mirrorStyle]}>
-        <VideoView
-          player={player}
-          style={styles.media}
-          contentFit="contain"
-          nativeControls={false}
-          allowsPictureInPicture={false}
-        />
-      </View>
-      <PaneLabel text={mirrored ? "Reference · Mirror" : "Reference"} />
-      {mirrored ? <SideLabels /> : null}
-      {phase === "practice" ? (
-        <Pressable style={styles.media} onPress={togglePlay}>
-          {!playing ? (
-            <View style={[styles.fill, styles.center]}>
-              <View style={styles.playBadge}>
-                <Text style={styles.playGlyph}>▶</Text>
-              </View>
-            </View>
-          ) : null}
-        </Pressable>
-      ) : null}
-    </View>
-  )
-
-  const camera = cameraOn ? (
-    <View style={styles.pane}>
-      {permission?.granted && Platform.OS !== "web" ? (
-        <CameraView
-          ref={cameraRef}
-          style={styles.media}
-          facing="front"
-          mode="video"
-          mute
-          mirror
-          active={cameraOn}
-        />
-      ) : (
-        <View style={[styles.fill, styles.center, { backgroundColor: "#1E1B2B", padding: 12 }]}>
-          <Icon name="camera" size={28} tone="brand-foreground" />
-          <Text style={styles.cameraHint}>
-            {Platform.OS === "web"
-              ? "Your camera shows here on iPhone"
-              : "See yourself here while you practise"}
-          </Text>
-          {Platform.OS !== "web" ? (
-            <Chip label="Turn on camera" onPress={() => requestPermission()} />
-          ) : null}
-        </View>
-      )}
-      <PaneLabel text="You · Mic off" />
-      {phase === "recording" ? <View style={styles.recDot} /> : null}
-    </View>
-  ) : null
-
-  let stage: React.ReactNode
-  if (!cameraOn || effectiveLayout === "stack" || effectiveLayout === "side") {
-    stage = (
-      <View
-        style={[
-          styles.stage,
-          { flexDirection: !cameraOn || effectiveLayout === "side" ? "row" : "column" },
-        ]}
-      >
-        {reference}
-        {camera}
-      </View>
-    )
-  } else if (effectiveLayout === "ghost") {
-    stage = (
-      <View style={styles.stage}>
-        {camera}
-        <View style={[StyleSheet.absoluteFill, { opacity: 0.45 }]} pointerEvents="none">
-          {reference}
-        </View>
-      </View>
-    )
-  } else {
-    stage = (
-      <View style={styles.stage}>
-        {reference}
-        <View style={styles.pip}>{camera}</View>
-      </View>
-    )
+  /** X: leave the ready card or countdown, or throw the take away mid-recording. */
+  const closeRecording = () => {
+    if (phase === "recording") {
+      cancelled.current = true
+      finishRecording()
+      track("recording_cancelled")
+      return
+    }
+    setPhase("practice")
   }
 
-  const recording = phase !== "practice"
-  const segLen = segment.end - segment.start
+  const toggleTrim = () => {
+    const next = !trimMode
+    setTrimMode(next)
+    if (next) {
+      setRange(null)
+      clearAbLoop()
+      setLooping(true)
+      if (!session.trim) setTrim({ start: 0, end: duration })
+    } else if (!range) {
+      persist({ trim: trim.start <= 0.01 && trim.end >= duration - 0.01 ? null : trim })
+    }
+    haptics.select?.()
+  }
 
-  let segmentSummary = "Whole video"
-  if (activeSavedLoop) segmentSummary = activeSavedLoop.name
-  else if (abLoop && !trimMode) segmentSummary = "A–B loop"
-  else if (range && hasSteps) {
-    segmentSummary =
+  const cycleSpeed = () => {
+    const order = [1, 0.75, 0.5, 0.25]
+    changeSpeed(order[(order.indexOf(speed) + 1) % order.length] ?? 1)
+  }
+
+  // ---------- layout ----------
+  const mirrorStyle = mirrored ? { transform: [{ scaleX: -1 as number }] } : null
+  const camUp = phase !== "practice"
+  const screenAspect = width / Math.max(1, height)
+  const fit: "cover" | "contain" =
+    videoAspect && Math.abs(Math.log(videoAspect / screenAspect)) < 0.35 ? "cover" : "contain"
+
+  // Where each of the two videos sits. Both stay mounted in the same place in the tree and only
+  // their frames change, so switching layout never restarts the camera.
+  type Frame = { left: number; top: number; width: number; height: number }
+  const full: Frame = { left: 0, top: 0, width, height }
+  const pipW = landscape ? 170 : 120
+  const pipH = landscape ? 120 : 160
+  const pip: Frame = {
+    left: width - insets.right - 16 - pipW,
+    top: insets.top + 64,
+    width: pipW,
+    height: pipH,
+  }
+  const sideGap = 2
+  const sideW = (width - insets.left - insets.right - 24 - sideGap) / 2
+  const sideH = landscape
+    ? height - insets.top - insets.bottom - 24
+    : Math.min(height - insets.top - insets.bottom - 260, (sideW * 16) / 9)
+  const sideTop = landscape ? insets.top + 12 : Math.max(insets.top + 64, (height - sideH) / 2 - 30)
+  const sideLeft: Frame = { left: insets.left + 12, top: sideTop, width: sideW, height: sideH }
+  const sideRight: Frame = { ...sideLeft, left: insets.left + 12 + sideW + sideGap }
+
+  let refFrame = full
+  let camFrame = pip
+  let refOnTop = false
+  if (camUp && recLayout === "side") {
+    refFrame = sideLeft
+    camFrame = sideRight
+  } else if (camUp && recLayout === "swap") {
+    refFrame = pip
+    camFrame = full
+    refOnTop = true
+  }
+  const refIsSmall = camUp && recLayout !== "pip"
+  const camIsSmall = recLayout === "pip"
+
+  let status: string | null = null
+  if (trimMode) status = "Trim & Loop Mode On"
+  else if (activeSavedLoop) status = activeSavedLoop.name
+  else if (abLoop) status = "A–B loop"
+  else if (range && hasSteps)
+    status =
       range.from === range.to ? `Step ${range.from + 1}` : `Steps ${range.from + 1}–${range.to + 1}`
-  } else if (trimMode || hasTrim) segmentSummary = "Trim"
-  else if (hasSteps) segmentSummary = `Step ${currentStep + 1} of ${steps.length}`
+  else if (hasTrim) status = "Trimmed"
+  else if (hasSteps) status = `Step ${currentStep + 1} of ${steps.length}`
 
-  const showSegLen = Boolean(segLen > 0 && (abLoop || (range && hasSteps) || trimMode || hasTrim))
+  const segLen = segment.end - segment.start
+  const wall = segmentWallSeconds(segment, speed)
+  const recProgress = Math.min(1, recSeconds / Math.max(0.1, wall))
+  const bottomPad = Math.max(insets.bottom, 12)
 
   return (
-    <View style={[styles.fill, { backgroundColor: C.bg, paddingTop: insets.top }]}>
-      <View style={styles.topBar}>
-        <PressableScale onPress={() => navigation.navigate("Home")} testID="practice-back">
-          <View style={styles.iconBtn}>
-            <Icon name="back" size={20} tone="brand-foreground" />
-          </View>
-        </PressableScale>
-        <Text style={styles.title} numberOfLines={1}>
-          {session.title}
-        </Text>
-        <PressableScale
-          onPress={() => navigation.navigate("Review", { sessionId: session.id })}
-          testID="practice-takes"
-        >
-          <View style={styles.iconBtn}>
-            <Text style={styles.takesCount}>{session.takes.length}</Text>
-          </View>
-        </PressableScale>
+    <View style={[styles.fill, { backgroundColor: "#000" }]}>
+      {/* Reference video */}
+      <View
+        style={[
+          styles.frame,
+          refFrame,
+          { zIndex: refOnTop ? 2 : 0 },
+          refIsSmall && (recLayout === "swap" ? styles.pipBorder : styles.sideFrame),
+        ]}
+      >
+        <View style={[styles.fill, mirrorStyle]}>
+          <VideoView
+            player={player}
+            style={styles.media}
+            contentFit={refIsSmall ? "cover" : fit}
+            nativeControls={false}
+            allowsPictureInPicture={false}
+          />
+        </View>
       </View>
 
-      <View style={[styles.fill, landscape && { flexDirection: "row" }]}>
-        <View style={styles.fill}>
-          {stage}
-          {phase === "countdown" ? (
-            <View style={styles.countdownOverlay} pointerEvents="none">
-              <Text style={styles.countdownHero}>{count > 0 ? count : "Go!"}</Text>
-              <Text style={styles.countdownSub}>Mic off · Auto-stops at end</Text>
-            </View>
-          ) : null}
-        </View>
-
+      {/* Camera, only while recording */}
+      {camUp ? (
         <View
           style={[
-            styles.controls,
-            { paddingBottom: Math.max(insets.bottom, 10) },
-            landscape && { width: 350 },
+            styles.frame,
+            camFrame,
+            { zIndex: refOnTop ? 0 : 2 },
+            camIsSmall ? styles.pipBorder : recLayout === "side" ? styles.sideFrame : null,
           ]}
         >
-          {recording ? (
-            <View style={styles.recordBar}>
-              {phase === "countdown" ? (
-                <>
-                  <Text style={styles.countText}>{count > 0 ? count : "Go"}</Text>
-                  <Text style={styles.muted}>Get in position…</Text>
-                  <Chip label="Cancel" onPress={cancelCountdown} />
-                </>
-              ) : (
-                <>
-                  <Text style={styles.recText}>● Recording (mic off)</Text>
-                  <Text style={styles.muted}>
-                    Stops automatically at {formatTime(segment.end, true)}
-                  </Text>
-                  <Chip label="Stop" onPress={finishRecording} active />
-                </>
-              )}
-            </View>
+          {permission?.granted && Platform.OS !== "web" ? (
+            <CameraView
+              ref={cameraRef}
+              style={styles.media}
+              facing="front"
+              mode="video"
+              mute
+              mirror
+              onCameraReady={() => setCamReady(true)}
+            />
           ) : (
-            <>
-              <View style={styles.timeRow}>
-                <Text style={styles.timeText}>{formatTime(time, true)}</Text>
-                <Text style={styles.muted} numberOfLines={1}>
-                  {segmentSummary}
-                  {showSegLen ? ` · ${segLen.toFixed(1)}s` : ""}
+            <View style={[styles.fill, styles.center, { backgroundColor: "#111", padding: 8 }]}>
+              <Icon name="camera" size={22} color="#fff" />
+              <Text style={styles.cameraHint}>
+                {Platform.OS === "web" ? "Your camera shows here on iPhone" : "Camera"}
+              </Text>
+            </View>
+          )}
+        </View>
+      ) : null}
+
+      {phase === "practice" ? (
+        <>
+          {/* Tap the video to play or pause */}
+          <Pressable style={StyleSheet.absoluteFill} onPress={togglePlay} testID="play-toggle">
+            {!playing && loaded ? (
+              <View style={[styles.fill, styles.center]}>
+                <View style={styles.playBadge}>
+                  <Icon name="play" size={30} color="#fff" />
+                </View>
+              </View>
+            ) : null}
+          </Pressable>
+
+          {/* L and R, as Dance Buddy shows them: the dancer's own left and right. */}
+          <Text style={[styles.sideLabel, { left: 22, top: height * 0.6 }]} pointerEvents="none">
+            {mirrored ? "L" : "R"}
+          </Text>
+          <Text style={[styles.sideLabel, { right: 22, top: height * 0.6 }]} pointerEvents="none">
+            {mirrored ? "R" : "L"}
+          </Text>
+
+          {/* Top: back, what's looping, takes */}
+          <View
+            style={[
+              styles.topRow,
+              { top: insets.top + 8, left: insets.left + 16, right: insets.right + 16 },
+            ]}
+          >
+            <PressableScale onPress={() => navigation.navigate("Home")} testID="practice-back">
+              <View style={styles.roundBtn}>
+                <Icon name="back" size={20} color="#fff" />
+              </View>
+            </PressableScale>
+            {status ? (
+              <View style={styles.statusPill}>
+                <Text style={styles.statusText} numberOfLines={1}>
+                  {status}
                 </Text>
-                <Text style={styles.timeText}>{formatTime(duration, true)}</Text>
+              </View>
+            ) : (
+              <View />
+            )}
+            {session.takes.length ? (
+              <PressableScale
+                onPress={() => {
+                  player.pause()
+                  navigation.navigate("Review", { sessionId: session.id })
+                }}
+                testID="practice-takes"
+              >
+                <View style={styles.takesBtn}>
+                  <Icon name="film" size={16} color="#fff" />
+                  <Text style={styles.takesCount}>{session.takes.length}</Text>
+                </View>
+              </PressableScale>
+            ) : (
+              <View style={{ width: 44 }} />
+            )}
+          </View>
+
+          {/* Right rail, as in Dance Buddy */}
+          <View
+            style={[
+              styles.rail,
+              { top: insets.top + (landscape ? 8 : 72), right: insets.right + 16 },
+            ]}
+          >
+            <RailButton
+              open={railOpen}
+              icon={muted ? "mute" : "volume"}
+              label={muted ? "Unmute" : "Mute"}
+              onPress={() => setMuted((m) => !m)}
+              testID="rail-mute"
+            />
+            <RailButton
+              open={railOpen}
+              icon="mirror"
+              label="Mirror"
+              active={mirrored}
+              onPress={toggleMirror}
+              testID="tool-mirror"
+            />
+            <RailButton
+              open={railOpen}
+              icon="scissors"
+              label="Trim"
+              active={trimMode}
+              onPress={toggleTrim}
+              testID="tool-trim"
+            />
+            <RailButton
+              open={railOpen}
+              icon="timer"
+              text={`${speed}x`}
+              label={`Speed ${speed}x`}
+              active={speed !== 1}
+              onPress={cycleSpeed}
+              testID="tool-speed"
+            />
+            <RailButton
+              open={railOpen}
+              icon="steps"
+              label={hasSteps ? `Steps · ${steps.length}` : "Steps & loops"}
+              active={stepsOpen || Boolean(range) || Boolean(abLoop)}
+              onPress={() => setStepsOpen(true)}
+              testID="tool-steps"
+            />
+            <RailButton
+              open={railOpen}
+              icon={railOpen ? "chevron-up" : "chevron-down"}
+              label="Less"
+              onPress={() => setRailOpen((o) => !o)}
+              testID="rail-toggle"
+            />
+          </View>
+
+          {/* Bottom: steps, timeline, Speed and Record & Compare */}
+          <View
+            style={[
+              styles.bottom,
+              {
+                bottom: bottomPad,
+                left: insets.left + 12,
+                right: insets.right + (landscape ? 90 : 12),
+              },
+            ]}
+          >
+            {hasSteps && !trimMode ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.stepRow}
+              >
+                {steps.map((s) => {
+                  const on = !abLoop && !!range && s.index >= range.from && s.index <= range.to
+                  const current = !range && !abLoop && s.index === currentStep
+                  return (
+                    <PressableScale
+                      key={s.index}
+                      onPress={() => onStepTap(s.index)}
+                      testID={`step-${s.index + 1}`}
+                    >
+                      <View
+                        style={[
+                          styles.stepChip,
+                          on && styles.stepChipOn,
+                          current && { borderColor: "#fff" },
+                        ]}
+                      >
+                        <Text style={[styles.stepChipText, on && { fontWeight: "800" }]}>
+                          {s.index + 1}
+                        </Text>
+                      </View>
+                    </PressableScale>
+                  )
+                })}
+              </ScrollView>
+            ) : null}
+
+            <Timeline
+              duration={duration}
+              currentTime={time}
+              steps={steps}
+              boundaries={trimMode ? [] : boundaries}
+              selected={abLoop ? null : range}
+              abLoop={abLoop}
+              trimMode={trimMode}
+              trim={trim}
+              hasTrim={hasTrim}
+              beats={showBeats && session.beat ? session.beat.beats : undefined}
+              onSeek={seek}
+              onScrubStart={() => {
+                scrubbing.current = true
+                wasPlaying.current = player.playing
+                player.pause()
+              }}
+              onScrubEnd={() => {
+                scrubbing.current = false
+                if (wasPlaying.current) player.play()
+              }}
+              onBoundariesChange={(b) => {
+                setBoundaries(b)
+                persist({ boundaries: b, stepsFrom: "manual" })
+              }}
+              onAbLoopChange={(nextAb) => {
+                setAbLoop(nextAb)
+                setActiveLoopId(null)
+              }}
+              onTrimChange={(t) => {
+                const next = { start: Math.max(0, t.start), end: Math.min(duration, t.end) }
+                setTrim(next)
+                persist({ trim: next })
+              }}
+              onBoundaryTap={(i) => {
+                Alert.alert("Step boundary", `At ${formatTime(boundaries[i], true)}`, [
+                  { text: "Cancel", style: "cancel" },
+                  {
+                    text: "Delete",
+                    style: "destructive",
+                    onPress: () => setBounds(removeBoundary(boundaries, i, duration)),
+                  },
+                ])
+              }}
+            />
+
+            {trimMode ? (
+              <View style={styles.trimRow}>
+                <Text style={styles.muted}>
+                  Drag IN and OUT · {segLen > 0 ? `${segLen.toFixed(1)}s loop` : ""}
+                </Text>
+                <View style={styles.row}>
+                  <Chip label="Reset" small onPress={resetTrim} testID="trim-reset" />
+                  <Chip label="Done" small active onPress={toggleTrim} testID="trim-done" />
+                </View>
+              </View>
+            ) : null}
+
+            <View style={styles.actionRow}>
+              <PressableScale onPress={cycleSpeed} style={{ flex: 1 }} testID="bottom-speed">
+                <View style={[styles.speedBtn, speed !== 1 && { backgroundColor: C.red }]}>
+                  <Icon name="timer" size={16} color="#fff" />
+                  <Text style={styles.actionText}>{speed}x</Text>
+                </View>
+              </PressableScale>
+              <PressableScale onPress={openReady} style={{ flex: 2.4 }} testID="record">
+                <View style={styles.recordCta}>
+                  <View style={styles.recordDot} />
+                  <Text style={styles.recordCtaText}>Record & Compare</Text>
+                </View>
+              </PressableScale>
+            </View>
+          </View>
+        </>
+      ) : null}
+
+      {/* Ready card: settings, then Start. The camera is already up behind it. */}
+      {phase === "ready" ? (
+        <>
+          <CloseButton top={insets.top + 8} left={insets.left + 16} onPress={closeRecording} />
+          <LayoutPicker
+            value={recLayout}
+            onChange={setRecLayout}
+            top={insets.top + 8}
+            right={insets.right + 16}
+          />
+          <View
+            style={[
+              styles.readyCard,
+              { bottom: bottomPad + 8, left: insets.left + 16, right: insets.right + 16 },
+              landscape && { left: undefined, width: 380 },
+            ]}
+          >
+            <Text style={styles.readyTitle}>Ready to practise</Text>
+            <View style={styles.readyRow}>
+              <Text style={styles.readyLabel}>Speed</Text>
+              <View style={styles.row}>
+                {SPEEDS.map((s) => (
+                  <Chip
+                    key={s}
+                    label={`${s}x`}
+                    small
+                    active={speed === s}
+                    onPress={() => changeSpeed(s)}
+                    testID={`speed-${s}`}
+                  />
+                ))}
+              </View>
+            </View>
+            <View style={styles.readyRow}>
+              <Text style={styles.readyLabel}>Segment</Text>
+              <View style={styles.valuePill}>
+                <Text style={styles.valueText}>
+                  {Math.floor(segment.start)}s – {Math.ceil(segment.end)}s
+                </Text>
+              </View>
+            </View>
+            <View style={styles.readyRow}>
+              <Text style={styles.readyLabel}>Countdown</Text>
+              <View style={styles.row}>
+                {COUNTDOWNS.map((n) => (
+                  <Chip
+                    key={n}
+                    label={`${n}s`}
+                    small
+                    active={countdownLength === n}
+                    onPress={() => {
+                      setCountdownLength(n)
+                      setCountdownSeconds(n)
+                      haptics.select?.()
+                    }}
+                    testID={`countdown-${n}`}
+                  />
+                ))}
+              </View>
+            </View>
+            <Text style={styles.hint}>
+              Step back so your whole body fits. Mic stays off; recording stops by itself at the end
+              of the segment.
+            </Text>
+            <View style={styles.actionRow}>
+              <PressableScale onPress={closeRecording} style={{ flex: 1 }} testID="ready-cancel">
+                <View style={styles.secondaryBtn}>
+                  <Text style={styles.actionText}>Cancel</Text>
+                </View>
+              </PressableScale>
+              <PressableScale
+                onPress={startCountdown}
+                disabled={!camReady && Platform.OS !== "web"}
+                style={{ flex: 1 }}
+                testID="ready-start"
+              >
+                <View
+                  style={[
+                    styles.primaryBtn,
+                    !camReady && Platform.OS !== "web" && { opacity: 0.6 },
+                  ]}
+                >
+                  {camReady || Platform.OS === "web" ? (
+                    <Text style={styles.actionText}>Start</Text>
+                  ) : (
+                    <>
+                      <ActivityIndicator color="#fff" size="small" />
+                      <Text style={styles.actionText}>Setting up</Text>
+                    </>
+                  )}
+                </View>
+              </PressableScale>
+            </View>
+          </View>
+        </>
+      ) : null}
+
+      {phase === "countdown" ? (
+        <>
+          <View
+            style={[StyleSheet.absoluteFill, styles.center, styles.countdownDim]}
+            pointerEvents="none"
+          >
+            <Text style={styles.countdownHero}>{count}</Text>
+            <View style={styles.infoPill}>
+              <Text style={styles.infoPillTitle}>Practice</Text>
+              <Text style={styles.infoPillText}>
+                Speed {speed}x · Segment {Math.floor(segment.start)}s – {Math.ceil(segment.end)}s
+              </Text>
+            </View>
+          </View>
+          <CloseButton top={insets.top + 8} left={insets.left + 16} onPress={closeRecording} />
+          <LayoutPicker
+            value={recLayout}
+            onChange={setRecLayout}
+            top={insets.top + 8}
+            right={insets.right + 16}
+          />
+        </>
+      ) : null}
+
+      {phase === "recording" ? (
+        <>
+          <CloseButton top={insets.top + 8} left={insets.left + 16} onPress={closeRecording} />
+          <View style={[styles.recPill, { top: insets.top + 12, left: insets.left + 68 }]}>
+            <View style={styles.recPillDot} />
+            <Text style={styles.recPillText}>
+              REC {Math.floor(recSeconds / 60)}:
+              {String(Math.floor(recSeconds % 60)).padStart(2, "0")}
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.practicePill,
+              recLayout === "pip"
+                ? { top: pip.top + pip.height + 12, right: insets.right + 16 }
+                : { top: insets.top + 12, right: insets.right + 16 },
+            ]}
+          >
+            <Text style={styles.practicePillText}>PRACTICE {speed}x</Text>
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressFill, { width: `${recProgress * 100}%` }]} />
+            </View>
+          </View>
+          {showGo ? (
+            <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
+              <Text style={styles.countdownHero}>GO!</Text>
+            </View>
+          ) : null}
+          <PressableScale
+            onPress={finishRecording}
+            style={[styles.stopWrap, { bottom: bottomPad + 40 }]}
+            testID="record-stop"
+          >
+            <View style={styles.stopBtn}>
+              <View style={styles.stopSquare} />
+            </View>
+          </PressableScale>
+        </>
+      ) : null}
+
+      {/* Steps & loops drawer */}
+      {stepsOpen && phase === "practice" ? (
+        <View style={StyleSheet.absoluteFill}>
+          <Pressable
+            style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.45)" }]}
+            onPress={() => {
+              setStepsOpen(false)
+              setSavingLoop(false)
+            }}
+            testID="steps-backdrop"
+          />
+          <View
+            style={[
+              styles.drawer,
+              { paddingBottom: bottomPad + 8, maxHeight: height * (landscape ? 0.9 : 0.62) },
+            ]}
+          >
+            <View style={styles.grabber} />
+            <ScrollView contentContainerStyle={{ gap: 14 }} keyboardShouldPersistTaps="handled">
+              <View style={styles.rowBetween}>
+                <Text style={styles.panelTitle}>Steps</Text>
+                {analyzing ? (
+                  <View style={styles.row}>
+                    <ActivityIndicator color={C.beat} size="small" />
+                    <Text style={styles.muted}> Listening for the beat…</Text>
+                  </View>
+                ) : session.beat ? (
+                  <Text style={[styles.muted, { color: C.beat }]}>
+                    {session.beat.bpm} BPM found
+                  </Text>
+                ) : null}
               </View>
 
-              <Timeline
-                duration={duration}
-                currentTime={time}
-                steps={steps}
-                boundaries={boundaries}
-                selected={abLoop ? null : range}
-                abLoop={abLoop}
-                trimMode={trimMode}
-                trim={trim}
-                hasTrim={hasTrim}
-                beats={showBeats && session.beat ? session.beat.beats : undefined}
-                onSeek={seek}
-                onScrubStart={() => {
-                  scrubbing.current = true
-                  wasPlaying.current = player.playing
-                  player.pause()
-                }}
-                onScrubEnd={() => {
-                  scrubbing.current = false
-                  if (wasPlaying.current) player.play()
-                }}
-                onBoundariesChange={(b) => {
-                  setBoundaries(b)
-                  persist({ boundaries: b, stepsFrom: "manual" })
-                }}
-                onAbLoopChange={(nextAb) => {
-                  setAbLoop(nextAb)
-                  setActiveLoopId(null)
-                }}
-                onTrimChange={(t) => {
-                  const next = {
-                    start: Math.max(0, t.start),
-                    end: Math.min(duration, t.end),
-                  }
-                  setTrim(next)
-                  persist({ trim: next })
-                }}
-                onBoundaryTap={(i) => {
-                  Alert.alert("Step boundary", `At ${formatTime(boundaries[i], true)}`, [
-                    { text: "Cancel", style: "cancel" },
-                    {
-                      text: "Delete",
-                      style: "destructive",
-                      onPress: () => setBounds(removeBoundary(boundaries, i, duration)),
-                    },
-                  ])
-                }}
-              />
-
-              {session.beatChecked && !session.beat && !hasSteps && tool !== "steps" ? (
-                <View style={styles.quickMarkBar}>
-                  <Text style={[styles.muted, { flex: 1 }]} numberOfLines={2}>
-                    {beatNote ?? "No steady beat found — tap Mark step as the video plays."}
-                  </Text>
-                  <Chip label="＋ Mark step" small active onPress={markStep} testID="quick-mark" />
-                </View>
-              ) : null}
-
               {hasSteps ? (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.stepRow}
-                >
+                <View style={styles.row}>
                   <Chip
                     label="All"
                     small
@@ -908,393 +1307,319 @@ function Practice({
                         active={on}
                         current={!range && !abLoop && s.index === currentStep}
                         onPress={() => onStepTap(s.index)}
-                        testID={`step-${s.index + 1}`}
                       />
                     )
                   })}
-                </ScrollView>
+                </View>
               ) : null}
 
-              {savedLoops.length > 0 && tool !== "loops" ? (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.stepRow}
-                >
-                  {savedLoops.map((loop) => (
+              {session.beat ? (
+                <>
+                  <View style={styles.row}>
                     <Chip
-                      key={loop.id}
-                      label={`${loop.name} · ${formatTime(loop.start)}–${formatTime(loop.end)}`}
-                      small
-                      active={activeLoopId === loop.id}
-                      onPress={() => selectSavedLoop(loop)}
-                      onLongPress={() => confirmDeleteSavedLoop(loop)}
-                      testID={`saved-loop-${loop.id}`}
+                      label={`Split every ${beatsPerStep} beats`}
+                      active={session.stepsFrom === "beats"}
+                      onPress={splitOnBeats}
+                      testID="split-beats"
                     />
-                  ))}
-                </ScrollView>
+                    {[4, 8].map((n) => (
+                      <Chip
+                        key={n}
+                        label={`${n}`}
+                        small
+                        active={beatsPerStep === n}
+                        onPress={() => {
+                          setBeatsPerStep(n)
+                          if (session.stepsFrom === "beats")
+                            applyBeats(anchorBeat ?? nearestBeatIndex(session.beat!.beats, 0), n)
+                        }}
+                      />
+                    ))}
+                  </View>
+                  {session.stepsFrom === "beats" ? (
+                    <View style={styles.row}>
+                      <Text style={styles.muted}>First beat</Text>
+                      <Chip label="◀" small onPress={() => shiftFirstBeat(-1)} />
+                      <Chip label="▶" small onPress={() => shiftFirstBeat(1)} />
+                      <Chip label="½ tempo" small onPress={() => scaleTempo(0.5)} />
+                      <Chip label="2× tempo" small onPress={() => scaleTempo(2)} />
+                    </View>
+                  ) : null}
+                </>
+              ) : session.beatChecked ? (
+                <Text style={styles.muted}>
+                  {beatNote ?? "No steady beat found. Tap Mark step as the video plays."}
+                </Text>
               ) : null}
 
-              <View style={styles.transport}>
-                <IconChip
-                  label="−5s"
-                  onPress={() => seek(player.currentTime - 5)}
-                  accessibilityLabel="Back 5 seconds"
-                />
-                <PressableScale onPress={togglePlay} testID="play-toggle">
-                  <View style={styles.playBtn}>
-                    <Text style={styles.playBtnGlyph}>{playing ? "❚❚" : "▶"}</Text>
-                  </View>
-                </PressableScale>
-                <IconChip
-                  label="+5s"
-                  onPress={() => seek(player.currentTime + 5)}
-                  accessibilityLabel="Forward 5 seconds"
-                />
+              <View style={styles.row}>
+                <Chip label="＋ Mark step" active onPress={markStep} testID="mark-step" />
+                {session.beat ? (
+                  <Chip
+                    label={showBeats ? "Hide beats" : "Show beats"}
+                    small
+                    onPress={() => setShowBeats((v) => !v)}
+                  />
+                ) : null}
+                {hasSteps ? (
+                  <Chip
+                    label="Clear steps"
+                    small
+                    onPress={() =>
+                      Alert.alert("Clear all steps?", undefined, [
+                        { text: "Cancel", style: "cancel" },
+                        { text: "Clear", style: "destructive", onPress: () => setBounds([]) },
+                      ])
+                    }
+                  />
+                ) : null}
               </View>
+              <Text style={styles.hint}>
+                Tap a step to loop it, then the next one to loop several in a row. Mark step adds a
+                split where the video is now; drag a yellow line on the timeline to move it.
+              </Text>
 
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.toolRow}
-              >
+              <View style={styles.divider} />
+
+              <View style={styles.rowBetween}>
+                <Text style={styles.panelTitle}>Loops</Text>
+                {abLoop ? (
+                  <Text style={[styles.muted, { color: C.accent }]}>
+                    {formatTime(abLoop.start, true)} – {formatTime(abLoop.end, true)}
+                  </Text>
+                ) : null}
+              </View>
+              <View style={styles.row}>
                 <Chip
-                  label={speed === 1 ? "1x" : `${speed}x`}
-                  active={speed !== 1 || tool === "speed"}
-                  onPress={() => setTool(tool === "speed" ? null : "speed")}
-                  testID="tool-speed"
+                  label={abLoop ? `A · ${formatTime(abLoop.start, true)}` : "Set A"}
+                  active={Boolean(abLoop)}
+                  onPress={markA}
+                  testID="ab-set-a"
                 />
                 <Chip
-                  label="Mirror"
-                  active={mirrored}
-                  onPress={toggleMirror}
-                  testID="tool-mirror"
+                  label={abLoop ? `B · ${formatTime(abLoop.end, true)}` : "Set B"}
+                  active={Boolean(abLoop)}
+                  onPress={markB}
+                  testID="ab-set-b"
                 />
+                {canSaveActiveSegment && !savingLoop ? (
+                  <Chip
+                    label="Save loop"
+                    onPress={() => {
+                      setLoopName("")
+                      setSavingLoop(true)
+                    }}
+                    testID="ab-save-open"
+                  />
+                ) : null}
+                {abLoop ? <Chip label="Clear" onPress={clearAbLoop} testID="ab-clear" /> : null}
                 <Chip
-                  label={savedLoops.length ? `A–B · ${savedLoops.length}` : "A–B"}
-                  active={tool === "loops" || Boolean(abLoop)}
-                  onPress={() => {
-                    setTrimMode(false)
-                    setTool(tool === "loops" ? null : "loops")
-                  }}
-                  testID="tool-loops"
-                />
-                <Chip
-                  label="Loop"
+                  label={looping ? "Repeat on" : "Repeat off"}
                   active={looping}
                   onPress={() => setLooping((l) => !l)}
                   testID="tool-loop"
                 />
-                <Chip
-                  label={hasSteps ? `Steps · ${steps.length}` : "Steps"}
-                  active={tool === "steps"}
-                  onPress={() => setTool(tool === "steps" ? null : "steps")}
-                  testID="tool-steps"
-                />
-                <Chip
-                  label={hasTrim && !trimMode ? "Trim ●" : "Trim"}
-                  active={trimMode}
-                  onPress={() => {
-                    const next = !trimMode
-                    setTrimMode(next)
-                    if (next) {
-                      setTool(null)
-                      setRange(null)
-                      clearAbLoop()
-                      setLooping(true)
-                      if (!session.trim) setTrim({ start: 0, end: duration })
-                    } else if (!range) {
-                      persist({
-                        trim: trim.start <= 0.01 && trim.end >= duration - 0.01 ? null : trim,
-                      })
-                    }
-                  }}
-                  testID="tool-trim"
-                />
-                <Chip
-                  label={
-                    layout === "stack"
-                      ? "Layout: Stacked"
-                      : layout === "side"
-                        ? "Layout: Side by side"
-                        : layout === "pip"
-                          ? "Layout: Small you"
-                          : "Layout: Ghost"
-                  }
-                  onPress={() => {
-                    const order: Layout[] = ["stack", "side", "pip", "ghost"]
-                    setLayout(order[(order.indexOf(layout) + 1) % order.length])
-                    setCameraOn(true)
-                  }}
-                  testID="tool-layout"
-                />
-                <Chip
-                  label={cameraOn ? "Camera on" : "Camera off"}
-                  active={cameraOn}
-                  onPress={() => setCameraOn((c) => !c)}
-                />
-              </ScrollView>
+              </View>
 
-              {trimMode ? (
-                <View style={styles.panel}>
-                  <View style={styles.rowBetween}>
-                    <Text style={styles.panelTitle}>
-                      Trim · {formatTime(trim.start, true)} – {formatTime(trim.end, true)}
-                    </Text>
-                    <Chip label="Reset trim" small onPress={resetTrim} testID="trim-reset" />
-                  </View>
-                  <Text style={styles.hint}>
-                    Drag the blue handles on the timeline to trim out the intro or outro.
-                  </Text>
-                </View>
-              ) : null}
-
-              {tool === "speed" ? (
-                <View style={styles.panel}>
-                  <Text style={styles.panelTitle}>Speed · pitch stays the same</Text>
+              {savingLoop ? (
+                <View style={styles.saveBox}>
                   <View style={styles.row}>
-                    {SPEEDS.map((s) => (
+                    {LOOP_PRESETS.map((preset) => (
                       <Chip
-                        key={s}
-                        label={`${s}x`}
-                        active={speed === s}
-                        onPress={() => changeSpeed(s)}
-                        testID={`speed-${s}`}
+                        key={preset}
+                        label={preset}
+                        small
+                        onPress={() => saveCurrentLoop(preset)}
                       />
                     ))}
                   </View>
+                  <View style={styles.saveInputRow}>
+                    <TextInput
+                      style={styles.saveInput}
+                      value={loopName}
+                      onChangeText={setLoopName}
+                      placeholder={`Loop ${savedLoops.length + 1}`}
+                      placeholderTextColor={C.muted}
+                      returnKeyType="done"
+                      onSubmitEditing={() => saveCurrentLoop()}
+                      testID="ab-save-input"
+                    />
+                    <Chip
+                      label="Save"
+                      small
+                      active
+                      onPress={() => saveCurrentLoop()}
+                      testID="ab-save-confirm"
+                    />
+                    <Chip label="Cancel" small onPress={() => setSavingLoop(false)} />
+                  </View>
                 </View>
               ) : null}
 
-              {tool === "loops" ? (
-                <View style={styles.panel}>
-                  <View style={styles.rowBetween}>
-                    <Text style={styles.panelTitle}>A–B & Saved Loops</Text>
-                    {abLoop ? (
-                      <Text style={[styles.muted, { color: C.accent }]}>
-                        {formatTime(abLoop.start, true)} – {formatTime(abLoop.end, true)}
-                      </Text>
-                    ) : null}
-                  </View>
-
-                  <View style={styles.row}>
-                    <Chip
-                      label={abLoop ? `A · ${formatTime(abLoop.start, true)}` : "Set A"}
-                      active={Boolean(abLoop)}
-                      onPress={markA}
-                      testID="ab-set-a"
-                    />
-                    <Chip
-                      label={abLoop ? `B · ${formatTime(abLoop.end, true)}` : "Set B"}
-                      active={Boolean(abLoop)}
-                      onPress={markB}
-                      testID="ab-set-b"
-                    />
-                    {canSaveActiveSegment && !savingLoop ? (
-                      <Chip
-                        label="Save loop"
-                        onPress={() => {
-                          setLoopName("")
-                          setSavingLoop(true)
-                        }}
-                        testID="ab-save-open"
-                      />
-                    ) : null}
-                    {abLoop ? <Chip label="Clear" onPress={clearAbLoop} testID="ab-clear" /> : null}
-                  </View>
-
-                  {savingLoop ? (
-                    <View style={styles.saveBox}>
-                      <View style={styles.row}>
-                        {LOOP_PRESETS.map((preset) => (
-                          <Chip
-                            key={preset}
-                            label={preset}
-                            small
-                            onPress={() => saveCurrentLoop(preset)}
-                          />
-                        ))}
-                      </View>
-                      <View style={styles.saveInputRow}>
-                        <TextInput
-                          style={styles.saveInput}
-                          value={loopName}
-                          onChangeText={setLoopName}
-                          placeholder={`Loop ${savedLoops.length + 1}`}
-                          placeholderTextColor={C.muted}
-                          returnKeyType="done"
-                          onSubmitEditing={() => saveCurrentLoop()}
-                          testID="ab-save-input"
-                        />
-                        <Chip
-                          label="Save"
-                          small
-                          active
-                          onPress={() => saveCurrentLoop()}
-                          testID="ab-save-confirm"
-                        />
-                        <Chip label="Cancel" small onPress={() => setSavingLoop(false)} />
-                      </View>
-                    </View>
-                  ) : null}
-
-                  {savedLoops.length > 0 ? (
-                    <View style={styles.savedList}>
-                      {savedLoops.map((loop) => {
-                        const on = activeLoopId === loop.id
-                        return (
-                          <View key={loop.id} style={styles.savedRow}>
-                            <PressableScale
-                              onPress={() => selectSavedLoop(loop)}
-                              style={{ flex: 1 }}
-                            >
-                              <View style={[styles.savedChip, on && { backgroundColor: C.chipOn }]}>
-                                <Text style={styles.chipText} numberOfLines={1}>
-                                  {loop.name}
-                                </Text>
-                                <Text style={styles.savedTime}>
-                                  {formatTime(loop.start, true)} – {formatTime(loop.end, true)}
-                                </Text>
-                              </View>
-                            </PressableScale>
-                            <PressableScale
-                              onPress={() => confirmDeleteSavedLoop(loop)}
-                              accessibilityLabel={`Delete ${loop.name}`}
-                            >
-                              <View style={styles.deleteBtn}>
-                                <Text style={styles.chipText}>×</Text>
-                              </View>
-                            </PressableScale>
+              {savedLoops.length > 0 ? (
+                <View style={styles.savedList}>
+                  {savedLoops.map((loop) => {
+                    const on = activeLoopId === loop.id
+                    return (
+                      <View key={loop.id} style={styles.savedRow}>
+                        <PressableScale onPress={() => selectSavedLoop(loop)} style={{ flex: 1 }}>
+                          <View style={[styles.savedChip, on && { backgroundColor: C.red }]}>
+                            <Text style={styles.chipText} numberOfLines={1}>
+                              {loop.name}
+                            </Text>
+                            <Text style={styles.savedTime}>
+                              {formatTime(loop.start, true)} – {formatTime(loop.end, true)}
+                            </Text>
                           </View>
-                        )
-                      })}
-                    </View>
-                  ) : (
-                    <Text style={styles.hint}>
-                      Tap Set A and Set B (or drag A/B on the timeline) to loop any move, then tap
-                      Save loop to name and keep it on this phone.
-                    </Text>
-                  )}
-                </View>
-              ) : null}
-
-              {tool === "steps" ? (
-                <View style={styles.panel}>
-                  <View style={styles.rowBetween}>
-                    <Text style={styles.panelTitle}>Steps</Text>
-                    {analyzing ? (
-                      <View style={styles.row}>
-                        <ActivityIndicator color={C.beat} size="small" />
-                        <Text style={styles.muted}> Listening for the beat…</Text>
+                        </PressableScale>
+                        <PressableScale
+                          onPress={() => confirmDeleteSavedLoop(loop)}
+                          accessibilityLabel={`Delete ${loop.name}`}
+                        >
+                          <View style={styles.deleteBtn}>
+                            <Text style={styles.chipText}>×</Text>
+                          </View>
+                        </PressableScale>
                       </View>
-                    ) : session.beat ? (
-                      <Text style={[styles.muted, { color: C.beat }]}>
-                        {session.beat.bpm} BPM found
-                      </Text>
-                    ) : null}
-                  </View>
-
-                  {session.beat ? (
-                    <>
-                      <View style={styles.row}>
-                        <Chip
-                          label={`Split every ${beatsPerStep} beats`}
-                          active={session.stepsFrom === "beats"}
-                          onPress={splitOnBeats}
-                          testID="split-beats"
-                        />
-                        {[4, 8].map((n) => (
-                          <Chip
-                            key={n}
-                            label={`${n}`}
-                            small
-                            active={beatsPerStep === n}
-                            onPress={() => {
-                              setBeatsPerStep(n)
-                              if (session.stepsFrom === "beats")
-                                applyBeats(
-                                  anchorBeat ?? nearestBeatIndex(session.beat!.beats, 0),
-                                  n,
-                                )
-                            }}
-                          />
-                        ))}
-                      </View>
-                      {session.stepsFrom === "beats" ? (
-                        <View style={styles.row}>
-                          <Text style={styles.muted}>First beat</Text>
-                          <Chip label="◀" small onPress={() => shiftFirstBeat(-1)} />
-                          <Chip label="▶" small onPress={() => shiftFirstBeat(1)} />
-                          <Chip label="½ tempo" small onPress={() => scaleTempo(0.5)} />
-                          <Chip label="2× tempo" small onPress={() => scaleTempo(2)} />
-                        </View>
-                      ) : null}
-                      <Chip
-                        label={showBeats ? "Hide beat marks" : "Show beat marks"}
-                        small
-                        onPress={() => setShowBeats((v) => !v)}
-                      />
-                    </>
-                  ) : session.beatChecked && beatNote ? (
-                    <Text style={styles.muted}>{beatNote}</Text>
-                  ) : session.beatChecked ? (
-                    <Text style={styles.muted}>
-                      No steady beat found. Tap Mark step as the video plays.
-                    </Text>
-                  ) : null}
-
-                  <View style={styles.row}>
-                    <Chip label="＋ Mark step" active onPress={markStep} testID="mark-step" />
-                    {hasSteps ? (
-                      <Chip
-                        label="Clear steps"
-                        onPress={() =>
-                          Alert.alert("Clear all steps?", undefined, [
-                            { text: "Cancel", style: "cancel" },
-                            { text: "Clear", style: "destructive", onPress: () => setBounds([]) },
-                          ])
-                        }
-                      />
-                    ) : null}
-                  </View>
-                  <Text style={styles.hint}>
-                    Play or scrub to where a step starts, then tap Mark step. Drag a yellow line to
-                    adjust it, tap it to delete. Tap a step number to loop it, then tap the next one
-                    to loop several in a row.
-                  </Text>
+                    )
+                  })}
                 </View>
-              ) : null}
+              ) : (
+                <Text style={styles.hint}>
+                  Set A and B (or drag them on the timeline) to loop any move, then Save loop to
+                  name it and keep it on this phone.
+                </Text>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      ) : null}
 
-              <View style={styles.recordRow}>
-                <PressableScale onPress={cycleCountdown} testID="record-countdown">
-                  <View style={styles.countdownBtn}>
-                    <Text style={styles.countdownBtnText}>{countdownLength}s</Text>
-                  </View>
-                </PressableScale>
-                <PressableScale onPress={startCountdown} style={{ flex: 1 }} testID="record">
-                  <View style={styles.recordBtn}>
-                    <View style={styles.recordDot} />
-                    <Text style={styles.recordLabel} numberOfLines={1}>
-                      Record
-                      {activeSavedLoop
-                        ? ` ${activeSavedLoop.name}`
-                        : abLoop && !trimMode
-                          ? " A–B"
-                          : range && hasSteps
-                            ? range.from === range.to
-                              ? ` step ${range.from + 1}`
-                              : ` steps ${range.from + 1}–${range.to + 1}`
-                            : trimMode || hasTrim
-                              ? " trim"
-                              : ""}
-                    </Text>
-                  </View>
-                </PressableScale>
-              </View>
-            </>
+      {/* Setting up for practice */}
+      <Animated.View
+        style={[StyleSheet.absoluteFill, styles.loader, { opacity: loaderOpacity }]}
+        pointerEvents={loaded ? "none" : "auto"}
+      >
+        {loadFailed ? (
+          <>
+            <Text style={styles.loaderTitle}>This video won&apos;t open</Text>
+            <Text style={styles.muted}>Try picking it again from Home.</Text>
+            <Chip label="Back" onPress={() => navigation.navigate("Home")} />
+          </>
+        ) : (
+          <>
+            <ActivityIndicator color="#fff" size="large" />
+            <Text style={styles.loaderTitle}>Setting up for practice</Text>
+          </>
+        )}
+      </Animated.View>
+    </View>
+  )
+}
+
+function RailButton({
+  open,
+  icon,
+  label,
+  text,
+  active,
+  onPress,
+  testID,
+}: {
+  open: boolean
+  icon: IconName
+  label: string
+  /** Short text in place of the icon when the rail is closed, like "1x". */
+  text?: string
+  active?: boolean
+  onPress: () => void
+  testID?: string
+}) {
+  const color = active ? C.red : "rgba(255,255,255,0.92)"
+  return (
+    <PressableScale onPress={onPress} testID={testID} accessibilityLabel={label}>
+      {open ? (
+        <View style={styles.railWide}>
+          <Icon name={icon} size={18} color={color} />
+          <Text style={[styles.railLabel, { color }]}>{label}</Text>
+        </View>
+      ) : (
+        <View style={[styles.railBtn, active && styles.railBtnOn]}>
+          {text ? (
+            <Text style={[styles.railText, active && { color: "#fff" }]}>{text}</Text>
+          ) : (
+            <Icon name={icon} size={22} color={active ? "#fff" : color} />
           )}
         </View>
+      )}
+    </PressableScale>
+  )
+}
+
+function CloseButton({ top, left, onPress }: { top: number; left: number; onPress: () => void }) {
+  return (
+    <PressableScale
+      onPress={onPress}
+      style={{ position: "absolute", top, left, zIndex: 10 }}
+      testID="record-close"
+      accessibilityLabel="Close"
+    >
+      <View style={styles.roundBtn}>
+        <Icon name="close" size={20} color="#fff" />
       </View>
+    </PressableScale>
+  )
+}
+
+const LAYOUTS: { value: RecLayout; label: string; icon: IconName }[] = [
+  { value: "pip", label: "PiP", icon: "pip" },
+  { value: "side", label: "Side by side", icon: "split" },
+  { value: "swap", label: "Swap", icon: "pip-swap" },
+]
+
+/** The layout dropdown in the top right, like Dance Buddy's "PIP ⌄". */
+function LayoutPicker({
+  value,
+  onChange,
+  top,
+  right,
+}: {
+  value: RecLayout
+  onChange: (v: RecLayout) => void
+  top: number
+  right: number
+}) {
+  const [open, setOpen] = useState(false)
+  const current = LAYOUTS.find((l) => l.value === value) ?? LAYOUTS[0]
+  return (
+    <View style={{ position: "absolute", top, right, alignItems: "flex-end", zIndex: 10 }}>
+      <PressableScale onPress={() => setOpen((o) => !o)} testID="layout-picker">
+        <View style={styles.layoutPill}>
+          <Icon name={current.icon} size={16} color="#fff" />
+          <Text style={styles.layoutText}>{current.label}</Text>
+          <Icon name={open ? "chevron-up" : "chevron-down"} size={14} color="#fff" />
+        </View>
+      </PressableScale>
+      {open ? (
+        <View style={styles.layoutMenu}>
+          {LAYOUTS.map((l) => (
+            <PressableScale
+              key={l.value}
+              onPress={() => {
+                onChange(l.value)
+                setOpen(false)
+                haptics.select?.()
+              }}
+              testID={`layout-${l.value}`}
+            >
+              <View style={[styles.layoutItem, l.value === value && styles.layoutItemOn]}>
+                <Icon name={l.icon} size={18} color={l.value === value ? C.red : "#fff"} />
+                <Text style={styles.layoutText}>{l.label}</Text>
+              </View>
+            </PressableScale>
+          ))}
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -1322,8 +1647,8 @@ function Chip({
         style={[
           styles.chip,
           small && styles.chipSmall,
-          active && { backgroundColor: C.chipOn },
-          current && { borderColor: C.beat, borderWidth: 1 },
+          active && { backgroundColor: C.red },
+          current && { borderColor: "#fff", borderWidth: 1 },
         ]}
       >
         <Text style={[styles.chipText, small && { fontSize: 13 }]}>{label}</Text>
@@ -1332,83 +1657,30 @@ function Chip({
   )
 }
 
-function IconChip({
-  label,
-  onPress,
-  accessibilityLabel,
-}: {
-  label: string
-  onPress: () => void
-  accessibilityLabel: string
-}) {
-  return (
-    <Pressable onPress={onPress} accessibilityLabel={accessibilityLabel}>
-      <View style={[styles.chip, { minWidth: 56, alignItems: "center" }]}>
-        <Text style={styles.chipText}>{label}</Text>
-      </View>
-    </Pressable>
-  )
-}
-
-function PaneLabel({ text }: { text: string }) {
-  return (
-    <View style={styles.paneLabel} pointerEvents="none">
-      <Text style={styles.paneLabelText}>{text}</Text>
-    </View>
-  )
-}
-
-/** Big L and R, like a mirror: the dancer's left is on the left of the mirrored video. */
-function SideLabels() {
-  return (
-    <View style={styles.sideLabels} pointerEvents="none">
-      <Text style={styles.sideLabel}>L</Text>
-      <Text style={styles.sideLabel}>R</Text>
-    </View>
-  )
+const shadow = {
+  shadowColor: "#000",
+  shadowOffset: { height: 2, width: 0 },
+  shadowOpacity: 0.3,
+  shadowRadius: 4,
 }
 
 const styles = StyleSheet.create({
-  cameraHint: { color: C.muted, fontSize: 13, textAlign: "center" },
+  actionRow: { alignItems: "center", flexDirection: "row", gap: 8 },
+  actionText: { color: "#fff", fontSize: 14, fontWeight: "800" },
+  bottom: { gap: 8, position: "absolute" },
+  cameraHint: { color: C.muted, fontSize: 11, textAlign: "center" },
   center: { alignItems: "center", gap: 10, justifyContent: "center" },
-  chip: {
-    backgroundColor: C.chip,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-  },
+  chip: { backgroundColor: C.chip, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
   chipSmall: { alignItems: "center", minWidth: 36, paddingHorizontal: 12, paddingVertical: 6 },
   chipText: { color: C.text, fontSize: 14, fontWeight: "600" },
-  controls: { gap: 8, paddingHorizontal: 12, paddingTop: 8 },
-  countText: { color: C.text, fontSize: 40, fontWeight: "800" },
-  countdownBtn: {
-    alignItems: "center",
-    backgroundColor: C.chip,
-    borderRadius: 26,
-    height: 52,
-    justifyContent: "center",
-    minWidth: 58,
-    paddingHorizontal: 14,
-  },
-  countdownBtnText: { color: C.text, fontSize: 15, fontWeight: "700" },
+  countdownDim: { backgroundColor: "rgba(0,0,0,0.3)" },
   countdownHero: {
     color: "#FFFFFF",
-    fontSize: 96,
+    fontSize: 120,
     fontWeight: "900",
-    textShadowColor: "rgba(0,0,0,0.75)",
-    textShadowRadius: 12,
-  },
-  countdownOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: "center",
-    backgroundColor: "rgba(11,10,18,0.45)",
-    justifyContent: "center",
-  },
-  countdownSub: {
-    color: "rgba(255,255,255,0.85)",
-    fontSize: 14,
-    fontWeight: "600",
-    marginTop: 8,
+    textShadowColor: "rgba(0,0,0,0.8)",
+    textShadowOffset: { height: 4, width: 0 },
+    textShadowRadius: 8,
   },
   deleteBtn: {
     alignItems: "center",
@@ -1418,98 +1690,184 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     width: 34,
   },
-  fill: { flex: 1 },
-  hint: { color: C.muted, fontSize: 12, lineHeight: 17 },
-  iconBtn: {
-    alignItems: "center",
-    backgroundColor: C.chip,
-    borderRadius: 19,
-    height: 38,
-    justifyContent: "center",
-    width: 38,
-  },
-  media: { height: "100%", left: 0, position: "absolute", top: 0, width: "100%" },
-  muted: { color: C.muted, fontSize: 13 },
-  pane: {
-    backgroundColor: "#000",
-    borderRadius: 16,
-    flex: 1,
-    overflow: "hidden",
-  },
-  paneLabel: {
-    backgroundColor: "rgba(0,0,0,0.5)",
-    borderRadius: 8,
-    left: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    position: "absolute",
-    top: 8,
-  },
-  paneLabelText: { color: C.text, fontSize: 12, fontWeight: "600" },
-  panel: { backgroundColor: C.panel, borderRadius: 16, gap: 10, padding: 12 },
-  panelTitle: { color: C.text, fontSize: 14, fontWeight: "700" },
-  pip: {
-    aspectRatio: 9 / 14,
-    borderColor: "rgba(255,255,255,0.7)",
-    borderRadius: 14,
-    borderWidth: 2,
-    bottom: 14,
-    overflow: "hidden",
-    position: "absolute",
-    right: 18,
-    width: "36%",
-  },
-  playBadge: {
-    alignItems: "center",
-    backgroundColor: "rgba(0,0,0,0.45)",
-    borderRadius: 32,
-    height: 64,
-    justifyContent: "center",
-    width: 64,
-  },
-  playBtn: {
-    alignItems: "center",
-    backgroundColor: C.text,
-    borderRadius: 29,
-    height: 58,
-    justifyContent: "center",
-    width: 58,
-  },
-  playBtnGlyph: { color: C.bg, fontSize: 20, fontWeight: "700" },
-  playGlyph: { color: C.text, fontSize: 26, marginLeft: 4 },
-  quickMarkBar: {
-    alignItems: "center",
+  divider: { backgroundColor: "rgba(255,255,255,0.1)", height: 1 },
+  drawer: {
     backgroundColor: C.panel,
-    borderRadius: 14,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    bottom: 0,
+    gap: 10,
+    left: 0,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    position: "absolute",
+    right: 0,
+  },
+  fill: { flex: 1 },
+  frame: { backgroundColor: "#000", overflow: "hidden", position: "absolute" },
+  grabber: {
+    alignSelf: "center",
+    backgroundColor: "rgba(255,255,255,0.25)",
+    borderRadius: 2,
+    height: 4,
+    marginBottom: 4,
+    width: 40,
+  },
+  hint: { color: C.muted, fontSize: 12, lineHeight: 17 },
+  infoPill: {
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.8)",
+    borderColor: "rgba(255,255,255,0.2)",
+    borderRadius: 16,
+    borderWidth: 1,
+    marginTop: 24,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+  },
+  infoPillText: { color: "rgba(255,255,255,0.8)", fontSize: 12 },
+  infoPillTitle: { color: "#fff", fontSize: 14, fontWeight: "600", marginBottom: 4 },
+  layoutItem: {
+    alignItems: "center",
     flexDirection: "row",
     gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  layoutItemOn: { backgroundColor: "rgba(255,255,255,0.1)" },
+  layoutMenu: {
+    ...shadow,
+    backgroundColor: "rgba(0,0,0,0.95)",
+    borderColor: "rgba(255,255,255,0.2)",
+    borderRadius: 12,
+    borderWidth: 1,
+    marginTop: 8,
+    minWidth: 180,
+    paddingVertical: 6,
+  },
+  layoutPill: {
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.7)",
+    borderColor: "rgba(255,255,255,0.2)",
+    borderRadius: 20,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  recDot: {
-    backgroundColor: "#FF3B30",
-    borderRadius: 6,
-    height: 12,
-    position: "absolute",
-    right: 12,
-    top: 12,
-    width: 12,
-  },
-  recText: { color: "#FF6B6B", fontSize: 18, fontWeight: "700" },
-  recordBar: { alignItems: "center", gap: 8, paddingVertical: 12 },
-  recordBtn: {
+  layoutText: { color: "#fff", fontSize: 13, fontWeight: "600" },
+  loader: { alignItems: "center", backgroundColor: "#000", gap: 14, justifyContent: "center" },
+  loaderTitle: { color: "#fff", fontSize: 17, fontWeight: "700" },
+  media: { height: "100%", left: 0, position: "absolute", top: 0, width: "100%" },
+  muted: { color: C.muted, fontSize: 13 },
+  panelTitle: { color: C.text, fontSize: 16, fontWeight: "700" },
+  pipBorder: { borderColor: "#fff", borderRadius: 12, borderWidth: 2, ...shadow },
+  playBadge: {
     alignItems: "center",
-    backgroundColor: C.accent,
-    borderRadius: 26,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    borderRadius: 36,
+    height: 72,
+    justifyContent: "center",
+    paddingLeft: 4,
+    width: 72,
+  },
+  practicePill: {
+    backgroundColor: "rgba(0,0,0,0.8)",
+    borderColor: "rgba(255,255,255,0.2)",
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    position: "absolute",
+    zIndex: 5,
+  },
+  practicePillText: { color: "#fff", fontSize: 12, fontWeight: "800", marginBottom: 4 },
+  primaryBtn: {
+    alignItems: "center",
+    backgroundColor: C.red,
+    borderRadius: 14,
+    flexDirection: "row",
+    gap: 8,
+    height: 50,
+    justifyContent: "center",
+  },
+  progressFill: { backgroundColor: C.red, height: "100%" },
+  progressTrack: {
+    backgroundColor: "rgba(255,255,255,0.3)",
+    borderRadius: 2,
+    height: 3,
+    overflow: "hidden",
+    width: 100,
+  },
+  rail: { alignItems: "flex-end", gap: 12, position: "absolute" },
+  railBtn: {
+    ...shadow,
+    alignItems: "center",
+    backgroundColor: C.rail,
+    borderRadius: 24,
+    height: 48,
+    justifyContent: "center",
+    width: 48,
+  },
+  railBtnOn: { backgroundColor: C.red },
+  railLabel: { fontSize: 13, fontWeight: "600" },
+  railText: { color: "rgba(255,255,255,0.92)", fontSize: 14, fontWeight: "800" },
+  railWide: {
+    ...shadow,
+    alignItems: "center",
+    backgroundColor: C.rail,
+    borderRadius: 24,
     flexDirection: "row",
     gap: 10,
-    height: 52,
-    justifyContent: "center",
-    paddingHorizontal: 16,
+    height: 48,
+    minWidth: 150,
+    paddingHorizontal: 14,
   },
-  recordDot: { backgroundColor: "#fff", borderRadius: 7, height: 14, width: 14 },
-  recordLabel: { color: "#fff", fontSize: 16, fontWeight: "700" },
-  recordRow: { alignItems: "center", flexDirection: "row", gap: 8 },
+  readyCard: {
+    backgroundColor: "rgba(11,10,18,0.94)",
+    borderColor: "rgba(255,255,255,0.12)",
+    borderRadius: 24,
+    borderWidth: 1,
+    gap: 12,
+    padding: 18,
+    position: "absolute",
+    zIndex: 6,
+  },
+  readyLabel: { color: C.muted, fontSize: 14, fontWeight: "600" },
+  readyRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
+  readyTitle: { color: "#fff", fontSize: 20, fontWeight: "800", textAlign: "center" },
+  recPill: {
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.8)",
+    borderRadius: 20,
+    flexDirection: "row",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    position: "absolute",
+    zIndex: 5,
+  },
+  recPillDot: { backgroundColor: "#FF3B30", borderRadius: 6, height: 12, width: 12 },
+  recPillText: { color: "#fff", fontSize: 14, fontVariant: ["tabular-nums"], fontWeight: "800" },
+  recordCta: {
+    alignItems: "center",
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    flexDirection: "row",
+    gap: 8,
+    height: 46,
+    justifyContent: "center",
+  },
+  recordCtaText: { color: "#000", fontSize: 15, fontWeight: "800" },
+  recordDot: { backgroundColor: C.red, borderRadius: 7, height: 14, width: 14 },
+  roundBtn: {
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.6)",
+    borderRadius: 22,
+    height: 44,
+    justifyContent: "center",
+    width: 44,
+  },
   row: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8 },
   rowBetween: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
   saveBox: { gap: 8 },
@@ -1535,39 +1893,91 @@ const styles = StyleSheet.create({
   savedList: { gap: 6 },
   savedRow: { alignItems: "center", flexDirection: "row", gap: 6 },
   savedTime: { color: "rgba(255,255,255,0.75)", fontSize: 12, fontVariant: ["tabular-nums"] },
-  sideLabel: {
-    color: "rgba(255,255,255,0.85)",
-    fontSize: 34,
-    fontWeight: "800",
-    textShadowColor: "rgba(0,0,0,0.6)",
-    textShadowRadius: 6,
-  },
-  sideLabels: {
-    bottom: 10,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    left: 14,
-    position: "absolute",
-    right: 14,
-  },
-  stage: { flex: 1, gap: 6, paddingHorizontal: 8 },
-  stepRow: { gap: 6, paddingVertical: 2 },
-  takesCount: { color: C.text, fontWeight: "700" },
-  timeRow: { alignItems: "center", flexDirection: "row", gap: 8, justifyContent: "space-between" },
-  timeText: { color: C.text, fontSize: 12, fontVariant: ["tabular-nums"] },
-  title: { color: C.text, flex: 1, fontSize: 16, fontWeight: "600", textAlign: "center" },
-  toolRow: { gap: 8, paddingVertical: 2 },
-  topBar: {
+  secondaryBtn: {
     alignItems: "center",
-    flexDirection: "row",
-    gap: 10,
-    height: 48,
-    paddingHorizontal: 12,
-  },
-  transport: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 22,
+    backgroundColor: "rgba(255,255,255,0.12)",
+    borderRadius: 14,
+    height: 50,
     justifyContent: "center",
   },
+  sideFrame: { borderRadius: 8 },
+  sideLabel: {
+    color: "#FFFFFF",
+    fontSize: 52,
+    fontWeight: "900",
+    letterSpacing: 2,
+    position: "absolute",
+    textShadowColor: "rgba(0,0,0,0.75)",
+    textShadowOffset: { height: 2, width: 2 },
+    textShadowRadius: 4,
+  },
+  speedBtn: {
+    alignItems: "center",
+    backgroundColor: "rgba(76,76,76,0.55)",
+    borderRadius: 12,
+    flexDirection: "row",
+    gap: 6,
+    height: 46,
+    justifyContent: "center",
+  },
+  statusPill: {
+    backgroundColor: "rgba(0,0,0,0.65)",
+    borderRadius: 18,
+    flexShrink: 1,
+    marginHorizontal: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  statusText: { color: "#fff", fontSize: 13, fontWeight: "700" },
+  stepChip: {
+    alignItems: "center",
+    backgroundColor: "rgba(255,255,255,0.15)",
+    borderColor: "rgba(255,255,255,0.3)",
+    borderRadius: 22,
+    borderWidth: 1.5,
+    height: 44,
+    justifyContent: "center",
+    minWidth: 44,
+    paddingHorizontal: 14,
+  },
+  stepChipOn: { backgroundColor: C.red, borderColor: C.red },
+  stepChipText: { color: "rgba(255,255,255,0.92)", fontSize: 16, fontWeight: "600" },
+  stepRow: { gap: 8, paddingVertical: 4 },
+  stopBtn: {
+    alignItems: "center",
+    backgroundColor: "rgba(255,255,255,0.2)",
+    borderColor: "#fff",
+    borderRadius: 34,
+    borderWidth: 3,
+    height: 68,
+    justifyContent: "center",
+    width: 68,
+  },
+  stopSquare: { backgroundColor: "#fff", borderRadius: 4, height: 24, width: 24 },
+  stopWrap: { alignSelf: "center", position: "absolute", zIndex: 5 },
+  takesBtn: {
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.6)",
+    borderRadius: 22,
+    flexDirection: "row",
+    gap: 6,
+    height: 44,
+    justifyContent: "center",
+    paddingHorizontal: 12,
+  },
+  takesCount: { color: C.text, fontWeight: "800" },
+  topRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    position: "absolute",
+  },
+  trimRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
+  valuePill: {
+    backgroundColor: C.red,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  valueText: { color: "#fff", fontSize: 14, fontWeight: "700" },
 })

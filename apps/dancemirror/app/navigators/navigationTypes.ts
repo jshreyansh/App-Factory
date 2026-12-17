@@ -8,7 +8,14 @@ export type AppStackParamList = {
   Home: undefined
   SignIn: undefined
   Paywall: undefined
-  Practice: { sessionId: string; step?: number; abStart?: number; abEnd?: number }
+  Practice: {
+    sessionId: string
+    step?: number
+    abStart?: number
+    abEnd?: number
+    /** Set by Compare's Retake: open the ready card straight away. */
+    retake?: number
+  }
   Review: { sessionId: string; takeId?: string }
   Settings: undefined
 }
