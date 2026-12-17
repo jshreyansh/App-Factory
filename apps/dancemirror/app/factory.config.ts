@@ -35,7 +35,7 @@ export const factoryConfig = {
     /** How long launch may wait for a fresh update before opening the app as it is. */
     launchWaitMs: 2500,
     /** Shown for a moment while the app restarts into an update; match the splash. */
-    reloadScreen: { backgroundColor: "#FFFFFF" },
+    reloadScreen: { backgroundColor: "#191015" },
   } satisfies OtaConfig,
 
   /** Crash reports and analytics: see packages/telemetry/README.md. Off until the keys are set. */
@@ -46,9 +46,9 @@ export const factoryConfig = {
     posthogHost: env.posthogHost,
   } satisfies TelemetryConfig,
 
-  /** Apple requires these links on subscription paywalls. Replace before release. */
+  /** Apple requires these links on paywalls. The privacy page is site/dancemirror, served by GitHub Pages from main. */
   links: {
     terms: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/",
-    privacy: "https://example.com/privacy",
+    privacy: "https://jshreyansh.github.io/App-Factory/dancemirror/privacy/",
   },
 }
