@@ -2,11 +2,13 @@ import { FC, useMemo, useState } from "react"
 import { useWindowDimensions, View, StyleSheet } from "react-native"
 import { LinearGradient } from "expo-linear-gradient"
 import { useEntitlement } from "@app-factory/paywall"
+import { track } from "@app-factory/telemetry"
 import {
   Badge,
   BrandGradient,
   Icon,
   IconButton,
+  type IconName,
   PressableScale,
   Screen,
   Segmented,
@@ -47,6 +49,7 @@ export const HomeScreen: FC<HomeScreenProps> = function HomeScreen({ navigation 
   // Every template opens, Pro ones too, so people can try a look with their own photos.
   // Saving a Pro look is what asks for Pro (in the editor's Export).
   function open(template: Template) {
+    track("template_opened", { template: template.id, pro: template.pro })
     navigation.navigate("Editor", { templateId: template.id })
   }
 
@@ -54,7 +57,7 @@ export const HomeScreen: FC<HomeScreenProps> = function HomeScreen({ navigation 
     <Screen scroll contentClassName="gap-5 pt-2">
       <View className="flex-row items-center justify-between">
         <Text variant="title" className="text-[36px] leading-[40px]" testID="home-heading">
-          Seamly
+          Fotodrop
         </Text>
         <View className="flex-row items-center gap-2">
           {!isActive ? (
@@ -84,8 +87,25 @@ export const HomeScreen: FC<HomeScreenProps> = function HomeScreen({ navigation 
       </View>
 
       <Text variant="body" tone="muted" className="-mt-3">
-        Pick a look. Your photos flow across every slide.
+        Drop your photos in. Leave with a carousel.
       </Text>
+
+      <View className="flex-row gap-3">
+        <StartTile
+          testID="start-dump"
+          icon="stack"
+          title="Photo dump"
+          detail="Pick a pile, see every way to post it"
+          onPress={() => navigation.navigate("Dump")}
+        />
+        <StartTile
+          testID="start-collage"
+          icon="grid"
+          title="Collage"
+          detail="Grids with spacing, corners and colour"
+          onPress={() => navigation.navigate("Dump", { style: "grid" })}
+        />
+      </View>
 
       <RecapCard
         width={contentWidth}
@@ -199,7 +219,7 @@ function RecapCard({ width, onPress }: { width: number; onPress: () => void }) {
               Your 2026 recap
             </Text>
             <Text variant="caption" className="text-white/75">
-              Pick up to 14 photos. Seamly lays out your year across 5 slides.
+              Pick up to 14 photos. Fotodrop lays out your year across 5 slides.
             </Text>
           </View>
           <View className="size-10 items-center justify-center rounded-full bg-white">
@@ -214,13 +234,49 @@ function RecapCard({ width, onPress }: { width: number; onPress: () => void }) {
   )
 }
 
+function StartTile({
+  icon,
+  title,
+  detail,
+  onPress,
+  testID,
+}: {
+  icon: IconName
+  title: string
+  detail: string
+  onPress: () => void
+  testID: string
+}) {
+  return (
+    <PressableScale
+      testID={testID}
+      accessibilityLabel={title}
+      onPress={onPress}
+      scaleTo={0.97}
+      className="flex-1"
+    >
+      <View className="h-[132px] justify-between rounded-[24px] bg-surface p-4 shadow-surface">
+        <View className="size-10 items-center justify-center rounded-2xl bg-brand-soft">
+          <Icon name={icon} size={20} tone="brand" weight="medium" />
+        </View>
+        <View className="gap-0.5">
+          <Text variant="subheading">{title}</Text>
+          <Text variant="caption" tone="muted" numberOfLines={2}>
+            {detail}
+          </Text>
+        </View>
+      </View>
+    </PressableScale>
+  )
+}
+
 function ProNudge({ onPress }: { onPress: () => void }) {
   return (
     <PressableScale
       testID="pro-nudge"
       onPress={onPress}
       className="mt-5"
-      accessibilityLabel="See Seamly Pro"
+      accessibilityLabel="See Fotodrop Pro"
     >
       <View className="flex-row items-center gap-3.5 rounded-3xl bg-brand-soft p-4">
         <View className="size-11 items-center justify-center overflow-hidden rounded-2xl">

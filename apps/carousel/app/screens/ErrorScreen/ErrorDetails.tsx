@@ -27,7 +27,7 @@ export function ErrorDetails(props: ErrorDetailsProps) {
       <View style={styles.top}>
         <Text style={styles.title}>Something went wrong</Text>
         <Text style={styles.body}>
-          Seamly hit a problem and stopped this screen. Your saved posts are safe. Tap below to
+          Fotodrop hit a problem and stopped this screen. Your saved posts are safe. Tap below to
           start again.
         </Text>
       </View>

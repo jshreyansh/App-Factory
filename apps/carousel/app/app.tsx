@@ -24,6 +24,7 @@ import { useFonts } from "expo-font"
 import * as Linking from "expo-linking"
 import { AuthProvider, useAuth } from "@app-factory/auth"
 import { PaywallProvider, usePurchasesUser } from "@app-factory/paywall"
+import { initTelemetry, useTelemetryUser } from "@app-factory/telemetry"
 import { UIProvider } from "@app-factory/ui"
 import { OtaUpdates } from "@app-factory/updates"
 import { KeyboardProvider } from "react-native-keyboard-controller"
@@ -43,6 +44,9 @@ import * as storage from "./utils/storage"
 
 export const NAVIGATION_PERSISTENCE_KEY = "NAVIGATION_STATE"
 
+// Crash reports and analytics start before the first render, so a launch crash is caught too.
+initTelemetry(factoryConfig.telemetry)
+
 // Web linking configuration
 const prefix = Linking.createURL("/")
 const config = {
@@ -50,16 +54,18 @@ const config = {
     Onboarding: "welcome",
     Home: "",
     Editor: "edit/:templateId",
+    Dump: "dump",
     Settings: "settings",
     SignIn: "sign-in",
     Paywall: "pro",
   },
 }
 
-/** Ties RevenueCat purchases to the signed-in Supabase user, so they follow the user. */
+/** Ties RevenueCat purchases, crash reports and analytics to the signed-in Supabase user. */
 function PurchasesIdentity() {
   const { user } = useAuth()
   usePurchasesUser(user?.id)
+  useTelemetryUser(user?.id)
   return null
 }
 

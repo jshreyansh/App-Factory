@@ -9,13 +9,12 @@ import {
   StyleSheet,
 } from "react-native"
 import { useEntitlement } from "@app-factory/paywall"
+import { captureError, track } from "@app-factory/telemetry"
 import {
   Button,
   DockSheet,
   Icon,
   IconButton,
-  Input,
-  Label,
   PressableScale,
   ProgressBar,
   Screen,
@@ -23,7 +22,6 @@ import {
   Sheet,
   StepDots,
   Text,
-  TextField,
   TopBar,
   cn,
   enterFade,
@@ -35,21 +33,42 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { captureRef } from "react-native-view-shot"
 
 import { CarouselSlide, FONT_FAMILY, type StickerControls } from "@/carousel/CarouselSlide"
-import { buildLayout, FRAMES, MAX_SLIDES, slideRange, type FrameStyle } from "@/carousel/layout"
+import {
+  COLLAGE_STYLES,
+  DUMP_PICK_LIMIT,
+  setSlideLayout,
+  setSlidePhotos,
+  type CollageStyle,
+} from "@/carousel/collage"
+import { fontInfo } from "@/carousel/fonts"
+import { useHistory } from "@/carousel/history"
+import { FRAMES, MAX_SLIDES, slideRange, type FrameStyle } from "@/carousel/layout"
+import { isProLook } from "@/carousel/looks"
 import { pickPhotos } from "@/carousel/pickPhotos"
 import { screenshotMode } from "@/carousel/preview"
 import {
   addSticker,
+  addText,
   EXPORT_WIDTH,
   exportSize,
+  leftoverPhotos,
+  newCollageProject,
   newProject,
+  projectLayout,
+  removePlacedText,
   removeSticker,
-  replacePhoto,
+  replaceSlot as replaceSlotIn,
+  restyleProject,
   setSlideCount,
-  shufflePhotos,
+  shuffleProject,
   SLIDE_HEIGHT,
   SLIDE_SHAPES,
+  styleText,
+  swapSlots,
+  updateCollage,
+  updatePlacedText,
   updateSticker,
+  fitLeftovers,
   withPicked,
   type Project,
   type SlideShape,
@@ -61,9 +80,11 @@ import { STORY, StoryCard } from "@/carousel/StoryCard"
 import { getTemplate, photoSlots, textElements, type Template } from "@/carousel/templates"
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
+import { CollagePanel, LooksPanel, TextPanel } from "./editor/panels"
+
 interface EditorScreenProps extends AppStackScreenProps<"Editor"> {}
 
-type Tool = "photos" | "stickers" | "layout" | "colour" | "text"
+type Tool = "photos" | "looks" | "layout" | "text" | "stickers"
 
 type ExportState =
   | { step: "idle" }
@@ -87,30 +108,72 @@ const SHAPE_INFO: Record<SlideShape, string> = {
   "1:1": "Square",
 }
 
+const TOOLS: { value: Tool; label: string }[] = [
+  { value: "photos", label: "Photos" },
+  { value: "looks", label: "Looks" },
+  { value: "layout", label: "Layout" },
+  { value: "text", label: "Text" },
+  { value: "stickers", label: "Stickers" },
+]
+
+/** What in a project needs Pro to save, in words for the caption under the slides. */
+export function proParts(project: Project, template: Template): string[] {
+  const parts: string[] = []
+  if (project.collage) {
+    const style = COLLAGE_STYLES.find((s) => s.value === project.collage?.style)
+    if (style?.pro) parts.push(`the ${style.label.toLowerCase()} style`)
+  } else if (template.pro) parts.push("this template")
+  if (isProLook(project.look.id)) parts.push("this look")
+  const fonts = Object.values(project.textStyles).some((t) => t.font && fontInfo(t.font).pro)
+  if (fonts) parts.push("a Pro font")
+  return parts
+}
+
 export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navigation, route }) {
   const template = getTemplate(route.params.templateId)
-  const texts = textElements(template)
   const { isActive } = useEntitlement()
   const { width } = useWindowDimensions()
   const { toast } = useToast()
 
-  const [project, setProject] = useState<Project>(() => newProject(template, samplePhotos))
-  const [usingSamples, setUsingSamples] = useState(true)
+  const history = useHistory<Project>(() =>
+    route.params.collage
+      ? newCollageProject(route.params.collage, route.params.photos ?? samplePhotos)
+      : newProject(template, route.params.photos ?? samplePhotos),
+  )
+  const project = history.value
+  const setProject = history.set
+  const [usingSamples, setUsingSamples] = useState(!route.params.photos)
   const [tool, setTool] = useState<Tool>("photos")
   const [page, setPage] = useState(0)
   const [exportState, setExportState] = useState<ExportState>({ step: "idle" })
   const [selectedSticker, setSelectedSticker] = useState<string | null>(null)
+  const [selectedText, setSelectedText] = useState<string | null>(null)
+  const [swapFrom, setSwapFrom] = useState<number | null>(null)
   const [dragging, setDragging] = useState(false)
   const [sharingStory, setSharingStory] = useState(false)
 
-  // What the slides draw: the template at the chosen slide count, framed, with stickers.
+  // What the slides draw: the template or collage at the chosen slide count, framed, with
+  // stickers and text boxes. Photos, words and colours don't change it.
   const layout = useMemo(
-    () => buildLayout(project),
-    // Photos, text and colours don't change the layout.
+    () => projectLayout(project),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [project.templateId, project.slides, project.frame, project.stickers],
+    [
+      project.templateId,
+      project.slides,
+      project.frame,
+      project.stickers,
+      project.collage,
+      project.shape,
+      project.placedTexts,
+      project.textStyles,
+      project.picked.length,
+    ],
   )
   const slots = photoSlots(layout)
+  const texts = useMemo(() => textElements(layout).filter((t) => t.editable !== false), [layout])
+  const isCollage = !!project.collage
+  const title = isCollage ? layout.name : template.name
+  const leftover = leftoverPhotos(project).length
 
   const insets = useSafeAreaInsets()
   const [bodyHeight, setBodyHeight] = useState(0)
@@ -130,15 +193,11 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
     Math.max(bodyHeight - 16, TRAY_RESTING_MIN),
   ]
   const watermark = !isActive
-  const proLocked = template.pro && !isActive
-
-  const update = useCallback(
-    (change: Partial<Project>) => setProject((p) => ({ ...p, ...change })),
-    [],
-  )
+  const proNeeded = proParts(project, template)
+  const proLocked = proNeeded.length > 0 && !isActive
 
   async function addPhotos() {
-    const picked = await pickPhotos(slots)
+    const picked = await pickPhotos(isCollage ? DUMP_PICK_LIMIT : slots)
     if (picked.length === 0) return
     haptics.success()
     setProject((p) => withPicked(p, picked))
@@ -152,32 +211,52 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const selected = selectedSticker ?? selectedText
   const stickerControls = useMemo<StickerControls>(
     () => ({
-      selected: selectedSticker,
+      selected,
       onSelect: (id) => {
-        setSelectedSticker(id)
-        setTool("stickers")
+        if (project.stickers.some((s) => s.id === id)) {
+          setSelectedSticker(id)
+          setSelectedText(null)
+          setTool("stickers")
+        } else {
+          setSelectedText(id)
+          setSelectedSticker(null)
+          setTool("text")
+        }
       },
       onMove: (id, dx, dy) =>
         setProject((p) =>
-          updateSticker(p, id, (s) => ({
-            x: Math.min(Math.max(s.x + dx, -s.w / 2), p.slides - s.w / 2),
-            y: Math.min(Math.max(s.y + dy, -0.1), 0.95),
-          })),
+          p.stickers.some((s) => s.id === id)
+            ? updateSticker(p, id, (s) => ({
+                x: Math.min(Math.max(s.x + dx, -s.w / 2), p.slides - s.w / 2),
+                y: Math.min(Math.max(s.y + dy, -0.1), 0.95),
+              }))
+            : updatePlacedText(p, id, (t) => ({
+                x: Math.min(Math.max(t.x + dx, -t.w / 2), p.slides - t.w / 2),
+                y: Math.min(Math.max(t.y + dy, -0.05), 0.95),
+              })),
         ),
       onDragging: setDragging,
     }),
-    [selectedSticker],
+    [selected, project.stickers, setProject],
   )
 
   function placeSticker(kind: StickerKind) {
     haptics.tap()
-    setProject((p) => {
-      const next = addSticker(p, kind, page)
-      setSelectedSticker(next.stickers[next.stickers.length - 1].id)
-      return next
-    })
+    const next = addSticker(project, kind, page)
+    setProject(() => next)
+    setSelectedSticker(next.stickers[next.stickers.length - 1].id)
+    setSelectedText(null)
+  }
+
+  function placeText() {
+    haptics.tap()
+    const next = addText(project, page)
+    setProject(() => next)
+    setSelectedText(next.placedTexts[next.placedTexts.length - 1].id)
+    setSelectedSticker(null)
   }
 
   async function shareStory() {
@@ -194,12 +273,36 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
     setSharingStory(true)
   }
 
-  const replaceSlot = useCallback(async (slot: number) => {
-    const [photo] = await pickPhotos(1)
-    if (!photo) return
-    haptics.tap()
-    setProject((p) => ({ ...p, photos: replacePhoto(p.photos, slot, photo) }))
-    setUsingSamples(false)
+  const replaceSlot = useCallback(
+    async (slot: number) => {
+      const [photo] = await pickPhotos(1)
+      if (!photo) return
+      haptics.tap()
+      setProject((p) => replaceSlotIn(p, slot, photo))
+      setUsingSamples(false)
+    },
+    [setProject],
+  )
+
+  /** A tap on a photo: swaps it with the held one, or picks a new photo for it. */
+  const pressPhoto = useCallback(
+    (slot: number) => {
+      if (swapFrom === null) {
+        replaceSlot(slot)
+        return
+      }
+      if (slot !== swapFrom) {
+        haptics.success()
+        setProject((p) => swapSlots(p, swapFrom, slot))
+      }
+      setSwapFrom(null)
+    },
+    [swapFrom, replaceSlot, setProject],
+  )
+
+  const holdPhoto = useCallback((slot: number) => {
+    haptics.select()
+    setSwapFrom(slot)
   }, [])
 
   function startExport() {
@@ -217,13 +320,14 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
     setExportState({ step: "rendering", done: 0 })
   }
 
-  const tools = [
-    { value: "photos" as const, label: "Photos" },
-    { value: "stickers" as const, label: "Stickers" },
-    { value: "layout" as const, label: "Layout" },
-    { value: "colour" as const, label: "Colour" },
-    ...(texts.length > 0 ? [{ value: "text" as const, label: "Text" }] : []),
-  ]
+  const caption =
+    swapFrom !== null
+      ? "Now tap the photo to swap it with. Tap it again to cancel."
+      : proLocked
+        ? `Try it free: ${proNeeded.join(", ")} needs Pro to save.`
+        : tool === "stickers" || tool === "text"
+          ? "Drag stickers and text anywhere, even across slides."
+          : "Tap a photo to change it, or hold one to swap."
 
   return (
     <Screen
@@ -238,9 +342,18 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
               onProgress={(done) => setExportState({ step: "rendering", done })}
               onDone={(count) => {
                 haptics.success()
+                track("export_done", {
+                  slides: count,
+                  kind: project.collage?.style ?? project.templateId,
+                  look: project.look.id,
+                  pro: isActive,
+                  watermark,
+                })
                 setExportState({ step: "done", count })
               }}
               onFail={(message) => {
+                track("export_failed", { kind: project.collage?.style ?? project.templateId })
+                captureError(new Error(`Export failed: ${message}`))
                 haptics.error()
                 setExportState({ step: "failed", message })
               }}
@@ -288,16 +401,44 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
       }
       header={
         <TopBar
-          title={template.name}
+          title={title}
           onBack={() => navigation.goBack()}
           right={
-            <Button
-              testID="export-button"
-              label="Export"
-              size="sm"
-              icon={proLocked ? "crown" : "download"}
-              onPress={startExport}
-            />
+            <View className="flex-row items-center gap-1.5">
+              <IconButton
+                icon="undo"
+                size="sm"
+                variant="ghost"
+                testID="undo"
+                accessibilityLabel="Undo"
+                disabled={!history.canUndo}
+                className={cn(!history.canUndo && "opacity-30")}
+                onPress={() => {
+                  haptics.tap()
+                  history.undo()
+                }}
+              />
+              <IconButton
+                icon="redo"
+                size="sm"
+                variant="ghost"
+                testID="redo"
+                accessibilityLabel="Redo"
+                disabled={!history.canRedo}
+                className={cn(!history.canRedo && "opacity-30")}
+                onPress={() => {
+                  haptics.tap()
+                  history.redo()
+                }}
+              />
+              <Button
+                testID="export-button"
+                label="Export"
+                size="sm"
+                icon={proLocked ? "crown" : "download"}
+                onPress={startExport}
+              />
+            </View>
           }
         />
       }
@@ -334,7 +475,9 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
                   index={i}
                   width={previewWidth}
                   watermark={watermark}
-                  onPressPhoto={replaceSlot}
+                  onPressPhoto={pressPhoto}
+                  onLongPressPhoto={holdPhoto}
+                  swapFrom={swapFrom}
                   stickerControls={stickerControls}
                 />
               </View>
@@ -343,12 +486,14 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
 
           <View className="items-center gap-2 px-5">
             <StepDots count={layout.slides} index={Math.min(page, layout.slides - 1)} />
-            <Text variant="caption" tone="muted" className="text-center" numberOfLines={1}>
-              {proLocked
-                ? "Pro look: try it free. Saving it needs Pro."
-                : tool === "stickers"
-                  ? "Drag stickers anywhere, even across slides."
-                  : "Swipe to preview. Tap a photo to swap it."}
+            <Text
+              variant="caption"
+              tone="muted"
+              className="text-center"
+              numberOfLines={1}
+              testID="editor-caption"
+            >
+              {caption}
             </Text>
           </View>
         </View>
@@ -360,26 +505,39 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
             index={trayIndex}
             onIndexChange={setTrayIndex}
             bottomInset={insets.bottom}
-            header={<Segmented<Tool> value={tool} onChange={setTool} items={tools} />}
+            header={<Segmented<Tool> value={tool} onChange={setTool} items={TOOLS} />}
           >
             <Animated.View key={tool} entering={enterFade}>
               {tool === "photos" ? (
                 <PhotosPanel
-                  slots={slots}
-                  photos={project.photos}
+                  slots={isCollage ? project.picked.length : slots}
+                  photos={isCollage ? project.picked : project.photos}
                   usingSamples={usingSamples}
+                  collage={isCollage}
+                  swapFrom={swapFrom}
                   onAdd={addPhotos}
-                  onReplace={replaceSlot}
+                  onPress={pressPhoto}
+                  onHold={holdPhoto}
                   onShuffle={() => {
                     haptics.tap()
-                    setProject((p) => ({ ...p, photos: shufflePhotos(p.photos) }))
+                    setProject(shuffleProject)
                   }}
+                />
+              ) : null}
+              {tool === "looks" ? (
+                <LooksPanel
+                  look={project.look}
+                  photo={project.photos[0]}
+                  onPick={(id) => setProject((p) => ({ ...p, look: { id, intensity: 1 } }))}
+                  onIntensity={(intensity) =>
+                    setProject((p) => ({ ...p, look: { ...p.look, intensity } }), "look-strength")
+                  }
                 />
               ) : null}
               {tool === "stickers" ? (
                 <StickersPanel
                   frame={project.frame}
-                  onFrame={(frame) => update({ frame })}
+                  onFrame={(frame) => setProject((p) => ({ ...p, frame }))}
                   selected={project.stickers.find((s) => s.id === selectedSticker) ?? null}
                   onAdd={placeSticker}
                   onResize={(factor) =>
@@ -405,7 +563,45 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
                   onDeselect={() => setSelectedSticker(null)}
                 />
               ) : null}
-              {tool === "layout" ? (
+              {tool === "layout" && project.collage ? (
+                <View className="gap-6">
+                  <CollagePanel
+                    spec={project.collage}
+                    page={page}
+                    photoCount={project.picked.length}
+                    leftover={leftover}
+                    swatch={project.swatch}
+                    onStyle={(style: CollageStyle) => setProject((p) => restyleProject(p, style))}
+                    onSlidePhotos={(slide, n) =>
+                      setProject((p) => updateCollage(p, (c) => setSlidePhotos(c, slide, n)))
+                    }
+                    onSlideLayout={(slide, id) =>
+                      setProject((p) => updateCollage(p, (c) => setSlideLayout(c, slide, id)))
+                    }
+                    onSlides={(n) => {
+                      haptics.select()
+                      setProject((p) => setSlideCount(p, n))
+                    }}
+                    onAdjust={(change) =>
+                      setProject(
+                        (p) =>
+                          updateCollage(p, (c) => ({ ...c, adjust: { ...c.adjust, ...change } })),
+                        `adjust-${Object.keys(change)[0]}`,
+                      )
+                    }
+                    onSwatch={(swatch) => setProject((p) => ({ ...p, swatch }))}
+                    onUseLeftovers={() => {
+                      haptics.success()
+                      setProject(fitLeftovers)
+                    }}
+                  />
+                  <ShapePanel
+                    shape={project.shape}
+                    onPick={(shape) => setProject((p) => ({ ...p, shape }))}
+                  />
+                </View>
+              ) : null}
+              {tool === "layout" && !project.collage ? (
                 <View className="gap-6">
                   <SlideCountRow
                     value={project.slides}
@@ -416,33 +612,36 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
                       setProject((p) => setSlideCount(p, n))
                     }}
                   />
-                  <ShapePanel shape={project.shape} onPick={(shape) => update({ shape })} />
+                  <ColourPanel
+                    template={template}
+                    swatch={project.swatch}
+                    onPick={(swatch) => setProject((p) => ({ ...p, swatch }))}
+                  />
+                  <ShapePanel
+                    shape={project.shape}
+                    onPick={(shape) => setProject((p) => ({ ...p, shape }))}
+                  />
                 </View>
-              ) : null}
-              {tool === "colour" ? (
-                <ColourPanel
-                  template={template}
-                  swatch={project.swatch}
-                  onPick={(swatch) => update({ swatch })}
-                />
               ) : null}
               {tool === "text" ? (
-                <View className="gap-4">
-                  {texts.map((t) => (
-                    <TextField key={t.id}>
-                      <Label>{t.id.charAt(0).toUpperCase() + t.id.slice(1)}</Label>
-                      <Input
-                        value={project.texts[t.id] ?? ""}
-                        onChangeText={(value) =>
-                          setProject((p) => ({ ...p, texts: { ...p.texts, [t.id]: value } }))
-                        }
-                        multiline={t.default.includes("\n")}
-                        onFocus={() => setTrayIndex(2)}
-                        placeholder={t.default}
-                      />
-                    </TextField>
-                  ))}
-                </View>
+                <TextPanel
+                  texts={texts}
+                  values={project.texts}
+                  styles={project.textStyles}
+                  selected={selectedText}
+                  onSelect={setSelectedText}
+                  onChangeText={(id, value) =>
+                    setProject((p) => ({ ...p, texts: { ...p.texts, [id]: value } }), `text-${id}`)
+                  }
+                  onStyle={(id, change) => setProject((p) => styleText(p, id, change))}
+                  onAdd={placeText}
+                  onRemove={(id) => {
+                    haptics.tap()
+                    setProject((p) => removePlacedText(p, id))
+                    setSelectedText(null)
+                  }}
+                  onFocusInput={() => setTrayIndex(2)}
+                />
               ) : null}
             </Animated.View>
           </DockSheet>
@@ -456,15 +655,21 @@ function PhotosPanel({
   slots,
   photos,
   usingSamples,
+  collage,
+  swapFrom,
   onAdd,
-  onReplace,
+  onPress,
+  onHold,
   onShuffle,
 }: {
   slots: number
   photos: Project["photos"]
   usingSamples: boolean
+  collage: boolean
+  swapFrom: number | null
   onAdd: () => void
-  onReplace: (slot: number) => void
+  onPress: (slot: number) => void
+  onHold: (slot: number) => void
   onShuffle: () => void
 }) {
   if (usingSamples) {
@@ -477,7 +682,9 @@ function PhotosPanel({
           <View className="items-center gap-1">
             <Text variant="subheading">Add your photos</Text>
             <Text variant="caption" tone="muted" align="center">
-              Pick up to {slots}. They flow across the slides in the order you choose them.
+              {collage
+                ? `Pick up to ${DUMP_PICK_LIMIT}. The slides make room for them in the order you choose.`
+                : `Pick up to ${slots}. They flow across the slides in the order you choose them.`}
             </Text>
           </View>
           <Text variant="overline" tone="muted" className="text-[10px]">
@@ -498,10 +705,17 @@ function PhotosPanel({
           <PressableScale
             key={i}
             testID={`photo-slot-${i}`}
-            accessibilityLabel={`Replace photo ${i + 1}`}
-            onPress={() => onReplace(i)}
+            accessibilityLabel={`Photo ${i + 1}, tap to change, hold to swap`}
+            onPress={() => onPress(i)}
+            onLongPress={() => onHold(i)}
+            delayLongPress={350}
           >
-            <View className="h-[88px] w-[70px] overflow-hidden rounded-2xl bg-default">
+            <View
+              className={cn(
+                "h-[88px] w-[70px] overflow-hidden rounded-2xl border-2 bg-default",
+                swapFrom === i ? "border-foreground" : "border-transparent",
+              )}
+            >
               <Image source={photo} style={styles.fill} resizeMode="cover" />
               <View className="absolute bottom-1.5 left-1.5 size-5 items-center justify-center rounded-full bg-black/55">
                 <Text
@@ -1026,7 +1240,7 @@ function ExportStage({
       if (cancelled) return
       if (result === "saved") onDone(uris.length)
       else if (result === "denied")
-        onFail("Seamly needs permission to add photos. You can allow it in Settings.")
+        onFail("Fotodrop needs permission to add photos. You can allow it in Settings.")
       else onFail("Saving to Photos isn't available here.")
     }
     run().catch((e: Error) => !cancelled && onFail(e.message))

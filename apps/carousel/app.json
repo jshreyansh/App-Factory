@@ -1,5 +1,5 @@
 {
-  "name": "Seamly",
+  "name": "Fotodrop",
   "slug": "carousel",
   "scheme": "carousel",
   "version": "1.0.0",
@@ -80,7 +80,7 @@
     [
       "expo-image-picker",
       {
-        "photosPermission": "Seamly uses the photos you pick to build your carousel.",
+        "photosPermission": "Fotodrop uses the photos you pick to build your carousel.",
         "cameraPermission": false,
         "microphonePermission": false
       }
@@ -88,8 +88,8 @@
     [
       "expo-media-library",
       {
-        "photosPermission": "Seamly uses the photos you pick to build your carousel.",
-        "savePhotosPermission": "Seamly saves your finished slides to Photos so you can post them.",
+        "photosPermission": "Fotodrop uses the photos you pick to build your carousel.",
+        "savePhotosPermission": "Fotodrop saves your finished slides to Photos so you can post them.",
         "isAccessMediaLocationEnabled": false,
         "granularPermissions": [
           "photo"

@@ -1,5 +1,5 @@
 /**
- * Seamly's screens. First launch shows Onboarding, then Home (the template gallery).
+ * Fotodrop's screens. First launch shows Onboarding, then Home (the template gallery).
  * SignIn and Paywall come from the shared auth and paywall packages.
  */
 import { useAuth } from "@app-factory/auth"
@@ -9,6 +9,7 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack"
 import { hasOnboarded } from "@/carousel/onboarding"
 import Config from "@/config"
 import { factoryConfig } from "@/factory.config"
+import { DumpScreen } from "@/screens/DumpScreen"
 import { EditorScreen } from "@/screens/EditorScreen"
 import { ErrorBoundary } from "@/screens/ErrorScreen/ErrorBoundary"
 import { HomeScreen } from "@/screens/HomeScreen"
@@ -57,6 +58,7 @@ const AppStack = () => {
           <Stack.Screen name="Onboarding" component={OnboardingScreen} />
           <Stack.Screen name="Home" component={HomeScreen} />
           <Stack.Screen name="Editor" component={EditorScreen} />
+          <Stack.Screen name="Dump" component={DumpScreen} />
           <Stack.Screen name="Settings" component={SettingsScreen} />
           <Stack.Screen
             name="SignIn"

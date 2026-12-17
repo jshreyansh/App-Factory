@@ -1,15 +1,23 @@
 import {
   addSticker,
+  addText,
   exportSize,
   fillSlots,
+  fitLeftovers,
+  leftoverPhotos,
+  newCollageProject,
   newProject,
+  projectLayout,
+  removePlacedText,
   removeSticker,
   replacePhoto,
   setSlideCount,
   shufflePhotos,
+  styleText,
+  swapSlots,
   withPicked,
 } from "./project"
-import { getTemplate, photoSlots, RECAP_ID, templates } from "./templates"
+import { getTemplate, photoSlots, RECAP_ID, templates, textElements } from "./templates"
 
 const a = { uri: "a" }
 const b = { uri: "b" }
@@ -97,4 +105,54 @@ describe("templates", () => {
       expect(t.swatches.length).toBeGreaterThan(0)
     },
   )
+})
+
+describe("collage projects", () => {
+  const pics = Array.from({ length: 9 }, (_, i) => ({ uri: `p${i}` }))
+
+  it("fills a collage from the picked photos in order", () => {
+    const p = newCollageProject("grid", pics)
+    expect(p.photos.slice(0, 9)).toEqual(pics)
+    expect(p.slides).toBe(projectLayout(p).slides)
+  })
+
+  it("swaps two photos in a collage by changing the picked order", () => {
+    const p = swapSlots(newCollageProject("grid", pics), 0, 3)
+    expect(p.photos[0]).toEqual(pics[3])
+    expect(p.photos[3]).toEqual(pics[0])
+  })
+
+  it("counts the photos a style leaves over and fits them back in a grid", () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ uri: `m${i}` }))
+    expect(leftoverPhotos(newCollageProject("film", many))).toHaveLength(10)
+    const grid = newCollageProject("grid", many)
+    const tight = setSlideCount(grid, 3)
+    expect(leftoverPhotos(tight).length).toBeGreaterThan(0)
+    expect(leftoverPhotos(fitLeftovers(tight)).length).toBeLessThan(leftoverPhotos(tight).length)
+  })
+
+  it("respreads a grid when new photos are picked", () => {
+    const p = withPicked(newCollageProject("grid", pics), pics.slice(0, 3))
+    expect(p.collage?.counts.reduce((a, b) => a + b, 0)).toBe(3)
+  })
+
+  it("gives a new text box default words and removes it again", () => {
+    const p = addText(newCollageProject("film", pics), 1)
+    const id = p.placedTexts[0].id
+    expect(p.texts[id]).toBe("your text")
+    expect(textElements(projectLayout(p)).some((t) => t.id === id && t.placed)).toBe(true)
+    const q = removePlacedText(styleText(p, id, { font: "caveat" }), id)
+    expect(q.placedTexts).toEqual([])
+    expect(q.textStyles[id]).toBeUndefined()
+  })
+
+  it("draws a text's chosen font and size", () => {
+    const p = styleText(newCollageProject("editorial", pics), "title", { font: "abril", scale: 2 })
+    const title = textElements(projectLayout(p)).find((t) => t.id === "title")
+    const plain = textElements(projectLayout(newCollageProject("editorial", pics))).find(
+      (t) => t.id === "title",
+    )
+    expect(title?.font).toBe("abril")
+    expect(title!.size).toBeCloseTo(plain!.size * 2)
+  })
 })

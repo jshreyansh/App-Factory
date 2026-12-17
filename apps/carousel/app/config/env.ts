@@ -13,4 +13,7 @@ export const env = {
   revenueCatAndroidKey: process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY,
   revenueCatEntitlementId: process.env.EXPO_PUBLIC_REVENUECAT_ENTITLEMENT_ID || "pro",
   devUnlock: process.env.EXPO_PUBLIC_DEV_UNLOCK === "true",
+  sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
+  posthogKey: process.env.EXPO_PUBLIC_POSTHOG_KEY,
+  posthogHost: process.env.EXPO_PUBLIC_POSTHOG_HOST,
 }

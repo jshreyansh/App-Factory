@@ -1,4 +1,5 @@
 import { Component, ErrorInfo, ReactNode } from "react"
+import { captureError } from "@app-factory/telemetry"
 
 import { ErrorDetails } from "./ErrorDetails"
 
@@ -39,9 +40,8 @@ export class ErrorBoundary extends Component<Props, State> {
     // Keep the component stack for the error screen.
     this.setState({ error, errorInfo })
 
-    // You can also log error messages to an error reporting service here
-    // This is a great place to put BugSnag, Sentry, crashlytics, etc:
-    // reportCrash(error)
+    // Send it to crash reports (does nothing until a Sentry DSN is set).
+    captureError(error, { componentStack: errorInfo.componentStack ?? undefined })
   }
 
   // Reset the error back to null

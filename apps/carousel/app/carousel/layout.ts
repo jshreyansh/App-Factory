@@ -1,3 +1,5 @@
+import { collageTemplate, photosUsed, type CollageSpec } from "./collage"
+import type { FontKey } from "./fonts"
 import type { StickerKind } from "./stickerInfo"
 import {
   getTemplate,
@@ -6,6 +8,7 @@ import {
   type PhotoElement,
   type StickerElement,
   type Template,
+  type TextElement,
 } from "./templates"
 
 /** Instagram allows more, but 10 keeps a post easy to make and to swipe. */
@@ -115,19 +118,92 @@ export function stickerElement(s: PlacedSticker): StickerElement {
   return { type: "sticker", id: s.id, kind: s.kind, x: s.x, y: s.y, w: s.w, rotate: s.rotate }
 }
 
+/** How the user restyled a piece of text: any of these left out keeps the template's own. */
+export interface TextStyleChoice {
+  font?: FontKey
+  color?: string
+  /** Size relative to the template's, 0.5 to 2 */
+  scale?: number
+  align?: "left" | "center" | "right"
+}
+
+/** Text the user added. Position and width are in slide units, like template elements. */
+export interface PlacedText {
+  id: string
+  x: number
+  y: number
+  w: number
+  /** Font size, in slide heights */
+  size: number
+  rotate: number
+}
+
 export interface LayoutInput {
   templateId: string
   slides: number
   frame: FrameStyle
   stickers: PlacedSticker[]
+  /** Set for collages and photo dumps, which are built from the photos instead of a template */
+  collage?: CollageSpec
+  /** Height of a slide for every 1 of width */
+  ratio?: number
+  /** How many photos the user picked, which sizes a collage */
+  photoCount?: number
+  textStyles?: Record<string, TextStyleChoice>
+  placedTexts?: PlacedText[]
 }
 
-/** What the slides draw: the template, stretched to the slide count, framed, plus stickers. */
+/** The template a project starts from, before frames, stickers and text changes. */
+export function baseTemplate(project: LayoutInput): Template {
+  if (project.collage) {
+    return collageTemplate(project.collage, project.photoCount ?? 1, project.ratio ?? 1.25)
+  }
+  return expandTemplate(getTemplate(project.templateId), project.slides)
+}
+
+/** Photos a collage shows; the rest of the picked photos are left over. */
+export function collageSlots(project: LayoutInput): number {
+  if (!project.collage) return 0
+  return photosUsed(project.collage, project.photoCount ?? 1)
+}
+
+function placedTextElement(t: PlacedText): TextElement {
+  return {
+    type: "text",
+    id: t.id,
+    default: "",
+    x: t.x,
+    y: t.y,
+    w: t.w,
+    size: t.size,
+    font: "sansBold",
+    align: "center",
+    rotate: t.rotate,
+    placed: true,
+  }
+}
+
+function styleText(el: TextElement, style: TextStyleChoice | undefined): TextElement {
+  if (!style) return el
+  return {
+    ...el,
+    font: style.font ?? el.font,
+    color: style.color ?? el.color,
+    size: el.size * (style.scale ?? 1),
+    align: style.align ?? el.align,
+  }
+}
+
+/**
+ * What the slides draw: the template (or collage) at the chosen slide count, framed, with the
+ * user's text changes, the text they added and their stickers on top.
+ */
 export function buildLayout(project: LayoutInput): Template {
-  const template = applyFrame(
-    expandTemplate(getTemplate(project.templateId), project.slides),
-    project.frame,
+  const template = applyFrame(baseTemplate(project), project.frame)
+  const styles = project.textStyles ?? {}
+  const placed = (project.placedTexts ?? []).map(placedTextElement)
+  const elements = [...template.elements, ...placed].map((el) =>
+    el.type === "text" ? styleText(el, styles[el.id]) : el,
   )
-  if (project.stickers.length === 0) return template
-  return { ...template, elements: [...template.elements, ...project.stickers.map(stickerElement)] }
+  return { ...template, elements: [...elements, ...project.stickers.map(stickerElement)] }
 }

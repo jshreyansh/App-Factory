@@ -14,6 +14,15 @@ export type StickerKind =
   | "squiggle"
   | "arrow"
   | "circle"
+  | "cherry"
+  | "daisy"
+  | "butterfly"
+  | "strawberry"
+  | "disco"
+  | "moon"
+  | "xoxo"
+  | "goodTimes"
+  | "lately"
 
 interface StickerInfo {
   label: string
@@ -37,6 +46,15 @@ export const STICKERS: Record<StickerKind, StickerInfo> = {
   squiggle: { label: "Squiggle", aspect: 0.4, size: 0.3, color: "ink" },
   arrow: { label: "Arrow", aspect: 0.6, size: 0.26, color: "ink" },
   circle: { label: "Circle", aspect: 0.8, size: 0.3, color: "#E5536B" },
+  cherry: { label: "Cherries", aspect: 1, size: 0.16, color: "#D7263D" },
+  daisy: { label: "Daisy", aspect: 1, size: 0.16, color: "#FFFFFF" },
+  butterfly: { label: "Butterfly", aspect: 0.8, size: 0.18, color: "#9FB8E8" },
+  strawberry: { label: "Strawberry", aspect: 1.1, size: 0.14, color: "#E5484D" },
+  disco: { label: "Disco ball", aspect: 1.1, size: 0.18, color: "#C9CDD4" },
+  moon: { label: "Moon", aspect: 1, size: 0.14, color: "#F2D98B" },
+  xoxo: { label: "xoxo", aspect: 0.42, size: 0.26, color: "#E5536B" },
+  goodTimes: { label: "good times", aspect: 0.3, size: 0.36, color: "#2B2622" },
+  lately: { label: "lately", aspect: 0.36, size: 0.28, color: "#F2A7B8" },
 }
 
 export const STICKER_KINDS = Object.keys(STICKERS) as StickerKind[]

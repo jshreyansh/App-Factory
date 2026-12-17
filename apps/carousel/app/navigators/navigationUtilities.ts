@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react"
 import { BackHandler, Linking, Platform } from "react-native"
+import { trackScreen } from "@app-factory/telemetry"
 import {
   NavigationState,
   PartialState,
@@ -133,10 +134,8 @@ export function useNavigationPersistence(storage: Storage, persistenceKey: strin
       const currentRouteName = getActiveRouteName(state)
 
       if (previousRouteName !== currentRouteName) {
-        // track screens.
-        if (__DEV__) {
-          console.log(currentRouteName)
-        }
+        // Screen views go to analytics (does nothing until a PostHog key is set).
+        trackScreen(currentRouteName)
       }
 
       // Save the current route name for later comparison

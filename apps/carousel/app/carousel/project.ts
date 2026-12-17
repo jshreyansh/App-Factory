@@ -1,6 +1,22 @@
 import type { ImageSourcePropType } from "react-native"
 
-import { buildLayout, slideRange, type FrameStyle, type PlacedSticker } from "./layout"
+import {
+  collageSlides,
+  newCollage,
+  photosUsed,
+  setCollageSlides,
+  type CollageSpec,
+  type CollageStyle,
+} from "./collage"
+import {
+  buildLayout,
+  slideRange,
+  type FrameStyle,
+  type PlacedSticker,
+  type PlacedText,
+  type TextStyleChoice,
+} from "./layout"
+import { DEFAULT_LOOK, type LookChoice } from "./looks"
 import { STICKERS, type StickerKind } from "./stickerInfo"
 import { getTemplate, photoSlots, textElements, type Template } from "./templates"
 
@@ -34,6 +50,16 @@ export interface Project {
   picked: PhotoSource[]
   frame: FrameStyle
   stickers: PlacedSticker[]
+  /** Set when the post is a collage or photo dump built from the photos */
+  collage?: CollageSpec
+  /** The look (filter) every photo gets */
+  look: LookChoice
+  /** Font, colour and size changes, by text element id */
+  textStyles: Record<string, TextStyleChoice>
+  /** Text the user added; what it says is in `texts`, under its id */
+  placedTexts: PlacedText[]
+  /** A colour that replaces the swatch background, for collages */
+  background?: string
 }
 
 /**
@@ -56,17 +82,91 @@ export function newProject(template: Template, picked: PhotoSource[]): Project {
     picked,
     frame: "original",
     stickers: [],
+    look: { ...DEFAULT_LOOK },
+    textStyles: {},
+    placedTexts: [],
   }
+}
+
+/** The slide layout of a project, with everything the user changed. */
+export function projectLayout(project: Project): Template {
+  return buildLayout({
+    ...project,
+    ratio: SLIDE_HEIGHT[project.shape],
+    photoCount: Math.max(project.picked.length, project.photos.length, 1),
+  })
+}
+
+/** A collage or photo dump of the picked photos, in a style. */
+export function newCollageProject(style: CollageStyle, picked: PhotoSource[]): Project {
+  const collage = newCollage(style, picked.length)
+  const project: Project = {
+    templateId: "collage",
+    shape: "4:5",
+    swatch: style === "film" ? 1 : 0,
+    photos: [],
+    texts: {},
+    slides: collageSlides(collage, picked.length),
+    picked,
+    frame: "original",
+    stickers: [],
+    collage,
+    look: { ...DEFAULT_LOOK, id: style === "film" ? "film98" : "original" },
+    textStyles: {},
+    placedTexts: [],
+  }
+  return refreshCollage(project)
+}
+
+/**
+ * After a collage changes, recounts its slides, refills its photos from the picked ones in
+ * order and fills in default text for any new text box.
+ */
+export function refreshCollage(project: Project): Project {
+  if (!project.collage) return project
+  const count = Math.max(project.picked.length, 1)
+  const slides = collageSlides(project.collage, count)
+  const next = { ...project, slides }
+  const layout = projectLayout(next)
+  const defaults = Object.fromEntries(textElements(layout).map((t) => [t.id, t.default]))
+  return {
+    ...next,
+    photos: fillSlots(project.picked, photoSlots(layout)),
+    texts: { ...defaults, ...project.texts },
+  }
+}
+
+/** The picked photos a collage has no room for. */
+export function leftoverPhotos(project: Project): PhotoSource[] {
+  if (!project.collage) return []
+  return project.picked.slice(photosUsed(project.collage, project.picked.length))
+}
+
+export function updateCollage(project: Project, change: (c: CollageSpec) => CollageSpec): Project {
+  if (!project.collage) return project
+  return refreshCollage({ ...project, collage: change(project.collage) })
 }
 
 /** The number of photo slots the project's current layout has. */
 export function projectSlots(project: Project): number {
-  return photoSlots(buildLayout(project))
+  return photoSlots(projectLayout(project))
 }
 
 /** Uses newly picked photos in every slot. */
 export function withPicked(project: Project, picked: PhotoSource[]): Project {
+  if (project.collage) {
+    // A grid spreads itself again over the new number of photos.
+    const collage =
+      project.collage.style === "grid"
+        ? newCollageSpec(project.collage, picked.length)
+        : project.collage
+    return refreshCollage({ ...project, picked, collage })
+  }
   return { ...project, picked, photos: fillSlots(picked, projectSlots(project)) }
+}
+
+function newCollageSpec(spec: CollageSpec, photos: number): CollageSpec {
+  return { ...newCollage(spec.style, photos), adjust: spec.adjust }
 }
 
 /**
@@ -74,6 +174,11 @@ export function withPicked(project: Project, picked: PhotoSource[]): Project {
  * picked photos in turn.
  */
 export function setSlideCount(project: Project, slides: number): Project {
+  if (project.collage) {
+    return updateCollage(project, (c) =>
+      setCollageSlides(c, Math.max(project.picked.length, 1), slides),
+    )
+  }
   const { min, max } = slideRange(getTemplate(project.templateId))
   const n = Math.min(Math.max(Math.round(slides), min), max)
   const next = { ...project, slides: n }
@@ -145,6 +250,121 @@ export function replacePhoto(
   return photos.map((p, i) => (i === slot ? photo : p))
 }
 
+let textCount = 0
+
+/** Adds a text box in the middle of the slide in view. */
+export function addText(project: Project, slide: number, value = "your text"): Project {
+  textCount += 1
+  const id = `t${Date.now().toString(36)}${textCount}`
+  const placed: PlacedText = {
+    id,
+    x: Math.min(slide, project.slides - 1) + 0.1,
+    y: 0.44,
+    w: 0.8,
+    size: 0.06,
+    rotate: 0,
+  }
+  return {
+    ...project,
+    placedTexts: [...project.placedTexts, placed],
+    texts: { ...project.texts, [id]: value },
+  }
+}
+
+export function updatePlacedText(
+  project: Project,
+  id: string,
+  change: (t: PlacedText) => Partial<PlacedText>,
+): Project {
+  return {
+    ...project,
+    placedTexts: project.placedTexts.map((t) => (t.id === id ? { ...t, ...change(t) } : t)),
+  }
+}
+
+export function removePlacedText(project: Project, id: string): Project {
+  const { [id]: _text, ...texts } = project.texts
+  const { [id]: _style, ...textStyles } = project.textStyles
+  return {
+    ...project,
+    placedTexts: project.placedTexts.filter((t) => t.id !== id),
+    texts,
+    textStyles,
+  }
+}
+
+export function styleText(project: Project, id: string, change: TextStyleChoice): Project {
+  return {
+    ...project,
+    textStyles: { ...project.textStyles, [id]: { ...project.textStyles[id], ...change } },
+  }
+}
+
+/** Swaps the photos in two slots, for a long press on one photo then a tap on another. */
+export function swapPhotos(photos: PhotoSource[], a: number, b: number): PhotoSource[] {
+  if (a === b || !photos[a] || !photos[b]) return photos
+  return photos.map((p, i) => (i === a ? photos[b] : i === b ? photos[a] : p))
+}
+
+/** Puts left-over photos into a collage by adding a slide or two for them. */
+export function fitLeftovers(project: Project): Project {
+  const left = leftoverPhotos(project)
+  if (!project.collage || left.length === 0) return project
+  if (project.collage.style === "grid") {
+    return updateCollage(project, (c) => {
+      const counts = [...c.counts]
+      let rest = left.length
+      while (rest > 0 && counts.length < 10) {
+        const take = Math.min(rest, 4)
+        counts.push(take)
+        rest -= take
+      }
+      return { ...c, counts }
+    })
+  }
+  return project
+}
+
 export function exportSize(shape: SlideShape): { width: number; height: number } {
   return { width: EXPORT_WIDTH, height: Math.round(EXPORT_WIDTH * SLIDE_HEIGHT[shape]) }
+}
+
+/**
+ * The photo lists a change works on: a collage is filled from the picked photos in order, so
+ * swaps and replacements change that order; a template keeps its own list.
+ */
+function changePhotos(project: Project, change: (photos: PhotoSource[]) => PhotoSource[]): Project {
+  if (!project.collage) return { ...project, photos: change(project.photos) }
+  return refreshCollage({ ...project, picked: change(project.picked) })
+}
+
+export function swapSlots(project: Project, a: number, b: number): Project {
+  return changePhotos(project, (photos) => swapPhotos(photos, a, b))
+}
+
+export function replaceSlot(project: Project, slot: number, photo: PhotoSource): Project {
+  return changePhotos(project, (photos) => replacePhoto(photos, slot, photo))
+}
+
+export function shuffleProject(project: Project): Project {
+  return changePhotos(project, shufflePhotos)
+}
+
+/**
+ * Switches a collage to another style. Words the user typed into the old style's own text go,
+ * as the new style has its own; their text boxes stay.
+ */
+export function restyleProject(project: Project, style: CollageStyle): Project {
+  if (!project.collage || project.collage.style === style) return project
+  const kept = new Set(project.placedTexts.map((t) => t.id))
+  const texts = Object.fromEntries(Object.entries(project.texts).filter(([id]) => kept.has(id)))
+  const textStyles = Object.fromEntries(
+    Object.entries(project.textStyles).filter(([id]) => kept.has(id)),
+  )
+  return refreshCollage({
+    ...project,
+    texts,
+    textStyles,
+    collage: { ...newCollage(style, project.picked.length) },
+  })
 }

@@ -57,7 +57,7 @@ export const colors = {
   /**
    * The default color of the screen background.
    */
-  background: "#F4EFE7", // Seamly paper, matches theme.css
+  background: "#F4EFE7", // Fotodrop paper, matches theme.css
   /**
    * The default border color.
    */

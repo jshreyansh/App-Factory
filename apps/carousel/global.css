@@ -1,4 +1,4 @@
-/* Seamly's styles: the factory design system, then Seamly's own theme. Keep this order. */
+/* Fotodrop's styles: the factory design system, then Fotodrop's own theme. Keep this order. */
 @import "tailwindcss";
 @import "uniwind";
 @import "heroui-native/styles";

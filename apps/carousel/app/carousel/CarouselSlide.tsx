@@ -12,15 +12,29 @@ import {
   type ViewStyle,
 } from "react-native"
 /* eslint-enable no-restricted-imports */
+import Svg, { Defs, Path, RadialGradient, Rect, Stop } from "react-native-svg"
 
+import { fontInfo } from "./fonts"
+import { getLook, lookLayers, type LookChoice } from "./looks"
 import { SLIDE_HEIGHT, type Project } from "./project"
 import { STICKERS, StickerArt } from "./stickers"
-import type { CarouselElement, PhotoElement, StickerElement, Swatch, Template } from "./templates"
+import type {
+  CarouselElement,
+  PhotoElement,
+  ShapeElement,
+  StickerElement,
+  Swatch,
+  Template,
+  TextElement,
+} from "./templates"
+
+const GRAIN = require("../../assets/looks/grain.png")
+const VIGNETTE = require("../../assets/looks/vignette.png")
 
 export const FONT_FAMILY = {
-  serif: "dmSerifDisplay",
-  sans: "spaceGroteskMedium",
-  sansBold: "spaceGroteskBold",
+  serif: fontInfo("serif").family,
+  sans: fontInfo("sans").family,
+  sansBold: fontInfo("sansBold").family,
 } as const
 
 export interface CarouselSlideProps {
@@ -30,17 +44,26 @@ export interface CarouselSlideProps {
   index: number
   /** Slide width in points */
   width: number
-  /** Shows a small "Seamly" mark on the last slide */
+  /** Shows a small "Fotodrop" mark on the last slide */
   watermark?: boolean
   onPressPhoto?: (slot: number) => void
+  /** A long press on a photo, to start swapping it with another */
+  onLongPressPhoto?: (slot: number) => void
+  /** The photo slot waiting for a second tap to swap with */
+  swapFrom?: number | null
   onImageLoad?: () => void
-  /** Lets the user select and drag the stickers they placed. Leave out for previews and export. */
+  /**
+   * Lets the user select and drag the stickers and text boxes they placed. Leave out for
+   * previews and export.
+   */
   stickerControls?: StickerControls
 }
 
 const TRANSPARENT = "transparent"
 const SELECTED_EDGE = "rgba(255,255,255,0.95)"
 const SELECTED_FILL = "rgba(20,10,30,0.12)"
+const SWAP_FILL = "rgba(255,255,255,0.28)"
+const PHOTO_EMPTY = "#D9D4CC"
 
 export interface StickerControls {
   selected: string | null
@@ -71,11 +94,23 @@ function resolveColor(color: string | undefined, swatch: Swatch): string {
  */
 export const CarouselSlide = memo(
   forwardRef<View, CarouselSlideProps>(function CarouselSlide(
-    { template, project, index, width, watermark, onPressPhoto, onImageLoad, stickerControls },
+    {
+      template,
+      project,
+      index,
+      width,
+      watermark,
+      onPressPhoto,
+      onLongPressPhoto,
+      swapFrom,
+      onImageLoad,
+      stickerControls,
+    },
     ref,
   ) {
     const height = width * SLIDE_HEIGHT[project.shape]
-    const swatch = template.swatches[project.swatch] ?? template.swatches[0]
+    const base = template.swatches[project.swatch] ?? template.swatches[0]
+    const swatch = project.background ? { ...base, bg: project.background } : base
     const isLast = index === template.slides - 1
 
     return (
@@ -96,6 +131,8 @@ export const CarouselSlide = memo(
               swatch={swatch}
               project={project}
               onPressPhoto={onPressPhoto}
+              onLongPressPhoto={onLongPressPhoto}
+              swapFrom={swapFrom}
               onImageLoad={onImageLoad}
               stickerControls={stickerControls}
             />
@@ -113,7 +150,7 @@ export const CarouselSlide = memo(
               },
             ]}
           >
-            Made with Seamly
+            Made with Fotodrop
           </Text>
         ) : null}
       </View>
@@ -128,6 +165,8 @@ interface ElementProps {
   swatch: Swatch
   project: Project
   onPressPhoto?: (slot: number) => void
+  onLongPressPhoto?: (slot: number) => void
+  swapFrom?: number | null
   onImageLoad?: () => void
   stickerControls?: StickerControls
 }
@@ -139,6 +178,8 @@ function Element({
   swatch,
   project,
   onPressPhoto,
+  onLongPressPhoto,
+  swapFrom,
   onImageLoad,
   stickerControls,
 }: ElementProps) {
@@ -160,6 +201,7 @@ function Element({
   }
 
   if (el.type === "shape") {
+    if (el.tear !== undefined) return <Tear el={el} width={width} height={height} swatch={swatch} />
     const w = el.w * width
     const h = el.circle ? w : el.h * height
     const style: ViewStyle = {
@@ -178,21 +220,23 @@ function Element({
 
   if (el.type === "text") {
     const value = project.texts[el.id] ?? el.default
-    const style: TextStyle = {
-      position: "absolute",
-      left: el.x * width,
-      top: el.y * height,
-      width: el.w * width,
-      fontFamily: FONT_FAMILY[el.font],
-      fontSize: el.size * height,
-      lineHeight: el.size * height * 1.08,
-      letterSpacing: el.letterSpacing ? (el.letterSpacing * width) / 360 : 0,
-      textAlign: el.align ?? "left",
-      color: resolveColor(el.color, swatch),
-      opacity: el.opacity ?? 1,
-      transform,
+    if (el.placed && stickerControls) {
+      return (
+        <DraggableText
+          el={el}
+          value={value}
+          width={width}
+          height={height}
+          swatch={swatch}
+          controls={stickerControls}
+        />
+      )
     }
-    return <Text style={style}>{el.upper ? value.toUpperCase() : value}</Text>
+    return (
+      <Text style={textStyle(el, width, height, swatch, true)}>
+        {el.upper ? value.toUpperCase() : value}
+      </Text>
+    )
   }
 
   return (
@@ -201,9 +245,166 @@ function Element({
       width={width}
       height={height}
       source={project.photos[el.slot]}
+      look={project.look}
       onPress={onPressPhoto}
+      onLongPress={onLongPressPhoto}
+      swapping={swapFrom === el.slot}
       onImageLoad={onImageLoad}
     />
+  )
+}
+
+function textStyle(
+  el: TextElement,
+  width: number,
+  height: number,
+  swatch: Swatch,
+  absolute: boolean,
+): TextStyle {
+  const font = fontInfo(el.font)
+  const size = el.size * height
+  return {
+    ...(absolute
+      ? {
+          position: "absolute",
+          left: el.x * width,
+          top: el.y * height,
+          width: el.w * width,
+          transform: el.rotate ? [{ rotate: `${el.rotate}deg` }] : undefined,
+        }
+      : null),
+    fontFamily: font.family,
+    fontSize: size,
+    lineHeight: size * (font.leading ?? 1.08),
+    letterSpacing: el.letterSpacing ? (el.letterSpacing * width) / 360 : 0,
+    textAlign: el.align ?? "left",
+    color: resolveColor(el.color, swatch),
+    opacity: el.opacity ?? 1,
+  }
+}
+
+/** A cheap repeatable random number from a seed, so a tear looks the same every time. */
+function noise(seed: number, i: number): number {
+  const v = Math.sin(seed * 127.1 + i * 311.7) * 43758.5453
+  return v - Math.floor(v)
+}
+
+/** A strip of torn paper with ragged edges on both sides, laid over the seam of two photos. */
+function Tear({
+  el,
+  width,
+  height,
+  swatch,
+}: {
+  el: ShapeElement
+  width: number
+  height: number
+  swatch: Swatch
+}) {
+  const w = el.w * width
+  const h = el.h * height
+  if (!(w > 0 && h > 0)) return null
+  const steps = 26
+  const seed = el.tear ?? 1
+  const edge = (side: 0 | 1) =>
+    Array.from({ length: steps + 1 }, (_, i) => {
+      const y = (i / steps) * h
+      const jag = noise(seed + side * 7, i) * w * 0.38
+      return [side === 0 ? jag : w - jag, y] as const
+    })
+  const left = edge(0)
+  const right = edge(1).reverse()
+  const d =
+    [...left, ...right]
+      .map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`)
+      .join(" ") + " Z"
+  return (
+    <View
+      pointerEvents="none"
+      style={[styles.layer, { left: el.x * width, top: el.y * height, width: w, height: h }]}
+    >
+      <Svg width={w} height={h}>
+        <Path d={d} fill={resolveColor(el.color, swatch)} />
+        <Path d={d} fill="none" stroke="rgba(0,0,0,0.08)" strokeWidth={0.8} />
+      </Svg>
+    </View>
+  )
+}
+
+/** A photo with a look on it, for the looks picker. */
+export function LookPreview({
+  source,
+  look,
+  width,
+  height,
+}: {
+  source: Project["photos"][number] | undefined
+  look: LookChoice
+  width: number
+  height: number
+}) {
+  return (
+    <View style={[styles.preview, { width, height }]}>
+      {source ? <Image source={source} resizeMode="cover" style={styles.fill} /> : null}
+      <LookLayers look={look} width={width} />
+    </View>
+  )
+}
+
+/** The colour layers, grain, dark corners and light leak of a look, laid over one photo. */
+function LookLayers({ look, width }: { look: LookChoice; width: number }) {
+  const info = getLook(look.id)
+  const layers = lookLayers(look)
+  const grain = (info.grain ?? 0) * look.intensity
+  const vignette = (info.vignette ?? 0) * look.intensity
+  const leak = (info.leak ?? 0) * look.intensity
+  if (!layers.length && grain < 0.01 && vignette < 0.01 && leak < 0.01) return null
+  return (
+    <>
+      {layers.map((layer, i) => (
+        <View
+          key={i}
+          pointerEvents="none"
+          style={[
+            styles.fill,
+            styles.layer,
+            { backgroundColor: layer.color, opacity: layer.opacity, mixBlendMode: layer.blend },
+          ]}
+        />
+      ))}
+      {leak >= 0.01 ? (
+        <View
+          pointerEvents="none"
+          style={[styles.layer, styles.fill, styles.screen, { opacity: leak }]}
+        >
+          <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100">
+            <Defs>
+              <RadialGradient id="leak" cx="0" cy="0.15" r="0.9">
+                <Stop offset="0" stopColor="#FF8A3D" stopOpacity={1} />
+                <Stop offset="0.45" stopColor="#FF4F6A" stopOpacity={0.55} />
+                <Stop offset="1" stopColor="#FF4F6A" stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100" height="100" fill="url(#leak)" />
+          </Svg>
+        </View>
+      ) : null}
+      {vignette >= 0.01 ? (
+        <Image
+          source={VIGNETTE}
+          resizeMode="stretch"
+          style={[styles.fill, styles.layer, { opacity: vignette }]}
+        />
+      ) : null}
+      {grain >= 0.01 ? (
+        <View
+          pointerEvents="none"
+          style={[styles.fill, styles.layer, styles.overlay, { opacity: grain }]}
+        >
+          <Image source={GRAIN} resizeMode="repeat" style={[styles.fill, { minWidth: width }]} />
+        </View>
+      ) : null}
+    </>
   )
 }
 
@@ -237,26 +438,13 @@ function Sticker({
 }
 
 /**
- * A sticker the user placed. A press selects it and a drag moves it; the move is saved when
- * the finger lifts, so only this sticker redraws while it follows the finger.
+ * Selects an item on press and follows the finger while it drags; the move is saved when the
+ * finger lifts, so only this item redraws while it moves.
  */
-function DraggableSticker({
-  el,
-  width,
-  height,
-  swatch,
-  controls,
-}: {
-  el: StickerElement
-  width: number
-  height: number
-  swatch: Swatch
-  controls: StickerControls
-}) {
+function useDrag(id: string, controls: StickerControls, width: number, height: number) {
   const [offset, setOffset] = useState({ dx: 0, dy: 0 })
-  const latest = useRef({ controls, el, width, height })
-  latest.current = { controls, el, width, height }
-  const id = el.id ?? ""
+  const latest = useRef({ controls, width, height })
+  latest.current = { controls, width, height }
 
   const responder = useMemo(() => {
     const finish = (dx: number, dy: number) => {
@@ -279,6 +467,66 @@ function DraggableSticker({
     })
   }, [id])
 
+  return { offset, handlers: responder.panHandlers }
+}
+
+/** A text box the user added: press to select it, drag to move it. */
+function DraggableText({
+  el,
+  value,
+  width,
+  height,
+  swatch,
+  controls,
+}: {
+  el: TextElement
+  value: string
+  width: number
+  height: number
+  swatch: Swatch
+  controls: StickerControls
+}) {
+  const { offset, handlers } = useDrag(el.id, controls, width, height)
+  const pad = 6
+  const selected = controls.selected === el.id
+  const style: ViewStyle = {
+    left: el.x * width + offset.dx - pad,
+    top: el.y * height + offset.dy - pad,
+    width: el.w * width + pad * 2,
+    padding: pad - 1.5,
+    transform: el.rotate ? [{ rotate: `${el.rotate}deg` }] : undefined,
+  }
+  return (
+    <View
+      {...handlers}
+      accessibilityRole="button"
+      accessibilityLabel={`Text ${value}, drag to move`}
+      style={[styles.sticker, selected && styles.stickerSelected, style]}
+    >
+      <Text style={textStyle(el, width, height, swatch, false)}>
+        {el.upper ? value.toUpperCase() : value}
+      </Text>
+    </View>
+  )
+}
+
+/** A sticker the user placed: press to select it, drag to move it. */
+function DraggableSticker({
+  el,
+  width,
+  height,
+  swatch,
+  controls,
+}: {
+  el: StickerElement
+  width: number
+  height: number
+  swatch: Swatch
+  controls: StickerControls
+}) {
+  const id = el.id ?? ""
+  const { offset, handlers } = useDrag(id, controls, width, height)
+
   const w = el.w * width
   const h = w * STICKERS[el.kind].aspect
   const selected = controls.selected === id
@@ -294,7 +542,7 @@ function DraggableSticker({
 
   return (
     <View
-      {...responder.panHandlers}
+      {...handlers}
       accessibilityRole="button"
       accessibilityLabel={`${STICKERS[el.kind].label} sticker, drag to move`}
       style={[styles.sticker, selected && styles.stickerSelected, style]}
@@ -309,14 +557,20 @@ function Photo({
   width,
   height,
   source,
+  look,
   onPress,
+  onLongPress,
+  swapping,
   onImageLoad,
 }: {
   el: PhotoElement
   width: number
   height: number
   source: Project["photos"][number] | undefined
+  look: LookChoice | undefined
   onPress?: (slot: number) => void
+  onLongPress?: (slot: number) => void
+  swapping?: boolean
   onImageLoad?: () => void
 }) {
   const w = el.w * width
@@ -347,8 +601,10 @@ function Photo({
   const inner: ViewStyle = {
     flex: 1,
     overflow: "hidden",
-    backgroundColor: "#D9D4CC",
+    backgroundColor: PHOTO_EMPTY,
     borderRadius: radius,
+    // Keeps the look's blend layers blending with this photo only.
+    isolation: "isolate",
     ...(el.arch ? { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 } : null),
   }
 
@@ -357,6 +613,10 @@ function Photo({
       {source ? (
         <Image source={source} resizeMode="cover" style={styles.fill} onLoadEnd={onImageLoad} />
       ) : null}
+      {source && look ? <LookLayers look={look} width={w} /> : null}
+      {swapping ? (
+        <View pointerEvents="none" style={[styles.fill, styles.layer, styles.swap]} />
+      ) : null}
     </View>
   )
 
@@ -364,9 +624,11 @@ function Photo({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Photo ${el.slot + 1}, tap to replace`}
+      accessibilityLabel={`Photo ${el.slot + 1}, tap to replace, hold to swap`}
       style={outer}
       onPress={() => onPress(el.slot)}
+      onLongPress={onLongPress ? () => onLongPress(el.slot) : undefined}
+      delayLongPress={350}
     >
       {content}
     </Pressable>
@@ -376,6 +638,10 @@ function Photo({
 const styles = StyleSheet.create({
   canvas: { position: "absolute", top: 0 },
   fill: { height: "100%", width: "100%" },
+  layer: { left: 0, position: "absolute", top: 0 },
+  overlay: { mixBlendMode: "overlay" },
+  preview: { backgroundColor: PHOTO_EMPTY, isolation: "isolate", overflow: "hidden" },
+  screen: { mixBlendMode: "screen" },
   slide: { overflow: "hidden" },
   sticker: {
     borderColor: TRANSPARENT,
@@ -385,5 +651,6 @@ const styles = StyleSheet.create({
     position: "absolute",
   },
   stickerSelected: { backgroundColor: SELECTED_FILL, borderColor: SELECTED_EDGE },
+  swap: { backgroundColor: SWAP_FILL, borderColor: SELECTED_EDGE, borderWidth: 3 },
   watermark: { fontFamily: FONT_FAMILY.sansBold, opacity: 0.55, position: "absolute" },
 })

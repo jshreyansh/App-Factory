@@ -1,3 +1,4 @@
+import type { FontKey } from "./fonts"
 import type { StickerKind } from "./stickerInfo"
 
 /**
@@ -47,6 +48,8 @@ export interface ShapeElement extends Base {
   /** "ink" uses the swatch ink colour, "accent" a softer tint of it */
   color: "ink" | "accent" | string
   opacity?: number
+  /** Draws a strip of torn paper instead of a box; the number varies the ragged edge */
+  tear?: number
 }
 
 export interface TextElement extends Base {
@@ -56,7 +59,7 @@ export interface TextElement extends Base {
   default: string
   /** Font size, in slide heights */
   size: number
-  font: "serif" | "sans" | "sansBold"
+  font: FontKey
   align?: "left" | "center" | "right"
   letterSpacing?: number
   upper?: boolean
@@ -64,6 +67,8 @@ export interface TextElement extends Base {
   opacity?: number
   /** False for fixed labels, like month names, that the Text tool doesn't list */
   editable?: boolean
+  /** Set on text the user added, so the editor can move it */
+  placed?: boolean
 }
 
 export interface StickerElement extends Base {
@@ -556,6 +561,11 @@ const boothStrip = (firstSlot: number, x: number, y: number): CarouselElement[] 
   ...[0, 1, 2, 3].map((i) => photo(firstSlot + i, x + 0.02, y + 0.03 + i * 0.215, 0.26, 0.19)),
 ]
 
+/** The year a New Year post is for: next year from July on, this year before. */
+function comingYear(now = new Date()): string {
+  return String(now.getFullYear() + (now.getMonth() >= 6 ? 1 : 0))
+}
+
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 
 /** Slides 2 to 4 of the recap: four months a slide, each with its photo and name. */
@@ -732,6 +742,28 @@ const fresh: Template[] = [
     ],
   },
   {
+    id: "newyear",
+    name: "New year",
+    slides: 3,
+    pro: true,
+    swatches: [{ bg: "#15131A", ink: "#F2D98B" }, ...dark],
+    elements: [
+      text("hello", "hello", 0.08, 0.06, 0.6, 0.07, "playfair"),
+      text("year", comingYear(), 0.06, 0.12, 0.9, 0.3, "bebas"),
+      sticker("disco", 0.66, 0.02, 0.26, { color: "#C9CDD4" }),
+      photo(0, 0.1, 0.46, 0.8, 0.42, { radius: 0.03 }),
+      sticker("sparkle", 0.84, 0.42, 0.1),
+      photo(1, 1.08, 0.08, 0.5, 0.4, { radius: 0.03, rotate: -3 }),
+      photo(2, 1.42, 0.44, 0.5, 0.42, { radius: 0.03, rotate: 4 }),
+      text("best", "best bits of\nthe year", 1.1, 0.6, 0.34, 0.04, "serif"),
+      sticker("star", 1.86, 0.08, 0.1, { rotate: 12 }),
+      photo(3, 2.12, 0.1, 0.76, 0.56, { arch: true }),
+      text("cheers", "cheers to the next one", 2.1, 0.76, 0.8, 0.045, "caveat"),
+      sticker("goodTimes", 2.5, 0.86, 0.36, { color: "#F2D98B" }),
+      sticker("sparkle", 2.08, 0.66, 0.08),
+    ],
+  },
+  {
     id: "journal",
     name: "Journal",
     slides: 3,
@@ -832,6 +864,7 @@ export const templates: Template[] = [
   "arches",
   "postcard",
   "birthday",
+  "newyear",
   "scrapbook",
   "journal",
   "booth",

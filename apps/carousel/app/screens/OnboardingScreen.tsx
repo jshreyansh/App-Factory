@@ -27,7 +27,7 @@ interface OnboardingScreenProps extends AppStackScreenProps<"Onboarding"> {}
 
 const STEPS = 3
 
-/** First launch: what Seamly does, what they post about, how it works, then a soft paywall. */
+/** First launch: what Fotodrop does, what they post about, how it works, then a soft paywall. */
 export const OnboardingScreen: FC<OnboardingScreenProps> = function OnboardingScreen({
   navigation,
 }) {
@@ -101,7 +101,7 @@ function Welcome() {
       <Animated.View entering={enterUp(0)} className="flex-row items-center gap-2 px-6">
         <View className="size-2 rounded-full bg-brand" />
         <Text variant="overline" tone="muted">
-          Seamly
+          Fotodrop
         </Text>
       </Animated.View>
 

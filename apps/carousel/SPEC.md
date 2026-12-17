@@ -1,6 +1,6 @@
-# Seamly: v1 spec
+# Fotodrop: v1 spec
 
-App Store name "Seamly: Carousel Post Maker" (SKU seamly-001, bundle ID com.feynest.appfactory.carousel). The home screen shows "Seamly".
+App Store name "Fotodrop: Photo Dump Carousel" (renamed from Fotodrop on Dec 17 because another App Store app uses that name; the SKU stays seamly-001 and the bundle ID stays com.feynest.appfactory.carousel). The home screen shows "Fotodrop". The Expo slug and the link scheme stay `carousel`, because the EAS project and the Supabase sign-in redirect (carousel://**) use them.
 
 Week 1 of the app factory. The goal for the week is one paying user, so v1 is the smallest app that makes a good-looking Instagram carousel and asks for money at the right moments.
 
@@ -24,13 +24,25 @@ Instagram creators, photographers and small businesses who want a curated, "seam
    - Layout: slide count from the template's own up to 10 (extra slides repeat the layout with more photos), and slide shape 4:5 (default), 3:4 or 1:1
 6. **Export**: renders each slide at 1080 px wide, saves them to Photos in order (slide 1 first), then offers "Open Instagram" and "Share to your story". Saving asks for add-only Photos access. The story is a 1080 by 1920 image (slide 1 large, slide 2 peeking in, "new post") shared through the share sheet, where Instagram offers Stories.
 
+## Added for build 7 (Fotodrop)
+
+- **Photo dump**: Home's first tile picks up to 60 photos at once and shows every way to post them: clean grid, seamless panorama, torn paper, film prints and editorial. Each way shows its slides, the slide count and any photos left over. Home's second tile goes straight to the grid.
+- **Collages**: a clean grid with 1 to 6 photos per slide and a layout picker per slide, plus spacing, padding, corners and a background colour. Leftover photos can become extra slides.
+- **Looks**: 15 photo filters in four groups (Everyday, Film, Mono, Mood) with a strength slider, made of colour layers, grain, vignette and light leaks drawn on the device.
+- **Text**: 17 Google fonts in five groups, 10 colours, size and alignment, and text boxes that can be added and dragged anywhere.
+- **Photos**: hold one photo, then tap another to swap them, in the slides or in the photo strip.
+- **Undo and redo** for every change, with quick changes such as slider drags joined into one step.
+- **Stickers**: 20, adding cherries, a daisy, a butterfly, a strawberry, a disco ball, a moon and the word stickers "xoxo", "good times" and "lately".
+- **New year** template (Pro) for the coming year.
+- Pro covers the torn paper and editorial styles, some looks and some fonts. Free users can try any of them; saving asks for Pro.
+
 ## Free vs Pro
 
 | | Free | Pro |
 | --- | --- | --- |
 | Templates | 6, plus the 2026 recap | All 20 |
 | Stickers, frames, up to 10 slides, story share | Yes | Yes |
-| Watermark | Small "Seamly" mark on the last slide | None |
+| Watermark | Small "Fotodrop" mark on the last slide | None |
 | Slide shapes, editing, export | Yes | Yes |
 
 Pro is one entitlement (`pro`) sold as a subscription through the shared paywall package.
@@ -44,7 +56,7 @@ Product ids: `carousel_pro_weekly`, `carousel_pro_yearly`.
 1. After the intro on first launch (soft, closable)
 2. Tapping a Pro template
 3. Tapping "Remove watermark" on the export sheet
-4. Settings > Seamly Pro
+4. Settings > Fotodrop Pro
 
 ## Out of scope for v1
 

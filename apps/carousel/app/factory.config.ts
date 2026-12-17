@@ -3,6 +3,7 @@
  * scripts/new-app.mjs fills in the slug and name when you create a new app.
  */
 import type { PaywallConfig, PaywallPresentation, PurchaseMode } from "@app-factory/paywall"
+import type { TelemetryConfig } from "@app-factory/telemetry"
 import type { OtaConfig } from "@app-factory/updates"
 
 import { env } from "./config/env"
@@ -10,7 +11,7 @@ import { env } from "./config/env"
 export const factoryConfig = {
   /** Short id, saved on each user's profile as signup_app. */
   appSlug: "carousel",
-  displayName: "Seamly",
+  displayName: "Fotodrop",
 
   auth: {
     /** true: users must sign in before using the app. false: sign-in is offered, not forced. */
@@ -34,6 +35,14 @@ export const factoryConfig = {
     /** Shown for a moment while the app restarts into an update; match the splash. */
     reloadScreen: { backgroundColor: "#0D051C" },
   } satisfies OtaConfig,
+
+  /** Crash reports and analytics: see packages/telemetry/README.md. Off until the keys are set. */
+  telemetry: {
+    appSlug: "carousel",
+    sentryDsn: env.sentryDsn,
+    posthogKey: env.posthogKey,
+    posthogHost: env.posthogHost,
+  } satisfies TelemetryConfig,
 
   /** Apple requires these links on subscription paywalls. Replace before release. */
   links: {
