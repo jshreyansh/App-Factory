@@ -15,7 +15,7 @@ Last updated 2026-12-17, after app 1 (Fotodrop) reached TestFlight with sign-in,
 
 | Week | App | Pricing | Status |
 | --- | --- | --- | --- |
-| 1 | Fotodrop, photo dump and Instagram carousel maker (`apps/carousel`) | Weekly subscription | TestFlight build 7; App Store listing waits on a privacy policy URL. See [apps/fotodrop.md](apps/fotodrop.md) |
+| 1 | Fotodrop, photo dump and Instagram carousel maker (`apps/carousel`) | Weekly subscription | TestFlight build 7; listing pushed; owner steps left before review. See [apps/fotodrop.md](apps/fotodrop.md) |
 | 2 | Dance practice mirror: mirror, slow down and loop any dance video | One-time unlock | Not started |
 | 3 | Sapio Nights: debate and puzzle game for couples with an AI judge | To decide | Not started; needs a shared AI backend with per-user cost limits |
 

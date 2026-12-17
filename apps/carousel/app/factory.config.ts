@@ -49,6 +49,6 @@ export const factoryConfig = {
   /** Apple requires these links on subscription paywalls. Replace before release. */
   links: {
     terms: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/",
-    privacy: "https://example.com/privacy",
+    privacy: "https://jshreyansh.github.io/App-Factory/fotodrop/privacy/",
   },
 }

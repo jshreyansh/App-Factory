@@ -37,6 +37,9 @@ What went wrong while shipping Fotodrop (app 1), and what to do instead. Add you
 
 - **Check the name on the App Store before you build branding.** "Seamly" and "Fotodump" were taken; we renamed twice. The App Store name may differ from the home-screen name and is limited to 30 characters.
 - **`eas metadata:push` refuses a listing without `privacyPolicyUrl`**, and it used to exit with success anyway. The workflow now fails when the output reports errors.
+- **`eas metadata:push` needs `apple.version` in `store.config.json`** (2026-12-17). Without it, eas-cli picks the version itself and Apple refuses the version info with "must provide a value for the attribute 'versionString'", and the age rating fails with it. Set `"version": "1.0"` (the version name shown in App Store Connect, not the build's 1.0.0) and the copyright and age rating go through too.
+- **Expo can't upload App Store screenshots.** `store.config.json` has no field for them, so the owner drags them into the version page. Make them at 1290 x 2796 (6.9 inch) from the web build: Puppeteer at 430 x 932 with deviceScaleFactor 3 gives exactly that size; then frame each with a caption. Load fonts and images into the frame page as data URLs, since `setContent` pages can't read `file://`.
+- **GitHub Pages must be switched on once by the owner** (Settings > Pages > Source: GitHub Actions). The agent's GitHub access can't read or change Pages settings, and the workflow's own token can't turn Pages on. Until then the pages workflow fails; rerun it after he switches it on.
 - **The App Store Connect key must be on Expo** for submits and metadata pushes from CI. If a run says "No App Store Connect API Key found", the owner runs `eas metadata:push` (or `eas submit`) once in a terminal.
 
 ## Telemetry
