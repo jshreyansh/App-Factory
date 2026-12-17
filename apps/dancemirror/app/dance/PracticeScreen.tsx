@@ -33,7 +33,15 @@ import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
 import { analyzeVideoBeats } from "./analyze"
 import { createClock } from "./clock"
-import { ClockTime, Glass, GlassButton, GlassPill, ProgressLine, StepLane } from "./PlayerControls"
+import {
+  ClockTime,
+  Glass,
+  GlassButton,
+  GlassPill,
+  ProgressLine,
+  RailButton,
+  StepLane,
+} from "./PlayerControls"
 import {
   getCountdownSeconds,
   getSession,
@@ -69,6 +77,7 @@ import {
   type StepRange,
 } from "./steps"
 import { Timeline } from "./Timeline"
+import { useStopOnLeave } from "./useStopOnLeave"
 
 const SPEEDS = [0.25, 0.5, 0.75, 1] as const
 const COUNTDOWNS: readonly CountdownSeconds[] = [3, 5, 10]
@@ -160,6 +169,7 @@ function Practice({
     p.preservesPitch = true
     p.playbackRate = session.speed
   })
+  useStopOnLeave([player])
 
   const [duration, setDuration] = useState(session.duration)
   // eslint-disable-next-line react-hooks/exhaustive-deps -- one clock for the screen's life
@@ -841,6 +851,9 @@ function Practice({
   const slideUp = useAnimatedStyle(() => ({
     transform: [{ translateY: (1 - shown.value) * 18 }],
   }))
+  const slideSide = useAnimatedStyle(() => ({
+    transform: [{ translateX: (1 - shown.value) * 16 }],
+  }))
 
   // Reps count afresh whenever what loops changes.
   useEffect(() => {
@@ -963,14 +976,18 @@ function Practice({
   const recProgress = Math.min(1, recSeconds / Math.max(0.1, wall))
   const bottomPad = Math.max(insets.bottom, 12)
 
-  // Layout D pieces.
+  // Layout F pieces.
   const lrTop = insets.top + 62
-  const edgeSize = landscape ? 60 : 72
-  const loopLabel = abLoop
-    ? `${activeSavedLoop ? activeSavedLoop.name.toUpperCase() : "LOOPING"} · REP ${reps + 1}`
-    : range && hasSteps
-      ? `LOOPING ${range.from === range.to ? range.from + 1 : `${range.from + 1}–${range.to + 1}`} · REP ${reps + 1}`
-      : null
+  // Layout F: the line above the strip, e.g. "Step 2 of 5 · Loop 2–3 · Rep 3".
+  const infoParts: string[] = []
+  if (hasSteps) infoParts.push(`Step ${stepNow + 1} of ${steps.length}`)
+  if (abLoop) infoParts.push(activeSavedLoop ? activeSavedLoop.name : "Loop")
+  else if (range && hasSteps)
+    infoParts.push(
+      `Loop ${range.from === range.to ? range.from + 1 : `${range.from + 1}–${range.to + 1}`}`,
+    )
+  if (loopActive) infoParts.push(`Rep ${reps + 1}`)
+  const infoLabel = infoParts.length ? infoParts.join(" · ") : "No steps yet"
   let dancingLabel: string | null = null
   if (hasSteps) {
     dancingLabel = `Step ${stepNow + 1} of ${steps.length}`
@@ -1129,7 +1146,7 @@ function Practice({
           >
             <View style={[StyleSheet.absoluteFill, styles.controlsDim]} pointerEvents="none" />
 
-            {/* Top: back, takes and more */}
+            {/* Top: back and takes */}
             <Reanimated.View style={[styles.dTop, slideDown]} pointerEvents="box-none">
               <GlassButton
                 icon="back"
@@ -1154,133 +1171,52 @@ function Practice({
                     </Glass>
                   </PressableScale>
                 ) : null}
-                <GlassButton
-                  icon="more"
-                  size={44}
-                  label="Steps, trim and saved loops"
-                  active={stepsOpen}
-                  onPress={() => setStepsOpen(true)}
-                  testID="tool-steps"
-                />
               </View>
             </Reanimated.View>
 
             {!trimMode ? (
               <>
-                {/* Middle: where you are, then replay, play and next */}
-                <View style={styles.dMiddle} pointerEvents="box-none">
-                  {!landscape && (hasSteps || loopLabel) ? (
-                    <View style={styles.counterBox} pointerEvents="none">
-                      {hasSteps ? (
-                        <RNText style={styles.counter} allowFontScaling={false}>
-                          {stepNow + 1} / {steps.length}
-                        </RNText>
-                      ) : null}
-                      {loopLabel ? (
-                        <Text style={styles.counterSub} numberOfLines={1}>
-                          {loopLabel}
-                        </Text>
-                      ) : null}
-                    </View>
-                  ) : null}
-                  <View style={styles.middleRow} pointerEvents="box-none">
-                    <GlassButton
-                      icon={hasSteps ? "replay" : "undo"}
-                      size={edgeSize}
-                      label={hasSteps ? "Replay step" : "Back 5 seconds"}
-                      caption={hasSteps ? "Replay" : "Back 5s"}
-                      onPress={replayStep}
-                      testID="replay-step"
+                {/* Middle stays clear for the dancer; a slim rail on the right edge. */}
+                <Reanimated.View style={[styles.fMiddle, slideSide]} pointerEvents="box-none">
+                  <Glass radius={24} style={styles.rail}>
+                    <RailButton
+                      icon="mirror"
+                      label={mirrored ? "Mirror on" : "Mirror off"}
+                      active={mirrored}
+                      onPress={toggleMirror}
+                      testID="tool-mirror"
                     />
-                    <PressableScale
-                      onPress={togglePlay}
-                      testID="play-center"
-                      accessibilityLabel={playing ? "Pause" : "Play"}
-                    >
-                      <View style={styles.playBig}>
-                        <Icon name={playing ? "pause" : "play"} size={34} color="#000" />
-                      </View>
-                    </PressableScale>
-                    <GlassButton
-                      icon={hasSteps ? "next-step" : "redo"}
-                      size={edgeSize}
-                      label={hasSteps ? "Next step" : "Forward 5 seconds"}
-                      caption={hasSteps ? "Next step" : "Ahead 5s"}
-                      onPress={nextStep}
-                      testID="next-step"
+                    <RailButton
+                      text={`${speed}×`}
+                      label={`Speed ${speed}×`}
+                      active={speed !== 1}
+                      onPress={cycleSpeed}
+                      testID="bottom-speed"
                     />
-                  </View>
-                </View>
-
-                {/* Bottom: scrubber, step lane, loop and mark, then speed, record, mirror */}
-                <Reanimated.View style={[styles.dBottom, slideUp]} pointerEvents="box-none">
-                  <Glass style={styles.scrubber}>
-                    <PressableScale
-                      onPress={togglePlay}
-                      accessibilityLabel={playing ? "Pause" : "Play"}
-                      testID="scrubber-play"
-                    >
-                      <View style={styles.scrubberBtn}>
-                        <Icon name={playing ? "pause" : "play"} size={18} color="#fff" />
-                      </View>
-                    </PressableScale>
-                    <Timeline
-                      compact
-                      duration={duration}
-                      clock={clock}
-                      steps={steps}
-                      boundaries={boundaries}
-                      selected={abLoop ? null : range}
-                      abLoop={abLoop}
-                      trimMode={false}
-                      trim={trim}
-                      hasTrim={hasTrim}
-                      beats={showBeats && session.beat ? session.beat.beats : undefined}
-                      onSeek={seek}
-                      onScrubStart={onScrubStart}
-                      onScrubEnd={onScrubEnd}
-                      onBoundariesChange={(b) => {
-                        setBoundaries(b)
-                        persist({ boundaries: b, stepsFrom: "manual" })
-                      }}
-                      onAbLoopChange={(nextAb) => {
-                        setAbLoop(nextAb)
-                        setActiveLoopId(null)
-                      }}
-                      onTrimChange={onTrimChange}
-                      onBoundaryTap={onBoundaryTap}
-                    />
-                    <ClockTime clock={clock} duration={duration} />
-                    <PressableScale
+                    <RailButton
+                      icon={muted ? "mute" : "volume"}
+                      label={muted ? "Unmute" : "Mute"}
                       onPress={() => setMuted((m) => !m)}
-                      accessibilityLabel={muted ? "Unmute" : "Mute"}
                       testID="rail-mute"
-                    >
-                      <View style={styles.scrubberBtn}>
-                        <Icon name={muted ? "mute" : "volume"} size={18} color="#fff" />
-                      </View>
-                    </PressableScale>
+                    />
+                    <RailButton
+                      icon="more"
+                      label="Steps, trim and saved loops"
+                      active={stepsOpen}
+                      onPress={() => setStepsOpen(true)}
+                      testID="tool-steps"
+                    />
                   </Glass>
+                </Reanimated.View>
 
-                  {hasSteps ? (
-                    <>
-                      <StepLane
-                        steps={steps}
-                        currentStep={stepNow}
-                        range={abLoop ? null : range}
-                        onTap={tapLaneStep}
-                        onLoop={loopSteps}
-                      />
-                      {!landscape ? (
-                        <Text style={styles.laneHint} numberOfLines={1}>
-                          Tap a step to loop it · tap the next to join · tap again to stop
-                        </Text>
-                      ) : null}
-                    </>
-                  ) : null}
-
-                  <View style={styles.bigRow}>
+                <Reanimated.View style={[styles.dBottom, slideUp]} pointerEvents="box-none">
+                  {/* The line above the strip: where you are on the left, Mark step on the right. */}
+                  <View style={styles.infoLine} pointerEvents="box-none">
+                    <Text style={styles.infoText} numberOfLines={1}>
+                      {infoLabel}
+                    </Text>
                     <GlassPill
+                      small
                       icon="plus"
                       label={`Mark step ${boundaries.length + 2}`}
                       onPress={markStep}
@@ -1288,35 +1224,90 @@ function Practice({
                     />
                   </View>
 
-                  <View style={styles.actionRow}>
-                    <View style={styles.sideSlot}>
-                      <GlassPill
-                        icon="timer"
-                        label={`${speed}×`}
-                        active={speed !== 1}
-                        onPress={cycleSpeed}
-                        testID="bottom-speed"
+                  {/* One glass strip: the scrubber, then the step lane and record. */}
+                  <Glass radius={24} style={styles.strip}>
+                    <View style={styles.stripRow}>
+                      <PressableScale
+                        onPress={replayStep}
+                        accessibilityLabel={hasSteps ? "Replay step" : "Back 5 seconds"}
+                        testID="replay-step"
+                      >
+                        <View style={styles.scrubberBtn}>
+                          <Icon name={hasSteps ? "prev-step" : "undo"} size={18} color="#fff" />
+                        </View>
+                      </PressableScale>
+                      <PressableScale
+                        onPress={togglePlay}
+                        accessibilityLabel={playing ? "Pause" : "Play"}
+                        testID="scrubber-play"
+                      >
+                        <View style={styles.scrubberBtn}>
+                          <Icon name={playing ? "pause" : "play"} size={22} color="#fff" />
+                        </View>
+                      </PressableScale>
+                      <PressableScale
+                        onPress={nextStep}
+                        accessibilityLabel={hasSteps ? "Next step" : "Forward 5 seconds"}
+                        testID="next-step"
+                      >
+                        <View style={styles.scrubberBtn}>
+                          <Icon name={hasSteps ? "next-step" : "redo"} size={18} color="#fff" />
+                        </View>
+                      </PressableScale>
+                      <Timeline
+                        compact
+                        duration={duration}
+                        clock={clock}
+                        steps={steps}
+                        boundaries={boundaries}
+                        selected={abLoop ? null : range}
+                        abLoop={abLoop}
+                        trimMode={false}
+                        trim={trim}
+                        hasTrim={hasTrim}
+                        beats={showBeats && session.beat ? session.beat.beats : undefined}
+                        onSeek={seek}
+                        onScrubStart={onScrubStart}
+                        onScrubEnd={onScrubEnd}
+                        onBoundariesChange={(b) => {
+                          setBoundaries(b)
+                          persist({ boundaries: b, stepsFrom: "manual" })
+                        }}
+                        onAbLoopChange={(nextAb) => {
+                          setAbLoop(nextAb)
+                          setActiveLoopId(null)
+                        }}
+                        onTrimChange={onTrimChange}
+                        onBoundaryTap={onBoundaryTap}
                       />
+                      <ClockTime clock={clock} duration={duration} />
                     </View>
-                    <PressableScale
-                      onPress={openReady}
-                      testID="record"
-                      accessibilityLabel="Record and compare"
-                    >
-                      <View style={styles.recordRing}>
-                        <View style={styles.recordCore} />
-                      </View>
-                    </PressableScale>
-                    <View style={[styles.sideSlot, { alignItems: "flex-end" }]}>
-                      <GlassPill
-                        icon="mirror"
-                        label={mirrored ? "Mirror on" : "Mirror off"}
-                        active={mirrored}
-                        onPress={toggleMirror}
-                        testID="tool-mirror"
-                      />
+                    <View style={styles.stripRow}>
+                      {hasSteps ? (
+                        <StepLane
+                          bare
+                          steps={steps}
+                          currentStep={stepNow}
+                          range={abLoop ? null : range}
+                          onTap={tapLaneStep}
+                          onLoop={loopSteps}
+                        />
+                      ) : (
+                        <Text style={styles.stripHint} numberOfLines={2}>
+                          Mark steps as you go, then tap one here to loop it
+                        </Text>
+                      )}
+                      <PressableScale
+                        onPress={openReady}
+                        testID="record"
+                        accessibilityLabel="Record and compare"
+                      >
+                        <View style={styles.recordRingSmall}>
+                          <View style={styles.recordCoreSmall} />
+                        </View>
+                      </PressableScale>
                     </View>
-                  </View>
+                  </Glass>
                 </Reanimated.View>
               </>
             ) : (
@@ -1914,7 +1905,6 @@ const shadow = {
 const styles = StyleSheet.create({
   actionRow: { alignItems: "center", flexDirection: "row", gap: 8 },
   actionText: { color: "#fff", fontSize: 14, fontWeight: "800" },
-  bigRow: { alignItems: "center" },
   cameraHint: { color: C.muted, fontSize: 11, textAlign: "center" },
   center: { alignItems: "center", gap: 10, justifyContent: "center" },
   chip: { backgroundColor: C.chip, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
@@ -1931,25 +1921,8 @@ const styles = StyleSheet.create({
     textShadowOffset: { height: 4, width: 0 },
     textShadowRadius: 8,
   },
-  counter: {
-    color: "#FFFFFF",
-    fontSize: 44,
-    fontVariant: ["tabular-nums"],
-    fontWeight: "800",
-    textShadowColor: "rgba(0,0,0,0.6)",
-    textShadowOffset: { height: 2, width: 0 },
-    textShadowRadius: 6,
-  },
-  counterBox: { alignItems: "center", gap: 2 },
-  counterSub: {
-    color: "rgba(255,255,255,0.85)",
-    fontSize: 12,
-    fontWeight: "800",
-    letterSpacing: 1.2,
-  },
   dBottom: { alignSelf: "center", gap: 10, maxWidth: 620, width: "100%" },
   dBottomEnd: { marginTop: "auto" },
-  dMiddle: { alignItems: "stretch", flex: 1, gap: 18, justifyContent: "center" },
   dTop: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
   dancingChip: { paddingHorizontal: 14, paddingVertical: 7 },
   dancingChipText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
@@ -1976,6 +1949,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     right: 0,
   },
+  fMiddle: { alignItems: "flex-end", flex: 1, justifyContent: "center" },
   fill: { flex: 1 },
   frame: { backgroundColor: "#000", overflow: "hidden", position: "absolute" },
   grabber: {
@@ -1987,6 +1961,13 @@ const styles = StyleSheet.create({
     width: 40,
   },
   hint: { color: C.muted, fontSize: 12, lineHeight: 17 },
+  infoLine: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 10,
+    justifyContent: "space-between",
+    paddingHorizontal: 4,
+  },
   infoPill: {
     alignItems: "center",
     backgroundColor: "rgba(0,0,0,0.8)",
@@ -1999,12 +1980,15 @@ const styles = StyleSheet.create({
   },
   infoPillText: { color: "rgba(255,255,255,0.8)", fontSize: 12 },
   infoPillTitle: { color: "#fff", fontSize: 14, fontWeight: "600", marginBottom: 4 },
-  laneHint: {
-    color: "rgba(255,255,255,0.75)",
-    fontSize: 12,
-    fontWeight: "600",
-    marginTop: -4,
-    textAlign: "center",
+  infoText: {
+    color: "#FFFFFF",
+    flexShrink: 1,
+    fontSize: 14,
+    fontVariant: ["tabular-nums"],
+    fontWeight: "700",
+    textShadowColor: "rgba(0,0,0,0.75)",
+    textShadowOffset: { height: 1, width: 0 },
+    textShadowRadius: 4,
   },
   layoutItem: {
     alignItems: "center",
@@ -2039,24 +2023,9 @@ const styles = StyleSheet.create({
   loader: { alignItems: "center", backgroundColor: "#000", gap: 14, justifyContent: "center" },
   loaderTitle: { color: "#fff", fontSize: 17, fontWeight: "700" },
   media: { height: "100%", left: 0, position: "absolute", top: 0, width: "100%" },
-  middleRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingHorizontal: 4,
-  },
   muted: { color: C.muted, fontSize: 13 },
   panelTitle: { color: C.text, fontSize: 16, fontWeight: "700" },
   pipBorder: { borderColor: "#fff", borderRadius: 12, borderWidth: 2, ...shadow },
-  playBig: {
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 40,
-    height: 80,
-    justifyContent: "center",
-    width: 80,
-    ...shadow,
-  },
   practicePill: {
     backgroundColor: "rgba(0,0,0,0.8)",
     borderColor: "rgba(255,255,255,0.2)",
@@ -2085,6 +2054,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     width: 100,
   },
+  rail: { alignItems: "center", gap: 2, paddingVertical: 6, width: 48 },
   readyCard: {
     backgroundColor: "rgba(11,10,18,0.94)",
     borderColor: "rgba(255,255,255,0.12)",
@@ -2111,15 +2081,15 @@ const styles = StyleSheet.create({
   },
   recPillDot: { backgroundColor: "#FF3B30", borderRadius: 6, height: 12, width: 12 },
   recPillText: { color: "#fff", fontSize: 14, fontVariant: ["tabular-nums"], fontWeight: "800" },
-  recordCore: { backgroundColor: C.red, borderRadius: 26, height: 52, width: 52 },
-  recordRing: {
+  recordCoreSmall: { backgroundColor: C.red, borderRadius: 17, height: 34, width: 34 },
+  recordRingSmall: {
     alignItems: "center",
     borderColor: "#FFFFFF",
-    borderRadius: 34,
-    borderWidth: 4,
-    height: 68,
+    borderRadius: 23,
+    borderWidth: 3,
+    height: 46,
     justifyContent: "center",
-    width: 68,
+    width: 46,
   },
   roundBtn: {
     alignItems: "center",
@@ -2154,13 +2124,6 @@ const styles = StyleSheet.create({
   savedList: { gap: 6 },
   savedRow: { alignItems: "center", flexDirection: "row", gap: 6 },
   savedTime: { color: "rgba(255,255,255,0.75)", fontSize: 12, fontVariant: ["tabular-nums"] },
-  scrubber: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 4,
-    height: 52,
-    paddingHorizontal: 6,
-  },
   scrubberBtn: { alignItems: "center", height: 40, justifyContent: "center", width: 36 },
   secondaryBtn: {
     alignItems: "center",
@@ -2182,7 +2145,6 @@ const styles = StyleSheet.create({
   },
   sideBadgeText: { color: "#FFFFFF", fontSize: 18, fontWeight: "900" },
   sideFrame: { borderRadius: 8 },
-  sideSlot: { flex: 1 },
   stopBtn: {
     alignItems: "center",
     backgroundColor: "rgba(255,255,255,0.2)",
@@ -2195,6 +2157,9 @@ const styles = StyleSheet.create({
   },
   stopSquare: { backgroundColor: "#fff", borderRadius: 4, height: 24, width: 24 },
   stopWrap: { alignSelf: "center", position: "absolute", zIndex: 5 },
+  strip: { gap: 2, paddingHorizontal: 6, paddingVertical: 6 },
+  stripHint: { color: "rgba(255,255,255,0.7)", flex: 1, fontSize: 13, paddingHorizontal: 8 },
+  stripRow: { alignItems: "center", flexDirection: "row", gap: 4 },
   takesCount: { color: C.text, fontWeight: "800" },
   takesPill: {
     alignItems: "center",

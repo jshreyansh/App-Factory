@@ -79,7 +79,7 @@ const AppStack = () => {
       <Stack.Screen
         name="Review"
         component={ReviewScreen}
-        options={{ presentation: "transparentModal", animation: "slide_from_bottom" }}
+        options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }}
       />
       <Stack.Screen name="Settings" component={SettingsScreen} />
       {/** 🔥 Your screens go here */}

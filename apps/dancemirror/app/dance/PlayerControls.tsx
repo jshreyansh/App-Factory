@@ -102,6 +102,7 @@ export function GlassPill({
   onPress,
   testID,
   big,
+  small,
 }: {
   icon?: IconName
   label: string
@@ -109,18 +110,53 @@ export function GlassPill({
   onPress: () => void
   testID?: string
   big?: boolean
+  /** A small pill, like "Mark step 6" on the line above the strip. */
+  small?: boolean
 }) {
   return (
     <PressableScale onPress={onPress} testID={testID} accessibilityLabel={label}>
       <Glass
         tint={active ? "rgba(225,0,45,0.72)" : undefined}
-        style={[styles.pill, big && styles.pillBig]}
+        style={[styles.pill, big && styles.pillBig, small && styles.pillSmall]}
       >
-        {icon ? <Icon name={icon} size={big ? 18 : 16} color="#fff" /> : null}
-        <Text style={[styles.pillText, big && { fontSize: 16 }]} numberOfLines={1}>
+        {icon ? <Icon name={icon} size={big ? 18 : small ? 14 : 16} color="#fff" /> : null}
+        <Text
+          style={[styles.pillText, big && { fontSize: 16 }, small && { fontSize: 13 }]}
+          numberOfLines={1}
+        >
           {label}
         </Text>
       </Glass>
+    </PressableScale>
+  )
+}
+
+/** A button on the slim right-edge rail: an icon or a word like "0.75×", red when on. */
+export function RailButton({
+  icon,
+  text,
+  label,
+  active,
+  onPress,
+  testID,
+}: {
+  icon?: IconName
+  text?: string
+  label: string
+  active?: boolean
+  onPress: () => void
+  testID?: string
+}) {
+  return (
+    <PressableScale onPress={onPress} testID={testID} accessibilityLabel={label}>
+      <View style={[styles.railBtn, active && { backgroundColor: "rgba(225,0,45,0.85)" }]}>
+        {icon ? <Icon name={icon} size={19} color="#fff" /> : null}
+        {text ? (
+          <Text style={styles.railText} numberOfLines={1} adjustsFontSizeToFit>
+            {text}
+          </Text>
+        ) : null}
+      </View>
     </PressableScale>
   )
 }
@@ -185,18 +221,24 @@ export function StepLane({
   range,
   onTap,
   onLoop,
+  bare,
 }: {
   steps: Step[]
   currentStep: number
   range: StepRange | null
   onTap: (index: number) => void
   onLoop: (range: StepRange) => void
+  /** Smaller chips with no glass of its own, for inside the bottom strip. */
+  bare?: boolean
 }) {
+  const chipW = bare ? 36 : CHIP
+  const chipH = bare ? 32 : 40
+  const gap = bare ? 5 : GAP
   const [drag, setDrag] = useState<StepRange | null>(null)
   const anchor = useRef(-1)
   const live = useRef<StepRange | null>(null)
   const count = steps.length
-  const indexAt = (x: number) => Math.max(0, Math.min(count - 1, Math.floor(x / (CHIP + GAP))))
+  const indexAt = (x: number) => Math.max(0, Math.min(count - 1, Math.floor(x / (chipW + gap))))
 
   const hold = Gesture.Pan()
     .activateAfterLongPress(260)
@@ -233,49 +275,64 @@ export function StepLane({
   const gesture = Gesture.Exclusive(hold, tap)
 
   const shown = drag ?? range
+  const lane = (
+    <ScrollView
+      horizontal
+      scrollEnabled={!drag}
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={bare ? styles.laneScrollBare : styles.laneScroll}
+    >
+      <GestureDetector gesture={gesture}>
+        <View
+          style={[styles.laneRow, { gap, height: chipH, width: count * (chipW + gap) - gap }]}
+          testID="step-lane"
+        >
+          {shown ? (
+            <View
+              style={[
+                styles.laneGroup,
+                {
+                  borderRadius: chipH / 2,
+                  left: shown.from * (chipW + gap),
+                  width: (shown.to - shown.from + 1) * (chipW + gap) - gap,
+                },
+              ]}
+            />
+          ) : null}
+          {steps.map((s) => {
+            const inGroup = !!shown && s.index >= shown.from && s.index <= shown.to
+            const current = s.index === currentStep
+            return (
+              <View
+                key={s.index}
+                style={[
+                  styles.laneChip,
+                  { borderRadius: chipH / 2, height: chipH, width: chipW },
+                  inGroup && styles.laneChipIn,
+                  current && styles.laneChipNow,
+                ]}
+                testID={`step-${s.index + 1}`}
+              >
+                <Text
+                  style={[
+                    styles.laneText,
+                    bare && { fontSize: 14 },
+                    (inGroup || current) && { fontWeight: "800" },
+                  ]}
+                >
+                  {s.index + 1}
+                </Text>
+              </View>
+            )
+          })}
+        </View>
+      </GestureDetector>
+    </ScrollView>
+  )
+  if (bare) return <View style={styles.laneBare}>{lane}</View>
   return (
     <Glass radius={26} style={styles.lane}>
-      <ScrollView
-        horizontal
-        scrollEnabled={!drag}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.laneScroll}
-      >
-        <GestureDetector gesture={gesture}>
-          <View style={[styles.laneRow, { width: count * (CHIP + GAP) - GAP }]} testID="step-lane">
-            {shown ? (
-              <View
-                style={[
-                  styles.laneGroup,
-                  {
-                    left: shown.from * (CHIP + GAP),
-                    width: (shown.to - shown.from + 1) * (CHIP + GAP) - GAP,
-                  },
-                ]}
-              />
-            ) : null}
-            {steps.map((s) => {
-              const inGroup = !!shown && s.index >= shown.from && s.index <= shown.to
-              const current = s.index === currentStep
-              return (
-                <View
-                  key={s.index}
-                  style={[
-                    styles.laneChip,
-                    inGroup && styles.laneChipIn,
-                    current && styles.laneChipNow,
-                  ]}
-                  testID={`step-${s.index + 1}`}
-                >
-                  <Text style={[styles.laneText, (inGroup || current) && { fontWeight: "800" }]}>
-                    {s.index + 1}
-                  </Text>
-                </View>
-              )
-            })}
-          </View>
-        </GestureDetector>
-      </ScrollView>
+      {lane}
     </Glass>
   )
 }
@@ -297,6 +354,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   lane: { alignSelf: "stretch" },
+  laneBare: { flex: 1 },
   laneChip: {
     alignItems: "center",
     backgroundColor: "rgba(255,255,255,0.12)",
@@ -318,6 +376,7 @@ const styles = StyleSheet.create({
   },
   laneRow: { flexDirection: "row", gap: GAP, height: 40 },
   laneScroll: { padding: 6 },
+  laneScrollBare: { paddingHorizontal: 2, paddingVertical: 4 },
   laneText: { color: "#FFFFFF", fontSize: 15, fontVariant: ["tabular-nums"], fontWeight: "600" },
   line: {
     backgroundColor: "rgba(255,255,255,0.25)",
@@ -337,7 +396,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   pillBig: { height: 52, paddingHorizontal: 20 },
+  pillSmall: { gap: 4, height: 32, paddingHorizontal: 12 },
   pillText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
+  railBtn: {
+    alignItems: "center",
+    borderRadius: 19,
+    height: 38,
+    justifyContent: "center",
+    marginVertical: 2,
+    width: 38,
+  },
+  railText: { color: "#FFFFFF", fontSize: 12, fontVariant: ["tabular-nums"], fontWeight: "800" },
   time: {
     color: "rgba(255,255,255,0.9)",
     fontSize: 12,

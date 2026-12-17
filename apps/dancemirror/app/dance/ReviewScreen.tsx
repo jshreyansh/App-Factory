@@ -4,7 +4,6 @@ import {
   Alert,
   LayoutChangeEvent,
   PanResponder,
-  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -12,7 +11,6 @@ import {
   useWindowDimensions,
   View,
 } from "react-native"
-import { BlurView } from "expo-blur"
 import * as MediaLibrary from "expo-media-library"
 import { useVideoPlayer, VideoView } from "expo-video"
 import { track } from "@app-factory/telemetry"
@@ -25,13 +23,14 @@ import { canSaveTake } from "./access"
 import { deleteTake, getSession, type Session, type Take } from "./sessions"
 import { takePlaybackRate, takeSyncTime } from "./steps"
 import { useUnlocked } from "./testerPro"
+import { useStopOnLeave } from "./useStopOnLeave"
 
 interface Props extends AppStackScreenProps<"Review"> {}
 
 const RED = "#E1002D"
 
 /**
- * Compare Your Dance, the sheet Dance Buddy shows after a take: the reference and the take side
+ * Compare Your Dance, full screen after a take (X to close): the reference and the take side
  * by side, starting together at the recorded segment and staying in sync (also when the take was
  * recorded in slow-mo), with replay, play/pause and share, then Close or Retake.
  */
@@ -60,6 +59,7 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
     p.preservesPitch = true
     p.muted = true
   })
+  useStopOnLeave([ref, mine])
 
   const seg = take
     ? { start: take.segmentStart, end: take.segmentEnd }
@@ -214,61 +214,71 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
 
   const mirrorStyle = mirrored ? { transform: [{ scaleX: -1 }] } : null
   const wallSeconds = Math.round((seg.end - seg.start) / recordedSpeed)
-  const videoHeight = landscape
-    ? Math.max(160, height - insets.top - insets.bottom - 230)
-    : Math.min(height * 0.48, ((width - 40) / 2) * (16 / 9))
+  // Full screen: the two videos sit edge to edge and get all the room the controls leave.
+  // In portrait each side may be up to 2:1 tall, cropping a little off the sides.
+  // In landscape the controls move to a column on the right and the videos take the rest.
+  const panelWidth = 300
+  const paneWidth = landscape
+    ? (width - insets.left - insets.right - panelWidth - 24) / 2
+    : width / 2
+  const maxPortraitHeight = paneWidth * 2
 
   return (
-    <View style={styles.fill}>
-      <Pressable style={[StyleSheet.absoluteFill, styles.backdrop]} onPress={close} />
+    <View style={[styles.screen, { paddingTop: insets.top + 6 }]}>
       <View
         style={[
-          styles.sheet,
-          { paddingBottom: Math.max(insets.bottom, 12) + 12, maxHeight: height - insets.top },
-          landscape && { alignSelf: "center", width: Math.min(width, 720) },
+          styles.titleRow,
+          { paddingLeft: insets.left + 14, paddingRight: insets.right + 14 },
         ]}
       >
-        {Platform.OS === "ios" ? (
-          <BlurView tint="dark" intensity={40} style={StyleSheet.absoluteFill} />
-        ) : null}
-        <View style={[StyleSheet.absoluteFill, styles.sheetTint]} />
-
-        <View style={styles.grabber} />
-        <View style={styles.titleRow}>
-          <View style={{ width: 36 }} />
-          <Text style={styles.title}>Compare Your Dance</Text>
-          {take ? (
-            <PressableScale
-              onPress={() => removeTake(take)}
-              accessibilityLabel="Delete take"
-              testID="review-delete"
-            >
-              <View style={styles.trashBtn}>
-                <Icon name="trash" size={16} color="rgba(255,255,255,0.8)" />
-              </View>
-            </PressableScale>
-          ) : (
-            <View style={{ width: 36 }} />
-          )}
-        </View>
-
-        {!take ? (
-          <View style={[styles.center, { paddingVertical: 32 }]}>
-            <Text style={styles.emptyTitle}>No takes yet</Text>
-            <Text style={[styles.muted, { textAlign: "center" }]}>
-              Tap Record & Compare while you practise and your take plays here next to the
-              reference.
-            </Text>
-            <PressableScale onPress={close}>
-              <View style={[styles.primary, { paddingHorizontal: 24 }]}>
-                <Text style={styles.btnText}>Back to practice</Text>
-              </View>
-            </PressableScale>
+        <PressableScale onPress={close} accessibilityLabel="Close" testID="review-close">
+          <View style={styles.headerBtn}>
+            <Icon name="close" size={18} color="#fff" />
           </View>
+        </PressableScale>
+        <Text style={styles.title} numberOfLines={1}>
+          Compare Your Dance
+        </Text>
+        {take ? (
+          <PressableScale
+            onPress={() => removeTake(take)}
+            accessibilityLabel="Delete take"
+            testID="review-delete"
+          >
+            <View style={styles.headerBtn}>
+              <Icon name="trash" size={16} color="rgba(255,255,255,0.85)" />
+            </View>
+          </PressableScale>
         ) : (
-          <>
-            <Pressable style={[styles.videos, { height: videoHeight }]} onPress={toggle}>
-              <View style={[styles.pane, styles.paneLeft]}>
+          <View style={styles.headerSpacer} />
+        )}
+      </View>
+
+      {!take ? (
+        <View style={[styles.center, styles.fill, { paddingHorizontal: 32 }]}>
+          <Text style={styles.emptyTitle}>No takes yet</Text>
+          <Text style={[styles.muted, { textAlign: "center" }]}>
+            Tap Record & Compare while you practise and your take plays here next to the reference.
+          </Text>
+          <PressableScale onPress={close}>
+            <View style={[styles.primary, { paddingHorizontal: 24 }]}>
+              <Text style={styles.btnText}>Back to practice</Text>
+            </View>
+          </PressableScale>
+        </View>
+      ) : (
+        <View style={landscape ? styles.bodyRow : styles.fill}>
+          <View style={[styles.videoArea, landscape && { paddingLeft: insets.left + 12 }]}>
+            <Pressable
+              style={[
+                styles.videos,
+                landscape
+                  ? { width: paneWidth * 2, height: "100%" }
+                  : { width: "100%", height: "100%", maxHeight: maxPortraitHeight },
+              ]}
+              onPress={toggle}
+            >
+              <View style={styles.pane}>
                 <View style={[styles.fill, mirrorStyle]}>
                   <VideoView
                     player={ref}
@@ -279,7 +289,7 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
                 </View>
                 <Label text="Reference" />
               </View>
-              <View style={[styles.pane, styles.paneRight]}>
+              <View style={styles.pane}>
                 <VideoView
                   player={mine}
                   style={styles.media}
@@ -289,7 +299,19 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
                 <Label text="You" />
               </View>
             </Pressable>
+          </View>
 
+          <View
+            style={[
+              styles.panel,
+              {
+                paddingBottom: Math.max(insets.bottom, 12) + 4,
+                paddingLeft: insets.left + 20,
+                paddingRight: insets.right + 20,
+              },
+              landscape && { width: panelWidth, paddingLeft: 16, justifyContent: "center" },
+            ]}
+          >
             <Scrubber
               value={progress}
               onStart={() => {
@@ -353,22 +375,15 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
               </ScrollView>
             ) : null}
 
-            <View style={styles.buttons}>
-              <PressableScale onPress={close} style={{ flex: 1 }} testID="review-close">
-                <View style={styles.secondary}>
-                  <Text style={styles.btnText}>Close</Text>
-                </View>
-              </PressableScale>
-              <PressableScale onPress={retake} style={{ flex: 1 }} testID="review-retake">
-                <View style={styles.primary}>
-                  <Icon name="replay" size={16} color="#fff" />
-                  <Text style={styles.btnText}>Retake</Text>
-                </View>
-              </PressableScale>
-            </View>
-          </>
-        )}
-      </View>
+            <PressableScale onPress={retake} testID="review-retake">
+              <View style={styles.primary}>
+                <Icon name="replay" size={16} color="#fff" />
+                <Text style={styles.btnText}>Retake</Text>
+              </View>
+            </PressableScale>
+          </View>
+        </View>
+      )}
     </View>
   )
 }
@@ -430,9 +445,8 @@ function Label({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { backgroundColor: "rgba(0,0,0,0.55)" },
+  bodyRow: { flex: 1, flexDirection: "row" },
   btnText: { color: "#fff", fontSize: 16, fontWeight: "700" },
-  buttons: { flexDirection: "row", gap: 10, marginTop: 4 },
   center: { alignItems: "center", gap: 12, justifyContent: "center" },
   chip: {
     backgroundColor: "rgba(255,255,255,0.1)",
@@ -450,13 +464,15 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { color: "#fff", fontSize: 18, fontWeight: "700" },
   fill: { flex: 1 },
-  grabber: {
-    alignSelf: "center",
-    backgroundColor: "rgba(255,255,255,0.3)",
-    borderRadius: 2,
-    height: 4,
+  headerBtn: {
+    alignItems: "center",
+    backgroundColor: "rgba(255,255,255,0.14)",
+    borderRadius: 20,
+    height: 40,
+    justifyContent: "center",
     width: 40,
   },
+  headerSpacer: { height: 40, width: 40 },
   label: {
     backgroundColor: "rgba(0,0,0,0.5)",
     borderRadius: 8,
@@ -469,9 +485,8 @@ const styles = StyleSheet.create({
   labelText: { color: "#fff", fontSize: 12, fontWeight: "600" },
   media: { height: "100%", left: 0, position: "absolute", top: 0, width: "100%" },
   muted: { color: "rgba(255,255,255,0.7)", fontSize: 13 },
-  pane: { backgroundColor: "#000", flex: 1, overflow: "hidden" },
-  paneLeft: { borderBottomLeftRadius: 8, borderTopLeftRadius: 8 },
-  paneRight: { borderBottomRightRadius: 8, borderTopRightRadius: 8 },
+  pane: { backgroundColor: "#111", flex: 1, overflow: "hidden" },
+  panel: { alignSelf: "center", gap: 12, paddingTop: 12, width: "100%" },
   primary: {
     alignItems: "center",
     backgroundColor: RED,
@@ -500,6 +515,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     width: 48,
   },
+  screen: { backgroundColor: "#000", flex: 1 },
   scrub: { height: 28, justifyContent: "center" },
   scrubFill: { backgroundColor: RED, height: "100%" },
   scrubThumb: {
@@ -516,36 +532,9 @@ const styles = StyleSheet.create({
     height: 4,
     overflow: "hidden",
   },
-  secondary: {
-    alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.12)",
-    borderRadius: 14,
-    height: 50,
-    justifyContent: "center",
-  },
-  sheet: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    bottom: 0,
-    gap: 12,
-    left: 0,
-    overflow: "hidden",
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    position: "absolute",
-    right: 0,
-  },
-  sheetTint: { backgroundColor: "rgba(11,10,18,0.78)" },
   takeRow: { gap: 8 },
-  title: { color: "#fff", fontSize: 20, fontWeight: "800", textAlign: "center" },
+  title: { color: "#fff", flex: 1, fontSize: 18, fontWeight: "800", textAlign: "center" },
   titleRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
-  trashBtn: {
-    alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.1)",
-    borderRadius: 18,
-    height: 36,
-    justifyContent: "center",
-    width: 36,
-  },
-  videos: { flexDirection: "row", gap: 1 },
+  videoArea: { alignItems: "center", flex: 1, justifyContent: "center", marginTop: 10 },
+  videos: { flexDirection: "row", gap: 2 },
 })
