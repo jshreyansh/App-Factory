@@ -16,7 +16,11 @@ export const env = {
   revenueCatAndroidKey: process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY,
   revenueCatEntitlementId: process.env.EXPO_PUBLIC_REVENUECAT_ENTITLEMENT_ID || "pro",
   devUnlock: process.env.EXPO_PUBLIC_DEV_UNLOCK === "true",
-  sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
-  posthogKey: process.env.EXPO_PUBLIC_POSTHOG_KEY,
-  posthogHost: process.env.EXPO_PUBLIC_POSTHOG_HOST,
+  // Sentry's DSN and PostHog's project key are public too: they only allow sending events in.
+  sentryDsn:
+    process.env.EXPO_PUBLIC_SENTRY_DSN ||
+    "https://1289a6a926cdeeff19c6c2a79f786020@o4512617084420096.ingest.us.sentry.io/4512617102442496",
+  posthogKey:
+    process.env.EXPO_PUBLIC_POSTHOG_KEY || "phc_mnnw497pRWVvhid3H2DFnp6osp39RYoLD3PLC9ZVXiVC",
+  posthogHost: process.env.EXPO_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com",
 }
