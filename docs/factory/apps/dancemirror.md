@@ -38,7 +38,7 @@ Updated 2026-12-17. Week 2 app: offline dance practice mirror with on-device bea
 
 1. ~~`eas credentials --platform ios`~~ Done 2026-12-17: distribution certificate reused, new provisioning profile `7W753SSTJW`.
 2. ~~App Store Connect app~~ Created 2026-12-17 as "MirrorStep: Dance Practice", SKU `dancemirror-001`. Apple ID `6848782791` is in `eas.json`.
-3. Submit build 2 once by hand so Expo stores the App Store Connect API key for this app: `eas submit --platform ios --id 4b41fe37-b7dd-4e69-9045-48ccfe06e2b2` in `apps/dancemirror`, reuse the existing key. CI submits after that.
+3. ~~Submit build 2 by hand~~ Done 2026-12-17: the owner ran `eas submit`; key `48HY6B9H78` is now assigned to this app on Expo, and build 2 is on TestFlight (group "Team (Expo)"). Export compliance is answered in the build (`ITSAppUsesNonExemptEncryption: false`).
 
 **After (owner, then agent wires keys and ships them by OTA):**
 
