@@ -18,3 +18,6 @@ apps/*/android/
 backend/supabase/.branches
 backend/supabase/.temp
 backend/supabase/.env
+
+# Rendered store screenshots (the owner uploads them from the shared folder)
+.store-screenshots/

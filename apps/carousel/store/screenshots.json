@@ -1,0 +1,224 @@
+{
+  "size": [
+    1290,
+    2796
+  ],
+  "out": "../../../.store-screenshots/carousel",
+  "fonts": {
+    "Display": "~/node_modules/@expo-google-fonts/manrope/800ExtraBold/Manrope_800ExtraBold.ttf",
+    "Serif": "~/node_modules/@expo-google-fonts/instrument-serif/400Regular_Italic/InstrumentSerif_400Regular_Italic.ttf",
+    "Hand": "~/node_modules/@expo-google-fonts/caveat/600SemiBold/Caveat_600SemiBold.ttf"
+  },
+  "theme": {
+    "accentFont": "Serif",
+    "accentStyle": "font-weight:400;letter-spacing:-.01em;font-size:1.12em",
+    "statusBg": "#f4efe7",
+    "statusColor": "#16130f"
+  },
+  "frames": [
+    {
+      "id": "carousel",
+      "headline": "12 photos.\n*One carousel.*",
+      "sub": "Drop them in, Fotodrop lays them out",
+      "background": {
+        "gradient": "linear-gradient(160deg,#ff6a3d 0%,#f0388b 70%,#c4206f 100%)"
+      },
+      "screen": "screens/b-dump-ways.jpg",
+      "phone": {
+        "top": 1400
+      },
+      "layers": [
+        {
+          "type": "strip",
+          "src": "../assets/samples/sample-1.jpg",
+          "x": -90,
+          "y": 760,
+          "w": 1470,
+          "slides": 3,
+          "gap": 16,
+          "slideAspect": 1.25,
+          "rotate": -3,
+          "z": 4,
+          "position": "center 40%"
+        }
+      ]
+    },
+    {
+      "id": "seamless",
+      "headline": "Seamless\n*swipes*",
+      "sub": "One photo runs across every slide",
+      "background": {
+        "image": "../assets/samples/sample-3.jpg",
+        "blur": 30,
+        "saturate": 1.3,
+        "color": "#1b0b25",
+        "overlay": 0.45
+      },
+      "screen": "screens/i-seamless.jpg",
+      "layers": [
+        {
+          "type": "text",
+          "text": "swipe  →",
+          "font": "Display",
+          "size": 50,
+          "color": "#16130f",
+          "bg": "#fffdf9",
+          "padding": "22px 40px",
+          "radius": 60,
+          "x": 840,
+          "y": 1650,
+          "rotate": 6,
+          "z": 4
+        }
+      ]
+    },
+    {
+      "id": "film",
+      "headline": "Film prints\n*& polaroids*",
+      "sub": "Tilted prints on paper, laid out for you",
+      "theme": {
+        "headlineColor": "#16130f",
+        "subColor": "rgba(22,19,15,.72)"
+      },
+      "background": {
+        "gradient": "linear-gradient(170deg,#ffd36b 0%,#f6b23f 100%)"
+      },
+      "screen": "screens/c-editor-film.jpg",
+      "layers": [
+        {
+          "type": "image",
+          "src": "../assets/samples/sample-2.jpg",
+          "frame": "polaroid",
+          "x": -40,
+          "y": 1520,
+          "w": 380,
+          "rotate": -11,
+          "z": 4
+        },
+        {
+          "type": "image",
+          "src": "../assets/samples/sample-6.jpg",
+          "frame": "polaroid",
+          "x": 950,
+          "y": 1980,
+          "w": 370,
+          "rotate": 9,
+          "z": 4
+        }
+      ]
+    },
+    {
+      "id": "looks",
+      "headline": "Film looks,\n*one tap*",
+      "sub": "Film 98, golden hour, disposable, matte",
+      "background": {
+        "gradient": "linear-gradient(170deg,#3a1430 0%,#1a0a16 100%)",
+        "glow": "radial-gradient(circle at 80% 20%,rgba(255,91,55,.35),transparent 45%)"
+      },
+      "screen": "screens/d-looks.jpg",
+      "layers": [
+        {
+          "type": "image",
+          "src": "../assets/samples/sample-1.jpg",
+          "frame": "border",
+          "x": -30,
+          "y": 1350,
+          "w": 300,
+          "rotate": -8,
+          "filter": "sepia(.45) contrast(1.1) saturate(1.3)",
+          "label": "Film 98",
+          "z": 4
+        },
+        {
+          "type": "image",
+          "src": "../assets/samples/sample-1.jpg",
+          "frame": "border",
+          "x": 1010,
+          "y": 1700,
+          "w": 300,
+          "rotate": 7,
+          "filter": "saturate(1.6) hue-rotate(-12deg) brightness(1.08)",
+          "label": "Golden hour",
+          "z": 4
+        },
+        {
+          "type": "image",
+          "src": "../assets/samples/sample-1.jpg",
+          "frame": "border",
+          "x": -20,
+          "y": 2150,
+          "w": 300,
+          "rotate": 6,
+          "filter": "grayscale(1) contrast(1.15)",
+          "label": "Mono",
+          "z": 4
+        }
+      ]
+    },
+    {
+      "id": "text-stickers",
+      "headline": "Write on it.\n*Stick on it.*",
+      "sub": "Fonts, colours and stickers on any slide",
+      "background": {
+        "gradient": "linear-gradient(165deg,#a99bff 0%,#f3a6d0 60%,#ffc9a8 100%)"
+      },
+      "screen": "screens/f-sticker.jpg",
+      "layers": [
+        {
+          "type": "text",
+          "text": "summer dump",
+          "font": "Hand",
+          "size": 120,
+          "color": "#16130f",
+          "bg": "#fffdf9",
+          "padding": "10px 44px 18px",
+          "radius": 40,
+          "x": 640,
+          "y": 1260,
+          "rotate": -7,
+          "z": 4
+        },
+        {
+          "type": "text",
+          "text": "Aa",
+          "font": "Serif",
+          "size": 120,
+          "color": "#ffffff",
+          "bg": "#16130f",
+          "padding": "14px 44px 26px",
+          "radius": 999,
+          "x": 40,
+          "y": 2000,
+          "rotate": 8,
+          "z": 4
+        }
+      ]
+    },
+    {
+      "id": "recap",
+      "headline": "Your year,\n*in 5 slides*",
+      "sub": "Pick up to 14 photos for your 2026 recap",
+      "background": {
+        "gradient": "linear-gradient(170deg,#1d1712 0%,#0e0b08 100%)",
+        "glow": "radial-gradient(circle at 50% 60%,rgba(240,56,139,.35),transparent 50%)"
+      },
+      "screen": "screens/a-home.jpg",
+      "layers": [
+        {
+          "type": "text",
+          "text": "2026",
+          "font": "Display",
+          "size": 150,
+          "color": "#fffdf9",
+          "bg": "linear-gradient(135deg,#ff5b37,#f0388b)",
+          "padding": "10px 46px 18px",
+          "radius": 40,
+          "x": 30,
+          "y": 2330,
+          "rotate": -8,
+          "z": 4
+        }
+      ]
+    }
+  ]
+}
