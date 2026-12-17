@@ -5,7 +5,7 @@ One Supabase project serves every app in the factory. Each user has one row in `
 ```
 supabase/
   config.toml                         Local dev settings for `supabase start`
-  migrations/20261216000000_profiles.sql
+  migrations/20261217092228_profiles.sql
   functions/delete-account/index.ts   Deletes the signed-in user (Apple requires in-app account deletion)
 ```
 
