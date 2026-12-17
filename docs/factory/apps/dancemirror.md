@@ -33,6 +33,10 @@ Updated 2026-12-17. Week 2 app: offline dance practice mirror with on-device bea
 - First build tag created the Expo project, then stopped at "Credentials are not set up" (expected, no build minutes used).
 - Credentials set up by the owner; first production build, build 2 (EAS `4b41fe37-b7dd-4e69-9045-48ccfe06e2b2`, runtime `d043a4d889d36cbdc26b77423c98fcc88dfb6454`), finished 2026-12-17. App Store Connect record being created (SKU `dancemirror-001`).
 
+- 2026-12-17: Owner asked for the Dance Buddy (iDance, `jshreyansh/iDance` branch `appbuild`) flow. Ported as an update to build 2: full-screen player with loader, right rail (mute, mirror, trim, speed, steps), iDance trim bar, ready card with speed/segment/countdown, PiP / side by side / swap recording, "Compare Your Dance" sheet (synced side by side, scrubber, replay / play / share, retake). Reuse iDance components and logic rather than redesigning.
+- 2026-12-17: Owner's scope: one flow Home > Player > Record > Compare; uploads only, all on device, no backend; skeletons on-device (Apple Vision) with a record with or without skeleton option; stitched side-by-side export with a small watermark like Fotodrop. Build 3 holds the native parts. Open: free export with watermark, or Pro only.
+- 2026-12-17: `eas.json` on `app/dancemirror` is kept without `ascAppId` so updates reach build 2 (runtime `d043a4d8…`). Put it back (Apple ID 6848782791) in the commit that tags build 3.
+
 ## Waiting on
 
 **Before the first TestFlight build (owner):**
