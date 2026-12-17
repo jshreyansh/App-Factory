@@ -2,7 +2,6 @@
 import { FC, useCallback, useState } from "react"
 import { Alert, StyleSheet, View } from "react-native"
 import { useVideoPlayer } from "expo-video"
-import { useEntitlement } from "@app-factory/paywall"
 import { track } from "@app-factory/telemetry"
 import { BrandGradient, Icon, IconButton, PressableScale, Screen, Text } from "@app-factory/ui"
 import { useFocusEffect } from "@react-navigation/native"
@@ -19,6 +18,7 @@ import {
   type Session,
 } from "@/dance/sessions"
 import { formatTime, stepsFromBoundaries } from "@/dance/steps"
+import { useUnlocked } from "@/dance/testerPro"
 import { factoryConfig } from "@/factory.config"
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
@@ -27,7 +27,7 @@ interface Props extends AppStackScreenProps<"Home"> {}
 export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
   const [sessions, setSessions] = useState<Session[]>([])
   const [busy, setBusy] = useState(false)
-  const { isActive: unlocked } = useEntitlement()
+  const { isActive: unlocked } = useUnlocked()
   // Used only to read a picked video's duration when the picker doesn't give one.
   const probe = useVideoPlayer(null)
 

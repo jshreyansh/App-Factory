@@ -12,3 +12,12 @@ export function canKeepAnotherSession(sessionCount: number, unlocked: boolean): 
 export function canSaveTake(unlocked: boolean): boolean {
   return unlocked
 }
+
+/**
+ * A tester-only Pro switch exists in dev builds and in builds with no RevenueCat key, where
+ * nothing can be bought anyway. A store build carries the RevenueCat key, so there the switch
+ * is gone and any saved value is ignored.
+ */
+export function testerProAllowed(dev: boolean, revenueCatKey: string): boolean {
+  return dev || !revenueCatKey
+}

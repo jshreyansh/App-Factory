@@ -15,7 +15,6 @@ import {
 import { BlurView } from "expo-blur"
 import * as MediaLibrary from "expo-media-library"
 import { useVideoPlayer, VideoView } from "expo-video"
-import { useEntitlement } from "@app-factory/paywall"
 import { track } from "@app-factory/telemetry"
 import { Icon, PressableScale, Text, haptics } from "@app-factory/ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -25,6 +24,7 @@ import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 import { canSaveTake } from "./access"
 import { deleteTake, getSession, type Session, type Take } from "./sessions"
 import { takePlaybackRate, takeSyncTime } from "./steps"
+import { useUnlocked } from "./testerPro"
 
 interface Props extends AppStackScreenProps<"Review"> {}
 
@@ -46,7 +46,7 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
     takeId ?? takes[takes.length - 1]?.id,
   )
   const take = takes.find((t) => t.id === selectedId) ?? takes[takes.length - 1]
-  const { isActive: unlocked } = useEntitlement()
+  const { isActive: unlocked } = useUnlocked()
   const mirrored = session?.mirrored ?? false
   const [playing, setPlaying] = useState(false)
   const [progress, setProgress] = useState(0)

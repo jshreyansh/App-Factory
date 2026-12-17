@@ -1,0 +1,48 @@
+import { useSyncExternalStore } from "react"
+import { useEntitlement } from "@app-factory/paywall"
+
+import { env } from "@/config/env"
+import { storage } from "@/utils/storage"
+
+import { testerProAllowed } from "./access"
+
+const KEY = "tester.pro"
+const listeners = new Set<() => void>()
+
+/** Whether this build shows the tester Pro switch (see testerProAllowed). */
+export function testerProAvailable(): boolean {
+  return testerProAllowed(__DEV__, env.revenueCatIosKey)
+}
+
+export function isTesterPro(): boolean {
+  if (!testerProAvailable()) return false
+  try {
+    return storage.getBoolean(KEY) === true
+  } catch {
+    return false
+  }
+}
+
+export function setTesterPro(on: boolean) {
+  if (!testerProAvailable()) return
+  storage.set(KEY, on)
+  listeners.forEach((l) => l())
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l)
+  return () => {
+    listeners.delete(l)
+  }
+}
+
+export function useTesterPro(): boolean {
+  return useSyncExternalStore(subscribe, isTesterPro, isTesterPro)
+}
+
+/** Use this instead of useEntitlement in the app: real Pro, or the tester switch. */
+export function useUnlocked() {
+  const { isActive, loading } = useEntitlement()
+  const tester = useTesterPro()
+  return { isActive: isActive || tester, loading, tester }
+}

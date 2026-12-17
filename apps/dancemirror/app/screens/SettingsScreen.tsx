@@ -1,8 +1,8 @@
-import { FC, useState } from "react"
+import { FC, useRef, useState } from "react"
 import { Alert, Linking, StyleSheet, View } from "react-native"
 import * as Application from "expo-application"
 import { useAuth } from "@app-factory/auth"
-import { useEntitlement, usePaywall } from "@app-factory/paywall"
+import { usePaywall } from "@app-factory/paywall"
 import { telemetryStatus } from "@app-factory/telemetry"
 import {
   BrandGradient,
@@ -17,6 +17,7 @@ import {
 import { useOtaUpdates } from "@app-factory/updates"
 
 import { getCountdownSeconds, setCountdownSeconds, type CountdownSeconds } from "@/dance/sessions"
+import { setTesterPro, testerProAvailable, useUnlocked } from "@/dance/testerPro"
 import { factoryConfig } from "@/factory.config"
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
@@ -25,7 +26,8 @@ const COUNTDOWNS: readonly CountdownSeconds[] = [3, 5, 10]
 interface Props extends AppStackScreenProps<"Settings"> {}
 
 export const SettingsScreen: FC<Props> = function SettingsScreen({ navigation }) {
-  const { isActive } = useEntitlement()
+  const { isActive, tester } = useUnlocked()
+  const versionTaps = useRef({ count: 0, at: 0 })
   const { restore, configured } = usePaywall()
   const updates = useOtaUpdates()
   const telemetry = telemetryStatus()
@@ -36,6 +38,25 @@ export const SettingsScreen: FC<Props> = function SettingsScreen({ navigation })
     const next = COUNTDOWNS[(COUNTDOWNS.indexOf(countdown) + 1) % COUNTDOWNS.length]
     setCountdown(next)
     setCountdownSeconds(next)
+  }
+
+  /** Seven quick taps on the version line turn the tester Pro switch on or off (tester builds only). */
+  function onVersionTap() {
+    if (!testerProAvailable()) return
+    const now = Date.now()
+    const taps = versionTaps.current
+    taps.count = now - taps.at < 1500 ? taps.count + 1 : 1
+    taps.at = now
+    if (taps.count < 7) return
+    taps.count = 0
+    const next = !tester
+    setTesterPro(next)
+    Alert.alert(
+      next ? "Tester Pro on" : "Tester Pro off",
+      next
+        ? "Everything is unlocked on this phone for testing. Tap the version 7 times again to turn it off."
+        : "Back to the free version.",
+    )
   }
 
   async function onRestore() {
@@ -64,7 +85,7 @@ export const SettingsScreen: FC<Props> = function SettingsScreen({ navigation })
               <Icon name="verified" size={24} tone="brand" />
             </View>
             <View className="flex-1 gap-0.5">
-              <Text variant="subheading">Unlocked</Text>
+              <Text variant="subheading">{tester ? "Unlocked (tester)" : "Unlocked"}</Text>
               <Text variant="caption" tone="muted">
                 Every session and saving takes to Photos. Yours forever.
               </Text>
@@ -184,7 +205,14 @@ export const SettingsScreen: FC<Props> = function SettingsScreen({ navigation })
           />
         </ListSection>
 
-        <Text variant="caption" tone="muted" align="center">
+        <Text
+          variant="caption"
+          tone="muted"
+          align="center"
+          onPress={onVersionTap}
+          suppressHighlighting
+          testID="settings-version"
+        >
           {factoryConfig.displayName} {Application.nativeApplicationVersion ?? "1.0.0"}
           {Application.nativeBuildVersion ? ` (${Application.nativeBuildVersion})` : ""}
         </Text>
