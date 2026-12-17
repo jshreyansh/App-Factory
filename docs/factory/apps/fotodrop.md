@@ -18,22 +18,24 @@ Updated 2026-12-17. Week 1 app: photo dumps, collages and seamless Instagram car
 | Sentry | org `feynest`, project `fotodrop` |
 | PostHog | US cloud |
 | Public keys | Defaults in `apps/carousel/app/config/env.ts` |
+| Privacy policy | https://jshreyansh.github.io/App-Factory/fotodrop/privacy/ (`site/fotodrop/privacy/`) |
+| Support page | https://jshreyansh.github.io/App-Factory/fotodrop/support/ |
 
 ## Live now
 
 - **Build 7** (1.0.0 (7), EAS build 643777dc..., runtime `7f07fbe7e5a6b4accab8ee129295ec6b4ed7ae99`) on TestFlight since 2026-12-17. Has sign-in, the weekly paywall, Sentry and PostHog.
 - **Update** 2026-12-17 (group 9dfec393-bc39-42f6-8bd8-f317bb4808bb): Instagram-style text editor, x to delete and press-and-hold menu, half-height tools tray, loaders, friendly paywall error sent to Sentry, Settings line showing update and telemetry state.
-- **Listing** drafted in `apps/carousel/store.config.json` (subtitle "Photo dumps & seamless posts", Photo & Video + Graphics & Design, 4+), not pushed yet.
+- **Listing** in `apps/carousel/store.config.json` (subtitle "Photo dumps & seamless posts", Photo & Video + Graphics & Design, 4+), with privacy and support URLs, pushed 2026-12-17.
 
 Events sent to PostHog: screen views, `photos_picked`, `way_opened`, `template_opened`, `export_done`, `export_failed`.
 
 ## Waiting on
 
-- **Owner:** a privacy policy URL (or a yes to have an agent write the text for him to host). Then the agent adds `privacyPolicyUrl` to `store.config.json` and pushes the listing.
+- **Owner:** switch on GitHub Pages (Settings > Pages > Source: GitHub Actions) so the privacy and support pages go live.
 - **Owner:** Paid Apps Agreement Active; Pro Weekly fully set up with a build 7 paywall screenshot (1284 x 2778); sandbox tester to test the purchase.
 - **Owner:** App Privacy answers (email, purchases, crash data, product interaction; no tracking), support URL, screenshots, review contact, then Submit for Review with Pro Weekly attached.
 - **Owner, before launch:** custom SMTP in Supabase, then `{{ .Token }}` in the email templates.
-- **Agent, later:** `factory.config.ts` `links.privacy` still points to a placeholder; replace it with the real URL (needs an update). Pro Yearly in the paywall once the product exists. Sentry source maps once a `SENTRY_AUTH_TOKEN` exists.
+- **Agent, later:** Pro Yearly in the paywall once the product exists. Sentry source maps once a `SENTRY_AUTH_TOKEN` exists.
 
 ## History
 

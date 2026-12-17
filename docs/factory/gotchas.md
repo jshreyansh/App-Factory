@@ -37,6 +37,7 @@ What went wrong while shipping Fotodrop (app 1), and what to do instead. Add you
 
 - **Check the name on the App Store before you build branding.** "Seamly" and "Fotodump" were taken; we renamed twice. The App Store name may differ from the home-screen name and is limited to 30 characters.
 - **`eas metadata:push` refuses a listing without `privacyPolicyUrl`**, and it used to exit with success anyway. The workflow now fails when the output reports errors.
+- **GitHub Pages must be switched on once by the owner** (Settings > Pages > Source: GitHub Actions). The agent's GitHub access can't read or change Pages settings, and the workflow's own token can't turn Pages on. Until then the pages workflow fails; rerun it after he switches it on.
 - **The App Store Connect key must be on Expo** for submits and metadata pushes from CI. If a run says "No App Store Connect API Key found", the owner runs `eas metadata:push` (or `eas submit`) once in a terminal.
 
 ## Telemetry

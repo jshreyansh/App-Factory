@@ -22,4 +22,4 @@ Dated one-liners of builds, renames and big changes.
 
 | App | Week | Status |
 | --- | --- | --- |
-| [Fotodrop](fotodrop.md) (`apps/carousel`) | 1 | TestFlight build 7, listing waits on a privacy policy URL |
+| [Fotodrop](fotodrop.md) (`apps/carousel`) | 1 | TestFlight build 7, listing pushed; owner steps before review |
