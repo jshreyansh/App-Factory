@@ -1,13 +1,18 @@
 /* eslint-disable react-native/no-color-literals, react-native/no-inline-styles -- video cards use a few fixed accents alongside @app-factory/ui */
 import { FC, useCallback, useState } from "react"
-import { Alert, StyleSheet, View } from "react-native"
+import { ActivityIndicator, Alert, StyleSheet, View } from "react-native"
 import { useVideoPlayer } from "expo-video"
 import { track } from "@app-factory/telemetry"
 import { Icon, PressableScale, Screen, Text } from "@app-factory/ui"
 import { useFocusEffect } from "@react-navigation/native"
 
 import { canKeepAnotherSession } from "@/dance/access"
-import { loadSampleVideo, pickReferenceVideo, type PickedVideo } from "@/dance/pickVideo"
+import {
+  loadSampleVideo,
+  pickErrorMessage,
+  pickReferenceVideo,
+  type PickedVideo,
+} from "@/dance/pickVideo"
 import {
   deleteSession,
   listSessions,
@@ -105,7 +110,8 @@ export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
       const video = await pickReferenceVideo()
       if (video) await start(video)
     } catch (e) {
-      Alert.alert("Couldn't open that video", e instanceof Error ? e.message : "Try another one.")
+      track("pick_failed", { reason: e instanceof Error ? e.message.slice(0, 120) : "unknown" })
+      Alert.alert("Couldn't open that video", pickErrorMessage(e))
     } finally {
       setBusy(false)
     }
@@ -140,133 +146,147 @@ export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
   }
 
   return (
-    <Screen
-      scroll
-      header={
-        <View style={styles.header}>
-          <View style={styles.brandRow}>
-            <View style={styles.logo}>
-              <Icon name="mirror" size={16} color="#fff" />
+    <View style={styles.root}>
+      <Screen
+        scroll
+        header={
+          <View style={styles.header}>
+            <View style={styles.brandRow}>
+              <View style={styles.logo}>
+                <Icon name="mirror" size={16} color="#fff" />
+              </View>
+              <Text style={styles.brand}>{factoryConfig.displayName}</Text>
             </View>
-            <Text style={styles.brand}>{factoryConfig.displayName}</Text>
+            <PressableScale
+              onPress={() => navigation.navigate("Settings")}
+              accessibilityLabel="Settings"
+              testID="home-settings"
+            >
+              <View style={styles.iconBtn}>
+                <Icon name="settings" size={20} color="#fff" />
+              </View>
+            </PressableScale>
           </View>
-          <PressableScale
-            onPress={() => navigation.navigate("Settings")}
-            accessibilityLabel="Settings"
-            testID="home-settings"
-          >
-            <View style={styles.iconBtn}>
-              <Icon name="settings" size={20} color="#fff" />
+        }
+      >
+        <View style={styles.body}>
+          <View style={styles.hero}>
+            <Text style={styles.heroTitle}>Learn any dance,{"\n"}step by step.</Text>
+            <Text style={styles.heroSub}>
+              Mirror it, slow it down, loop the hard part and record yourself beside it. Everything
+              stays on your phone.
+            </Text>
+          </View>
+
+          <PressableScale onPress={pick} disabled={busy} testID="home-pick">
+            <View style={styles.pick}>
+              <View style={styles.pickIcon}>
+                <Icon name="film" size={24} color="#fff" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.pickTitle}>Upload a dance video</Text>
+                <Text style={styles.pickSub}>From your photo library</Text>
+              </View>
+              <Icon name="chevron-right" size={20} color="#fff" />
             </View>
           </PressableScale>
-        </View>
-      }
-    >
-      <View style={styles.body}>
-        <View style={styles.hero}>
-          <Text style={styles.heroTitle}>Learn any dance,{"\n"}step by step.</Text>
-          <Text style={styles.heroSub}>
-            Mirror it, slow it down, loop the hard part and record yourself beside it. Everything
-            stays on your phone.
-          </Text>
-        </View>
 
-        <PressableScale onPress={pick} disabled={busy} testID="home-pick">
-          <View style={styles.pick}>
-            <View style={styles.pickIcon}>
-              <Icon name="film" size={24} color="#fff" />
+          <PressableScale onPress={sample} disabled={busy} testID="home-sample">
+            <View style={styles.sample}>
+              <View style={styles.sampleIcon}>
+                <Icon name="play" size={16} color="#fff" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.cardTitle}>Try the sample</Text>
+                <Text style={styles.cardSub}>32 seconds at 120 BPM, already split into steps</Text>
+              </View>
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.pickTitle}>Upload a dance video</Text>
-              <Text style={styles.pickSub}>From your photo library</Text>
-            </View>
-            <Icon name="chevron-right" size={20} color="#fff" />
-          </View>
-        </PressableScale>
+          </PressableScale>
 
-        <PressableScale onPress={sample} disabled={busy} testID="home-sample">
-          <View style={styles.sample}>
-            <View style={styles.sampleIcon}>
-              <Icon name="play" size={16} color="#fff" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.cardTitle}>Try the sample</Text>
-              <Text style={styles.cardSub}>32 seconds at 120 BPM, already split into steps</Text>
-            </View>
-          </View>
-        </PressableScale>
-
-        <View style={{ gap: 12 }}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.section}>Your dances</Text>
-            {!unlocked && sessions.length > 0 ? (
-              <PressableScale
-                onPress={() => {
-                  track("paywall_shown", { reason: "home_badge" })
-                  navigation.navigate("Paywall")
-                }}
-                testID="home-unlock"
-              >
-                <View style={styles.unlockPill}>
-                  <Icon name="crown" size={13} color={RED} />
-                  <Text style={styles.unlockText}>Unlock all</Text>
-                </View>
-              </PressableScale>
-            ) : null}
-          </View>
-          {sessions.length === 0 ? (
-            <View style={styles.empty}>
-              <Icon name="film" size={26} color="rgba(255,255,255,0.35)" />
-              <Text style={[styles.cardSub, { textAlign: "center" }]}>
-                Your dance videos show up here. Upload one or try the sample to start.
-              </Text>
-            </View>
-          ) : (
-            sessions.map((s) => {
-              const steps = stepsFromBoundaries(s.boundaries, s.duration)
-              const meta = [
-                s.boundaries.length ? `${steps.length} steps` : null,
-                s.beat ? `${s.beat.bpm} BPM` : null,
-                s.loops.length ? `${s.loops.length} loop${s.loops.length > 1 ? "s" : ""}` : null,
-                s.takes.length ? `${s.takes.length} take${s.takes.length > 1 ? "s" : ""}` : null,
-              ]
-                .filter(Boolean)
-                .join(" · ")
-              return (
+          <View style={{ gap: 12 }}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.section}>Your dances</Text>
+              {!unlocked && sessions.length > 0 ? (
                 <PressableScale
-                  key={s.id}
-                  onPress={() => navigation.navigate("Practice", { sessionId: s.id })}
-                  onLongPress={() => remove(s)}
-                  testID={`session-${s.id}`}
+                  onPress={() => {
+                    track("paywall_shown", { reason: "home_badge" })
+                    navigation.navigate("Paywall")
+                  }}
+                  testID="home-unlock"
                 >
-                  <View style={styles.session}>
-                    <View style={styles.thumb}>
-                      <Icon name="play" size={18} color="#fff" />
-                      <View style={styles.thumbBadge}>
-                        <Text style={styles.thumbBadgeText}>{formatTime(s.duration)}</Text>
-                      </View>
-                    </View>
-                    <View style={{ flex: 1, gap: 3 }}>
-                      <Text style={styles.cardTitle} numberOfLines={1}>
-                        {s.isSample ? "Sample dance" : s.title}
-                      </Text>
-                      <Text style={styles.cardSub} numberOfLines={1}>
-                        {meta || "Tap to practise"}
-                      </Text>
-                    </View>
-                    <PressableScale onPress={() => remove(s)} accessibilityLabel="Delete session">
-                      <View style={styles.trash}>
-                        <Icon name="trash" size={16} color="rgba(255,255,255,0.55)" />
-                      </View>
-                    </PressableScale>
+                  <View style={styles.unlockPill}>
+                    <Icon name="crown" size={13} color={RED} />
+                    <Text style={styles.unlockText}>Unlock all</Text>
                   </View>
                 </PressableScale>
-              )
-            })
-          )}
+              ) : null}
+            </View>
+            {sessions.length === 0 ? (
+              <View style={styles.empty}>
+                <Icon name="film" size={26} color="rgba(255,255,255,0.35)" />
+                <Text style={[styles.cardSub, { textAlign: "center" }]}>
+                  Your dance videos show up here. Upload one or try the sample to start.
+                </Text>
+              </View>
+            ) : (
+              sessions.map((s) => {
+                const steps = stepsFromBoundaries(s.boundaries, s.duration)
+                const meta = [
+                  s.boundaries.length ? `${steps.length} steps` : null,
+                  s.beat ? `${s.beat.bpm} BPM` : null,
+                  s.loops.length ? `${s.loops.length} loop${s.loops.length > 1 ? "s" : ""}` : null,
+                  s.takes.length ? `${s.takes.length} take${s.takes.length > 1 ? "s" : ""}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+                return (
+                  <PressableScale
+                    key={s.id}
+                    onPress={() => navigation.navigate("Practice", { sessionId: s.id })}
+                    onLongPress={() => remove(s)}
+                    testID={`session-${s.id}`}
+                  >
+                    <View style={styles.session}>
+                      <View style={styles.thumb}>
+                        <Icon name="play" size={18} color="#fff" />
+                        <View style={styles.thumbBadge}>
+                          <Text style={styles.thumbBadgeText}>{formatTime(s.duration)}</Text>
+                        </View>
+                      </View>
+                      <View style={{ flex: 1, gap: 3 }}>
+                        <Text style={styles.cardTitle} numberOfLines={1}>
+                          {s.isSample ? "Sample dance" : s.title}
+                        </Text>
+                        <Text style={styles.cardSub} numberOfLines={1}>
+                          {meta || "Tap to practise"}
+                        </Text>
+                      </View>
+                      <PressableScale onPress={() => remove(s)} accessibilityLabel="Delete session">
+                        <View style={styles.trash}>
+                          <Icon name="trash" size={16} color="rgba(255,255,255,0.55)" />
+                        </View>
+                      </PressableScale>
+                    </View>
+                  </PressableScale>
+                )
+              })
+            )}
+          </View>
         </View>
-      </View>
-    </Screen>
+      </Screen>
+      {busy ? (
+        <View style={styles.loading} pointerEvents="auto" testID="home-loading">
+          <View style={styles.loadingCard}>
+            <ActivityIndicator color="#fff" size="large" />
+            <Text style={styles.loadingTitle}>Getting your video</Text>
+            <Text style={styles.loadingSub}>
+              Videos kept in iCloud download first, so long ones can take a moment. Keep the app
+              open.
+            </Text>
+          </View>
+        </View>
+      ) : null}
+    </View>
   )
 }
 
@@ -309,6 +329,23 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     width: 40,
   },
+  loading: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.72)",
+    justifyContent: "center",
+    padding: 32,
+  },
+  loadingCard: {
+    alignItems: "center",
+    backgroundColor: "#141416",
+    borderRadius: 20,
+    gap: 10,
+    maxWidth: 320,
+    padding: 24,
+  },
+  loadingSub: { color: "#9a9aa2", fontSize: 14, lineHeight: 20, textAlign: "center" },
+  loadingTitle: { color: "#fff", fontSize: 17, fontWeight: "700", marginTop: 6 },
   logo: {
     alignItems: "center",
     backgroundColor: RED,
@@ -335,6 +372,7 @@ const styles = StyleSheet.create({
   },
   pickSub: { color: "rgba(255,255,255,0.85)", fontSize: 13 },
   pickTitle: { color: "#fff", fontSize: 18, fontWeight: "800" },
+  root: { backgroundColor: "#000", flex: 1 },
   sample: {
     alignItems: "center",
     backgroundColor: "#141416",
