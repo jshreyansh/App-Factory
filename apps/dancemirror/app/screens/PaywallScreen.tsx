@@ -28,7 +28,7 @@ function samplePlans(): PurchasesPackage[] {
   ]
 }
 
-/** Dance Mirror's one-time unlock, through the shared paywall in one_time mode. */
+/** MirrorStep's one-time unlock, through the shared paywall in one_time mode. */
 export const PaywallScreen: FC<PaywallScreenProps> = function PaywallScreen({ navigation }) {
   const close = () => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Home"))
 

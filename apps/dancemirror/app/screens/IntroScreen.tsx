@@ -27,7 +27,7 @@ const HIGHLIGHTS = [
   },
 ]
 
-/** First-launch intro explaining how Dance Mirror works offline, before landing on Home. */
+/** First-launch intro explaining how MirrorStep works offline, before landing on Home. */
 export const IntroScreen: FC<IntroScreenProps> = function IntroScreen({ navigation }) {
   function onStart() {
     markIntroSeen()

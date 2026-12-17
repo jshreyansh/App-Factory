@@ -11,7 +11,7 @@ import { env } from "./config/env"
 export const factoryConfig = {
   /** Short id, saved on each user's profile as signup_app. */
   appSlug: "dancemirror",
-  displayName: "Dance Mirror",
+  displayName: "MirrorStep",
 
   auth: {
     /** true: users must sign in before using the app. false: sign-in is offered, not forced. */

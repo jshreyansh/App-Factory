@@ -107,7 +107,7 @@ export const SettingsScreen: FC<Props> = function SettingsScreen({ navigation })
             testID="settings-countdown"
           />
           <ListRow
-            title="How Dance Mirror works"
+            title="How MirrorStep works"
             description="View the quick intro again"
             icon="sparkles"
             onPress={() => navigation.navigate("Intro")}

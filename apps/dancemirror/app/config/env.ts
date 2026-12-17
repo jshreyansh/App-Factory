@@ -9,12 +9,12 @@ import { factoryBackend } from "@app-factory/auth"
 export const env = {
   supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL || factoryBackend.url,
   supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || factoryBackend.publishableKey,
-  // RevenueCat's public iOS SDK key (appl_...) for Dance Mirror: empty until the owner sends it.
+  // RevenueCat's public iOS SDK key (appl_...) for MirrorStep: empty until the owner sends it.
   revenueCatIosKey: process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY || "",
   revenueCatAndroidKey: process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY,
   revenueCatEntitlementId: process.env.EXPO_PUBLIC_REVENUECAT_ENTITLEMENT_ID || "pro",
   devUnlock: process.env.EXPO_PUBLIC_DEV_UNLOCK === "true",
-  // Sentry's DSN and PostHog's project key are public client keys, but Dance Mirror has none yet.
+  // Sentry's DSN and PostHog's project key are public client keys, but MirrorStep has none yet.
   // Both stay empty (telemetry off) until the owner creates the projects and sends the values.
   sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN || "",
   posthogKey: process.env.EXPO_PUBLIC_POSTHOG_KEY || "",
