@@ -1,0 +1,9 @@
+/* Fotodrop's styles: the factory design system, then Fotodrop's own theme. Keep this order. */
+@import "tailwindcss";
+@import "uniwind";
+@import "heroui-native/styles";
+@import "@app-factory/ui/styles.css";
+@import "./theme.css";
+
+@source "./app";
+@source "../../packages/paywall/src";

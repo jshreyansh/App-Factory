@@ -1,0 +1,20 @@
+node_modules/
+.DS_Store
+*.log
+
+# Secrets: only commit .env.example files
+.env
+.env.*
+!.env.example
+
+# Expo / native output
+.expo/
+dist/
+web-build/
+apps/*/ios/
+apps/*/android/
+
+# Supabase local state
+backend/supabase/.branches
+backend/supabase/.temp
+backend/supabase/.env

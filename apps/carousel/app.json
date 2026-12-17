@@ -1,0 +1,115 @@
+{
+  "name": "Fotodrop",
+  "slug": "carousel",
+  "scheme": "carousel",
+  "version": "1.0.0",
+  "orientation": "portrait",
+  "userInterfaceStyle": "light",
+  "icon": "./assets/images/app-icon-all.png",
+  "updates": {
+    "fallbackToCacheTimeout": 0,
+    "checkAutomatically": "NEVER",
+    "url": "https://u.expo.dev/82794184-501a-41ac-af3e-9df59e004844"
+  },
+  "newArchEnabled": true,
+  "jsEngine": "hermes",
+  "assetBundlePatterns": [
+    "**/*"
+  ],
+  "android": {
+    "icon": "./assets/images/app-icon-android-legacy.png",
+    "package": "com.feynest.appfactory.carousel",
+    "adaptiveIcon": {
+      "foregroundImage": "./assets/images/app-icon-android-adaptive-foreground.png",
+      "backgroundImage": "./assets/images/app-icon-android-adaptive-background.png"
+    },
+    "allowBackup": false,
+    "edgeToEdgeEnabled": true
+  },
+  "ios": {
+    "icon": "./assets/images/app-icon-ios.png",
+    "supportsTablet": true,
+    "bundleIdentifier": "com.feynest.appfactory.carousel",
+    "usesAppleSignIn": true,
+    "privacyManifests": {
+      "NSPrivacyAccessedAPITypes": [
+        {
+          "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+          "NSPrivacyAccessedAPITypeReasons": [
+            "CA92.1"
+          ]
+        }
+      ]
+    },
+    "config": {
+      "usesNonExemptEncryption": false
+    },
+    "infoPlist": {
+      "LSApplicationQueriesSchemes": [
+        "instagram"
+      ]
+    }
+  },
+  "web": {
+    "favicon": "./assets/images/app-icon-web-favicon.png",
+    "bundler": "metro"
+  },
+  "plugins": [
+    "expo-localization",
+    "expo-font",
+    [
+      "expo-splash-screen",
+      {
+        "image": "./assets/images/splash-icon.png",
+        "imageWidth": 180,
+        "resizeMode": "contain",
+        "backgroundColor": "#0D051C"
+      }
+    ],
+    [
+      "react-native-edge-to-edge",
+      {
+        "android": {
+          "parentTheme": "Light",
+          "enforceNavigationBarContrast": false
+        }
+      }
+    ],
+    "expo-build-properties",
+    "expo-apple-authentication",
+    [
+      "expo-image-picker",
+      {
+        "photosPermission": "Fotodrop uses the photos you pick to build your carousel.",
+        "cameraPermission": false,
+        "microphonePermission": false
+      }
+    ],
+    [
+      "expo-media-library",
+      {
+        "photosPermission": "Fotodrop uses the photos you pick to build your carousel.",
+        "savePhotosPermission": "Fotodrop saves your finished slides to Photos so you can post them.",
+        "isAccessMediaLocationEnabled": false,
+        "granularPermissions": [
+          "photo"
+        ]
+      }
+    ]
+  ],
+  "experiments": {
+    "tsconfigPaths": true
+  },
+  "extra": {
+    "ignite": {
+      "version": "11.5.0"
+    },
+    "eas": {
+      "projectId": "82794184-501a-41ac-af3e-9df59e004844"
+    }
+  },
+  "runtimeVersion": {
+    "policy": "fingerprint"
+  },
+  "owner": "jshreyansh34"
+}

@@ -1,0 +1,42 @@
+# Local Supabase setup for `supabase start` (run from the backend/ folder).
+# Settings not listed here use the Supabase CLI defaults.
+# The hosted project's settings (Apple keys, email templates, redirect URLs) are set in the
+# Supabase dashboard; see backend/README.md.
+project_id = "app-factory"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+
+[db]
+port = 54322
+major_version = 17
+
+[studio]
+enabled = true
+port = 54323
+
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:3000"
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+otp_length = 6
+otp_expiry = 3600
+
+# Sign in with Apple. For native iOS sign-in, client_id is a comma-separated list of the
+# bundle ids of every app (e.g. "com.feynest.appfactory.carousel,com.feynest.appfactory.dancemirror").
+[auth.external.apple]
+enabled = true
+client_id = "env(SUPABASE_AUTH_EXTERNAL_APPLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_APPLE_SECRET)"
+
+# delete-account checks the caller's session itself; the platform check only knows legacy keys.
+[functions.delete-account]
+verify_jwt = false

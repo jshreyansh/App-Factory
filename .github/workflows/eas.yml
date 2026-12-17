@@ -1,0 +1,256 @@
+# Starts Expo (EAS) cloud builds and over-the-air updates from GitHub, so no Mac is needed.
+# Two ways to start it:
+#   1. Actions tab: "EAS build and update" > Run workflow (works once this file is on main).
+#   2. Push a commit, on any branch, whose message contains a tag such as
+#        [eas build]                                   template, preview, ios
+#        [eas build profile=production]
+#        [eas build app=carousel profile=preview platform=all]
+#        [eas update profile=preview]
+#        [eas watch build=<build id>]                 follow a build started elsewhere
+#        [eas submit app=carousel profile=production build=<build id>]   send a finished iOS build to TestFlight
+#        [eas metadata app=carousel profile=production]   push store.config.json (App Store listing) to App Store Connect
+#      Builds started by a push wait for Expo and fail here if the build fails.
+# Needs one repository secret: EXPO_TOKEN (see README, "Build in the cloud").
+name: EAS build and update
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: "App folder under apps/ (for example: template, carousel)"
+        required: true
+        default: template
+      action:
+        description: "build = new binary (needed for native changes); update = push JS and assets to existing builds"
+        required: true
+        type: choice
+        options: [build, update]
+        default: build
+      profile:
+        description: "Build profile and update channel"
+        required: true
+        type: choice
+        options: [development, development:device, preview, production]
+        default: preview
+      platform:
+        description: "Platform"
+        required: true
+        type: choice
+        options: [ios, android, all]
+        default: ios
+      message:
+        description: "Update message (only for action = update)"
+        required: false
+        default: ""
+      wait:
+        description: "Wait for the build to finish and fail this run if it fails"
+        required: false
+        type: boolean
+        default: false
+  push:
+    branches: ["**"]
+
+concurrency:
+  group: eas-${{ github.ref }}-${{ github.event_name }}-${{ inputs.app }}-${{ inputs.action }}-${{ inputs.profile }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  eas:
+    # On a push, run only when the newest commit message has an [eas build ...] or [eas update ...] tag.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[eas ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Read settings from the run form
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          IN_APP: ${{ inputs.app }}
+          IN_ACTION: ${{ inputs.action }}
+          IN_PROFILE: ${{ inputs.profile }}
+          IN_PLATFORM: ${{ inputs.platform }}
+          IN_MESSAGE: ${{ inputs.message }}
+          IN_WAIT: ${{ inputs.wait }}
+        run: |
+          {
+            echo "APP=$IN_APP"; echo "ACTION=$IN_ACTION"; echo "PROFILE=$IN_PROFILE"; echo "PLATFORM=$IN_PLATFORM"
+            echo "MESSAGE=$(printf '%s' "$IN_MESSAGE" | tr '\n' ' ')"; echo "WAIT=$IN_WAIT"
+          } >> "$GITHUB_ENV"
+
+      - name: Read settings from the commit message
+        if: github.event_name == 'push'
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          TAG="$(printf '%s' "$COMMIT_MESSAGE" | grep -oE '\[eas (build|update|watch|submit|metadata)( [a-z]+=[A-Za-z0-9:_-]+)*\]' | head -n 1 || true)"
+          if [ -z "$TAG" ]; then
+            echo "::error::Use [eas build ...] or [eas update ...] in the commit message."
+            exit 1
+          fi
+          set -f
+          set -- $(printf '%s' "$TAG" | tr -d '[]')
+          ACTION="$2"; shift 2
+          APP=template; PROFILE=preview; PLATFORM=ios; BUILD_IDS=""
+          for pair in "$@"; do
+            case "$pair" in
+              app=*) APP="${pair#app=}" ;;
+              profile=*) PROFILE="${pair#profile=}" ;;
+              platform=*) PLATFORM="${pair#platform=}" ;;
+              build=*) BUILD_IDS="${pair#build=}" ;;
+              *) echo "::error::Unknown setting '$pair'. Use app=, profile=, platform= or build=."; exit 1 ;;
+            esac
+          done
+          case "$PROFILE" in development|development:device|preview|production) ;; *) echo "::error::Unknown profile '$PROFILE'."; exit 1 ;; esac
+          case "$PLATFORM" in ios|android|all) ;; *) echo "::error::Unknown platform '$PLATFORM'."; exit 1 ;; esac
+          {
+            echo "APP=$APP"; echo "ACTION=$ACTION"; echo "PROFILE=$PROFILE"; echo "PLATFORM=$PLATFORM"
+            echo "MESSAGE=Update from ${GITHUB_SHA::7}"; echo "WAIT=true"; echo "BUILD_IDS=$BUILD_IDS"
+          } >> "$GITHUB_ENV"
+          if { [ "$ACTION" = watch ] || [ "$ACTION" = submit ]; } && ! printf '%s' "$BUILD_IDS" | grep -Eq '^[0-9a-f-]{36}$'; then
+            echo "::error::Use [eas $ACTION build=<build id>]."
+            exit 1
+          fi
+          echo "::notice::$ACTION for $APP, profile $PROFILE, platform $PLATFORM"
+
+      - name: Check inputs and secret
+        env:
+          HAS_TOKEN: ${{ secrets.EXPO_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::error::Add the EXPO_TOKEN repository secret first (see README, 'Build in the cloud')."
+            exit 1
+          fi
+          if ! printf '%s' "$APP" | grep -Eq '^[a-z][a-z0-9-]*$'; then
+            echo "::error::app must be a folder name under apps/, like 'template'."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - name: Check the app folder exists
+        run: |
+          if [ ! -f "apps/$APP/eas.json" ]; then
+            echo "::error::apps/$APP/eas.json not found."
+            exit 1
+          fi
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Link a new app to its Expo project
+        # A new app has no Expo project id yet. Create (or find) it under the app.json owner,
+        # set up its update URL, and print both so they can be committed to app.json.
+        if: env.ACTION != 'watch' && env.ACTION != 'submit' && env.ACTION != 'metadata'
+        working-directory: apps/${{ env.APP }}
+        run: |
+          if node -e "process.exit(require('./app.json').extra?.eas?.projectId ? 0 : 1)"; then
+            exit 0
+          fi
+          eas init --non-interactive --force
+          eas update:configure --non-interactive --platform all || true
+          ID="$(node -p "require('./app.json').extra.eas.projectId")"
+          echo "::notice title=New Expo project for $APP::projectId $ID. Commit extra.eas.projectId and updates.url (https://u.expo.dev/$ID) to apps/$APP/app.json."
+          echo "- New Expo project for \`$APP\`: \`$ID\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Start EAS build
+        if: env.ACTION == 'build'
+        working-directory: apps/${{ env.APP }}
+        # The build runs on Expo's servers and shows up at expo.dev.
+        run: |
+          if ! eas build --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --no-wait --json > builds.json 2> eas.log; then
+            cat eas.log
+            echo "::error title=EAS build did not start::$(grep -v '^\s*$' eas.log | tail -n 8 | tr '\n' ' ')"
+            exit 1
+          fi
+          cat eas.log builds.json
+          echo "BUILD_IDS=$(node -p "require('./builds.json').map(b => b.id).join(' ')")" >> "$GITHUB_ENV"
+
+      - name: Follow EAS build
+        # Push-started builds (and runs with "wait" ticked) follow the build and fail if it fails,
+        # so the result shows on the commit. [eas watch build=<id>] follows a build started elsewhere.
+        if: (env.ACTION == 'build' && env.WAIT == 'true') || env.ACTION == 'watch'
+        working-directory: apps/${{ env.APP }}
+        run: |
+          FAILED=0
+          for ID in $BUILD_IDS; do
+            while true; do
+              if eas build:view "$ID" --json > build.json 2> view.log; then
+                read -r STATUS URL < <(node -p "const b=require('./build.json'); const p=b.project || b.app || {}; b.status + ' https://expo.dev/accounts/' + ((p.ownerAccount && p.ownerAccount.name) || require('./app.json').owner) + '/projects/' + (p.slug || require('./app.json').slug) + '/builds/' + b.id")
+                if [ -z "${SHOWN:-}" ]; then
+                  echo "::notice title=EAS build page::$URL"
+                  echo "- [${PROFILE:-EAS} build $ID]($URL)" >> "$GITHUB_STEP_SUMMARY"
+                  SHOWN=1
+                fi
+                case "$STATUS" in
+                  FINISHED)
+                    echo "::notice title=EAS build finished::$URL"
+                    echo "  - finished" >> "$GITHUB_STEP_SUMMARY"
+                    break ;;
+                  ERRORED|CANCELED)
+                    REASON="$(node -p "const b=require('./build.json'); (b.error && (b.error.errorCode + ': ' + b.error.message)) || b.status")"
+                    echo "::error title=EAS build $STATUS::$REASON"
+                    echo "  - $STATUS: $REASON" >> "$GITHUB_STEP_SUMMARY"
+                    node "$GITHUB_WORKSPACE/scripts/eas-build-errors.mjs" build.json || true
+                    FAILED=1
+                    break ;;
+                  *) echo "$ID: $STATUS" ;;
+                esac
+              else
+                cat view.log
+              fi
+              sleep 60
+            done
+            unset SHOWN
+          done
+          exit $FAILED
+
+      - name: Submit iOS build to TestFlight
+        if: env.ACTION == 'submit'
+        working-directory: apps/${{ env.APP }}
+        run: |
+          # Uses the submit profile in eas.json (ascAppId) and the App Store Connect
+          # API key already stored on Expo for this app.
+          eas submit --platform ios --profile "$PROFILE" --id "$BUILD_IDS" --non-interactive --wait
+          echo "::notice title=Sent to TestFlight::build $BUILD_IDS"
+          echo "- Sent build $BUILD_IDS to TestFlight" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Push App Store listing
+        if: env.ACTION == 'metadata'
+        working-directory: apps/${{ env.APP }}
+        run: |
+          # Pushes store.config.json (name, subtitle, categories, age rating, description, keywords)
+          # with the App Store Connect API key already stored on Expo for this app.
+          # eas can print config errors and still exit 0, so the output is checked too.
+          set -o pipefail
+          eas metadata:lint 2>&1 | tee /tmp/lint.log
+          eas metadata:push --profile "$PROFILE" --non-interactive 2>&1 | tee /tmp/push.log
+          if grep -qiE "errors? found|missing the required|failed" /tmp/lint.log /tmp/push.log; then
+            echo "::error title=App Store listing not pushed::eas metadata reported errors; see the log above."
+            exit 1
+          fi
+          echo "::notice title=App Store listing pushed::apps/$APP/store.config.json"
+          echo "- Pushed the App Store listing for $APP" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish EAS update
+        if: env.ACTION == 'update'
+        working-directory: apps/${{ env.APP }}
+        run: |
+          # Channels can't contain ":", so the development:device profile uses the development-device channel.
+          CHANNEL="${PROFILE//:/-}"
+          ENVIRONMENT="${PROFILE%%:*}"
+          MSG="${MESSAGE:-Update from ${GITHUB_SHA::7}}"
+          eas update --channel "$CHANNEL" --environment "$ENVIRONMENT" --platform "$PLATFORM" --message "$MSG" --non-interactive
