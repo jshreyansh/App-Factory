@@ -70,7 +70,12 @@ const AppStack = () => {
         </>
       )}
 
-      <Stack.Screen name="Practice" component={PracticeScreen} />
+      {/* No swipe-back on the player: it fights the timeline handles at the screen edge. */}
+      <Stack.Screen
+        name="Practice"
+        component={PracticeScreen}
+        options={{ gestureEnabled: false, fullScreenGestureEnabled: false }}
+      />
       <Stack.Screen
         name="Review"
         component={ReviewScreen}

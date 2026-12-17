@@ -1,8 +1,9 @@
 /* eslint-disable react-native/no-color-literals, react-native/no-inline-styles -- video screens draw their own dark palette with StyleSheet */
-import { useMemo, useRef, useState } from "react"
+import { useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { LayoutChangeEvent, PanResponder, StyleSheet, View } from "react-native"
 import { Text } from "@app-factory/ui"
 
+import type { Clock } from "./clock"
 import { formatTime, MIN_STEP, moveBoundary, type Segment, type Step } from "./steps"
 
 type Drag =
@@ -15,12 +16,13 @@ type Drag =
 
 export type TimelineProps = {
   duration: number
-  currentTime: number
+  /** The player's time; only the timeline subscribes to it, so the screen stays still. */
+  clock: Clock
   steps: Step[]
   boundaries: number[]
   /** Steps highlighted as the loop selection. */
   selected: { from: number; to: number } | null
-  /** Active A–B loop or saved loop segment, highlighted with draggable A/B handles. */
+  /** Active loop segment, with draggable start and end handles to size it. */
   abLoop?: Segment | null
   /** Trim handles shown and draggable. */
   trimMode: boolean
@@ -38,20 +40,33 @@ export type TimelineProps = {
 }
 
 const HANDLE_HIT = 26
+const PIN_HIT = 16
+const SEEK_EVERY_MS = 70
+const BADGE_ROW = 26
+const PIN_ROW = 20
 
 /**
- * The practice timeline: tap or drag to seek, drag a step boundary to adjust it,
- * drag A–B loop handles when an A–B loop is active, and drag trim handles in trim mode.
+ * The practice timeline, like a video editor's: tap or drag to seek, drag a step marker to move
+ * it (tap it to edit), drag the loop's ends to size it, and drag IN and OUT in trim mode.
+ * While a finger is down everything moves locally and the video seeks a few times a second, so
+ * dragging stays smooth; the change is saved when the finger lifts.
  */
 export function Timeline(props: TimelineProps) {
   const { duration } = props
+  const clockTime = useSyncExternalStore(props.clock.subscribe, props.clock.get, props.clock.get)
   const [width, setWidth] = useState(0)
+  const [scrubT, setScrubT] = useState<number | null>(null)
+  const [liveTrim, setLiveTrim] = useState<Segment | null>(null)
+  const [liveAb, setLiveAb] = useState<Segment | null>(null)
+  const [liveBounds, setLiveBounds] = useState<number[] | null>(null)
   const latest = useRef(props)
   latest.current = props
   const widthRef = useRef(0)
   const drag = useRef<Drag | null>(null)
   const startX = useRef(0)
   const moved = useRef(false)
+  const lastSeek = useRef(0)
+  const live = useRef<{ trim?: Segment; ab?: Segment; bounds?: number[]; t?: number }>({})
 
   const toTime = (x: number) => {
     const w = widthRef.current || 1
@@ -59,105 +74,138 @@ export function Timeline(props: TimelineProps) {
   }
   const toX = (t: number) => (duration > 0 ? (t / duration) * width : 0)
 
-  const responder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: () => true,
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: (e) => {
-          const p = latest.current
-          const x = e.nativeEvent.locationX
-          startX.current = x
-          moved.current = false
-          const w = widthRef.current || 1
-          const px = (t: number) => (p.duration > 0 ? (t / p.duration) * w : 0)
-          if (p.trimMode) {
-            const ds = Math.abs(px(p.trim.start) - x)
-            const de = Math.abs(px(p.trim.end) - x)
-            if (Math.min(ds, de) <= HANDLE_HIT) {
-              drag.current = { kind: ds <= de ? "trimStart" : "trimEnd" }
-              p.onScrubStart?.()
-              return
-            }
-          }
-          if (p.abLoop && !p.trimMode && p.onAbLoopChange) {
-            const da = Math.abs(px(p.abLoop.start) - x)
-            const db = Math.abs(px(p.abLoop.end) - x)
-            if (Math.min(da, db) <= HANDLE_HIT) {
-              drag.current = { kind: da <= db ? "abStart" : "abEnd" }
-              p.onScrubStart?.()
-              return
-            }
-          }
-          let best = -1
-          let bestD = HANDLE_HIT
-          p.boundaries.forEach((b, i) => {
-            const d = Math.abs(px(b) - x)
-            if (d < bestD) {
-              bestD = d
-              best = i
-            }
-          })
-          if (best >= 0) {
-            drag.current = { kind: "boundary", index: best }
+  const responder = useMemo(() => {
+    const seekSoon = (t: number, force = false) => {
+      live.current.t = t
+      setScrubT(t)
+      const now = Date.now()
+      if (force || now - lastSeek.current >= SEEK_EVERY_MS) {
+        lastSeek.current = now
+        latest.current.onSeek(t)
+      }
+    }
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onShouldBlockNativeResponder: () => true,
+      onPanResponderGrant: (e) => {
+        const p = latest.current
+        const x = e.nativeEvent.locationX
+        const y = e.nativeEvent.locationY
+        startX.current = x
+        moved.current = false
+        lastSeek.current = 0
+        live.current = {}
+        const w = widthRef.current || 1
+        const px = (t: number) => (p.duration > 0 ? (t / p.duration) * w : 0)
+        if (p.trimMode) {
+          const ds = Math.abs(px(p.trim.start) - x)
+          const de = Math.abs(px(p.trim.end) - x)
+          if (Math.min(ds, de) <= HANDLE_HIT) {
+            drag.current = { kind: ds <= de ? "trimStart" : "trimEnd" }
+            p.onScrubStart?.()
             return
           }
-          drag.current = { kind: "seek" }
-          p.onScrubStart?.()
-          p.onSeek(toTime(x))
-        },
-        onPanResponderMove: (e) => {
-          const p = latest.current
-          const x = e.nativeEvent.locationX
-          if (Math.abs(x - startX.current) > 3) moved.current = true
-          const d = drag.current
-          if (!d) return
-          const t = toTime(x)
-          if (d.kind === "seek") p.onSeek(t)
-          else if (d.kind === "boundary") {
-            if (moved.current)
-              p.onBoundariesChange(moveBoundary(p.boundaries, d.index, t, p.duration))
-          } else if (d.kind === "trimStart") {
-            const start = Math.min(t, p.trim.end - MIN_STEP)
-            p.onTrimChange({ start, end: p.trim.end })
-            p.onSeek(start)
-          } else if (d.kind === "trimEnd") {
-            const end = Math.max(t, p.trim.start + MIN_STEP)
-            p.onTrimChange({ start: p.trim.start, end })
-            p.onSeek(end)
-          } else if (d.kind === "abStart" && p.abLoop && p.onAbLoopChange) {
-            const start = Math.min(t, p.abLoop.end - MIN_STEP)
-            p.onAbLoopChange({ start, end: p.abLoop.end })
-            p.onSeek(start)
-          } else if (d.kind === "abEnd" && p.abLoop && p.onAbLoopChange) {
-            const end = Math.max(t, p.abLoop.start + MIN_STEP)
-            p.onAbLoopChange({ start: p.abLoop.start, end })
-            p.onSeek(end)
+        }
+        if (p.abLoop && !p.trimMode && p.onAbLoopChange) {
+          const da = Math.abs(px(p.abLoop.start) - x)
+          const db = Math.abs(px(p.abLoop.end) - x)
+          if (Math.min(da, db) <= HANDLE_HIT) {
+            drag.current = { kind: da <= db ? "abStart" : "abEnd" }
+            p.onScrubStart?.()
+            return
           }
-        },
-        onPanResponderRelease: () => {
-          const p = latest.current
-          const d = drag.current
-          if (d?.kind === "boundary" && !moved.current) p.onBoundaryTap?.(d.index)
-          if (d?.kind !== "boundary" || moved.current) p.onScrubEnd?.()
-          drag.current = null
-        },
-        onPanResponderTerminate: () => {
-          latest.current.onScrubEnd?.()
-          drag.current = null
-        },
-      }),
+        }
+        // Step markers grab from their pin row, or right on the marker.
+        const onPins = y >= BADGE_ROW - 4 && y <= BADGE_ROW + PIN_ROW + 6
+        let best = -1
+        let bestD = onPins ? HANDLE_HIT : PIN_HIT / 2
+        p.boundaries.forEach((b, i) => {
+          const d = Math.abs(px(b) - x)
+          if (d < bestD) {
+            bestD = d
+            best = i
+          }
+        })
+        if (best >= 0) {
+          drag.current = { kind: "boundary", index: best }
+          return
+        }
+        drag.current = { kind: "seek" }
+        p.onScrubStart?.()
+        seekSoon(toTime(x), true)
+      },
+      onPanResponderMove: (e) => {
+        const p = latest.current
+        const x = e.nativeEvent.locationX
+        if (Math.abs(x - startX.current) > 3) moved.current = true
+        const d = drag.current
+        if (!d) return
+        const t = toTime(x)
+        if (d.kind === "seek") seekSoon(t)
+        else if (d.kind === "boundary") {
+          if (!moved.current) return
+          const next = moveBoundary(p.boundaries, d.index, t, p.duration)
+          live.current.bounds = next
+          setLiveBounds(next)
+        } else if (d.kind === "trimStart" || d.kind === "trimEnd") {
+          const cur = live.current.trim ?? p.trim
+          const next =
+            d.kind === "trimStart"
+              ? { start: Math.min(t, cur.end - MIN_STEP), end: cur.end }
+              : { start: cur.start, end: Math.max(t, cur.start + MIN_STEP) }
+          live.current.trim = next
+          setLiveTrim(next)
+          seekSoon(d.kind === "trimStart" ? next.start : next.end)
+        } else if ((d.kind === "abStart" || d.kind === "abEnd") && p.abLoop) {
+          const cur = live.current.ab ?? p.abLoop
+          const next =
+            d.kind === "abStart"
+              ? { start: Math.min(t, cur.end - MIN_STEP), end: cur.end }
+              : { start: cur.start, end: Math.max(t, cur.start + MIN_STEP) }
+          live.current.ab = next
+          setLiveAb(next)
+          seekSoon(d.kind === "abStart" ? next.start : next.end)
+        }
+      },
+      onPanResponderRelease: () => finish(true),
+      onPanResponderTerminate: () => finish(false),
+    })
+
+    function finish(released: boolean) {
+      const p = latest.current
+      const d = drag.current
+      const l = live.current
+      if (d?.kind === "boundary") {
+        if (!moved.current && released) p.onBoundaryTap?.(d.index)
+        else if (l.bounds) p.onBoundariesChange(l.bounds)
+      } else {
+        if (l.trim) p.onTrimChange(l.trim)
+        if (l.ab) p.onAbLoopChange?.(l.ab)
+        if (l.t !== undefined) p.onSeek(l.t)
+        p.onScrubEnd?.()
+      }
+      drag.current = null
+      live.current = {}
+      setScrubT(null)
+      setLiveTrim(null)
+      setLiveAb(null)
+      setLiveBounds(null)
+    }
     // The responder reads everything through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [duration],
-  )
+  }, [duration])
 
   const onLayout = (e: LayoutChangeEvent) => {
     widthRef.current = e.nativeEvent.layout.width
     setWidth(e.nativeEvent.layout.width)
   }
 
+  const now = scrubT ?? clockTime
+  const trim = liveTrim ?? props.trim
+  const abLoop = liveAb ?? props.abLoop ?? null
+  const boundaries = liveBounds ?? props.boundaries
   const sel = props.selected
   const selSeg =
     sel && props.steps.length
@@ -166,43 +214,51 @@ export function Timeline(props: TimelineProps) {
           end: props.steps[Math.min(sel.to, props.steps.length - 1)].end,
         }
       : null
-  const highlightSeg = !props.trimMode ? (props.abLoop ?? selSeg) : null
-  const range = props.trimMode || props.hasTrim ? props.trim : null
+  const highlightSeg = !props.trimMode ? (abLoop ?? selSeg) : null
+  const range = props.trimMode || props.hasTrim ? trim : null
   const badgeLeft = (x: number) => Math.max(0, Math.min(x - BADGE_W / 2, width - BADGE_W))
+  const showPins = !props.trimMode && boundaries.length > 0
 
   return (
-    <View
-      style={[styles.wrap, props.trimMode && styles.wrapTrim]}
-      onLayout={onLayout}
-      {...responder.panHandlers}
-      testID="timeline"
-    >
+    <View style={styles.wrap} onLayout={onLayout} {...responder.panHandlers} testID="timeline">
       {/* Time badges above the bar, as in Dance Buddy: the playhead's time and the total. */}
       <View style={styles.badgeRow} pointerEvents="none">
         {props.trimMode && width > 0 ? (
           <>
-            <View
-              style={[styles.badge, styles.badgeTrim, { left: badgeLeft(toX(props.trim.start)) }]}
-            >
-              <Text style={styles.badgeText}>{secs(props.trim.start)}</Text>
+            <View style={[styles.badge, styles.badgeTrim, { left: badgeLeft(toX(trim.start)) }]}>
+              <Text style={styles.badgeText}>{secs(trim.start)}</Text>
             </View>
-            <View
-              style={[styles.badge, styles.badgeTrim, { left: badgeLeft(toX(props.trim.end)) }]}
-            >
-              <Text style={styles.badgeText}>{secs(props.trim.end)}</Text>
+            <View style={[styles.badge, styles.badgeTrim, { left: badgeLeft(toX(trim.end)) }]}>
+              <Text style={styles.badgeText}>{secs(trim.end)}</Text>
             </View>
           </>
         ) : width > 0 ? (
           <>
-            <View style={[styles.badge, { left: badgeLeft(toX(props.currentTime)) }]}>
-              <Text style={styles.badgeText}>{formatTime(props.currentTime, true)}</Text>
+            <View style={[styles.badge, { left: badgeLeft(toX(now)) }]}>
+              <Text style={styles.badgeText}>{formatTime(now, true)}</Text>
             </View>
-            <View style={[styles.badge, styles.badgeTotal]}>
-              <Text style={styles.badgeTextDim}>{formatTime(duration)}</Text>
-            </View>
+            {abLoop ? (
+              <View style={[styles.badge, styles.badgeLoop]}>
+                <Text style={styles.badgeText}>{secs(abLoop.end - abLoop.start)}</Text>
+              </View>
+            ) : (
+              <View style={[styles.badge, styles.badgeTotal]}>
+                <Text style={styles.badgeTextDim}>{formatTime(duration)}</Text>
+              </View>
+            )}
           </>
         ) : null}
       </View>
+
+      {showPins ? (
+        <View style={styles.pinRow} pointerEvents="none">
+          {boundaries.map((b, i) => (
+            <View key={`pin-${i}`} style={[styles.pin, { left: toX(b) - PIN_W / 2 }]}>
+              <Text style={styles.pinText}>{i + 2}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
 
       {props.trimMode ? (
         <View style={styles.trimTrack} pointerEvents="none">
@@ -210,25 +266,25 @@ export function Timeline(props: TimelineProps) {
           {props.beats?.map((b, i) => (
             <View key={`beat-${i}`} style={[styles.beatTall, { left: toX(b) }]} />
           ))}
-          <View style={[styles.trimOutside, { left: 0, width: toX(props.trim.start) }]} />
+          <View style={[styles.trimOutside, { left: 0, width: toX(trim.start) }]} />
           <View
             style={[
               styles.trimOutside,
-              { left: toX(props.trim.end), width: Math.max(0, width - toX(props.trim.end)) },
+              { left: toX(trim.end), width: Math.max(0, width - toX(trim.end)) },
             ]}
           />
           <View
             style={[
               styles.trimRange,
               {
-                left: toX(props.trim.start),
-                width: Math.max(0, toX(props.trim.end) - toX(props.trim.start)),
+                left: toX(trim.start),
+                width: Math.max(0, toX(trim.end) - toX(trim.start)),
               },
             ]}
           />
-          <View style={[styles.trimPlayhead, { left: toX(props.currentTime) - 1.5 }]} />
-          <TrimHandle label="IN" left={toX(props.trim.start)} />
-          <TrimHandle label="OUT" left={toX(props.trim.end)} />
+          <View style={[styles.trimPlayhead, { left: toX(now) - 1.5 }]} />
+          <TrimHandle label="IN" left={toX(trim.start)} />
+          <TrimHandle label="OUT" left={toX(trim.end)} />
         </View>
       ) : (
         <View style={styles.bar} pointerEvents="none">
@@ -255,30 +311,25 @@ export function Timeline(props: TimelineProps) {
                 ]}
               />
             ) : null}
-            <View style={[styles.played, { width: toX(props.currentTime) }]} />
+            <View style={[styles.played, { width: toX(now) }]} />
           </View>
           {props.beats?.map((b, i) => (
             <View key={`beat-${i}`} style={[styles.beat, { left: toX(b) }]} />
           ))}
-          {props.boundaries.map((b, i) => (
+          {boundaries.map((b, i) => (
             <View key={`b-${i}`} style={[styles.boundary, { left: toX(b) - 1.5 }]} />
           ))}
-          {props.abLoop ? (
+          {abLoop ? (
             <>
-              <View style={[styles.abHandle, { left: Math.max(0, toX(props.abLoop.start) - 9) }]}>
-                <Text style={styles.abHandleText}>A</Text>
+              <View style={[styles.loopEdge, { left: toX(abLoop.start) - 7 }]}>
+                <View style={styles.loopGrip} />
               </View>
-              <View
-                style={[
-                  styles.abHandle,
-                  { left: Math.min(Math.max(0, width - 18), toX(props.abLoop.end) - 9) },
-                ]}
-              >
-                <Text style={styles.abHandleText}>B</Text>
+              <View style={[styles.loopEdge, { left: toX(abLoop.end) - 7 }]}>
+                <View style={styles.loopGrip} />
               </View>
             </>
           ) : null}
-          <View style={[styles.thumb, { left: toX(props.currentTime) - THUMB / 2 }]} />
+          <View style={[styles.thumb, { left: toX(now) - THUMB / 2 }]} />
         </View>
       )}
     </View>
@@ -302,22 +353,10 @@ function secs(t: number) {
 
 const RED = "#E1002D"
 const THUMB = 16
+const PIN_W = 20
 const BADGE_W = 64
 
 const styles = StyleSheet.create({
-  abHandle: {
-    alignItems: "center",
-    backgroundColor: RED,
-    borderColor: "#FFFFFF",
-    borderRadius: 6,
-    borderWidth: 1,
-    height: 22,
-    justifyContent: "center",
-    position: "absolute",
-    top: 3,
-    width: 18,
-  },
-  abHandleText: { color: "#FFFFFF", fontSize: 10, fontWeight: "800" },
   badge: {
     alignItems: "center",
     backgroundColor: "rgba(0,0,0,0.85)",
@@ -328,7 +367,8 @@ const styles = StyleSheet.create({
     top: 0,
     width: BADGE_W,
   },
-  badgeRow: { height: 26 },
+  badgeLoop: { backgroundColor: RED, right: 0 },
+  badgeRow: { height: BADGE_ROW },
   badgeText: { color: "#FFFFFF", fontSize: 12, fontVariant: ["tabular-nums"], fontWeight: "700" },
   badgeTextDim: {
     color: "rgba(255,255,255,0.9)",
@@ -362,6 +402,33 @@ const styles = StyleSheet.create({
     width: 3,
   },
   dim: { backgroundColor: "rgba(0,0,0,0.6)", bottom: 0, position: "absolute", top: 0 },
+  loopEdge: {
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 4,
+    height: 24,
+    justifyContent: "center",
+    position: "absolute",
+    shadowColor: "#000",
+    shadowOffset: { height: 1, width: 0 },
+    shadowOpacity: 0.4,
+    shadowRadius: 3,
+    top: 2,
+    width: 14,
+  },
+  loopGrip: { backgroundColor: RED, borderRadius: 1, height: 10, width: 3 },
+  pin: {
+    alignItems: "center",
+    backgroundColor: "#FFD166",
+    borderRadius: 6,
+    height: 16,
+    justifyContent: "center",
+    position: "absolute",
+    top: 2,
+    width: PIN_W,
+  },
+  pinRow: { height: PIN_ROW },
+  pinText: { color: "#000000", fontSize: 10, fontWeight: "800" },
   played: { backgroundColor: RED, bottom: 0, left: 0, position: "absolute", top: 0 },
   rail: {
     backgroundColor: "rgba(255,255,255,0.3)",
@@ -445,6 +512,6 @@ const styles = StyleSheet.create({
     top: 5,
   },
   trimTrack: { height: 50 },
-  wrap: { paddingTop: 2 },
-  wrapTrim: { paddingTop: 2 },
+  // Inset from the screen edges so handles never sit where iOS starts its back swipe.
+  wrap: { marginHorizontal: 14, paddingTop: 2 },
 })

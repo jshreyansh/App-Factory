@@ -3,7 +3,7 @@ import { FC, useCallback, useState } from "react"
 import { Alert, StyleSheet, View } from "react-native"
 import { useVideoPlayer } from "expo-video"
 import { track } from "@app-factory/telemetry"
-import { BrandGradient, Icon, IconButton, PressableScale, Screen, Text } from "@app-factory/ui"
+import { Icon, PressableScale, Screen, Text } from "@app-factory/ui"
 import { useFocusEffect } from "@react-navigation/native"
 
 import { canKeepAnotherSession } from "@/dance/access"
@@ -144,51 +144,61 @@ export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
       scroll
       header={
         <View style={styles.header}>
-          <Text variant="heading">{factoryConfig.displayName}</Text>
-          <IconButton
-            icon="settings"
-            accessibilityLabel="Settings"
+          <View style={styles.brandRow}>
+            <View style={styles.logo}>
+              <Icon name="mirror" size={16} color="#fff" />
+            </View>
+            <Text style={styles.brand}>{factoryConfig.displayName}</Text>
+          </View>
+          <PressableScale
             onPress={() => navigation.navigate("Settings")}
+            accessibilityLabel="Settings"
             testID="home-settings"
-          />
+          >
+            <View style={styles.iconBtn}>
+              <Icon name="settings" size={20} color="#fff" />
+            </View>
+          </PressableScale>
         </View>
       }
     >
-      <View className="gap-6 pt-2">
-        <Text variant="body" tone="muted">
-          Learn any dance from a video: mirror it, slow it down, split it into 8-beat steps, save
-          named loops and record yourself beside it. Everything stays on your phone.
-        </Text>
+      <View style={styles.body}>
+        <View style={styles.hero}>
+          <Text style={styles.heroTitle}>Learn any dance,{"\n"}step by step.</Text>
+          <Text style={styles.heroSub}>
+            Mirror it, slow it down, loop the hard part and record yourself beside it. Everything
+            stays on your phone.
+          </Text>
+        </View>
 
         <PressableScale onPress={pick} disabled={busy} testID="home-pick">
           <View style={styles.pick}>
-            <BrandGradient angle="diagonal" style={StyleSheet.absoluteFill} />
             <View style={styles.pickIcon}>
-              <Icon name="photos" size={26} tone="brand-foreground" />
+              <Icon name="film" size={24} color="#fff" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.pickTitle}>Pick a dance video</Text>
+              <Text style={styles.pickTitle}>Upload a dance video</Text>
               <Text style={styles.pickSub}>From your photo library</Text>
             </View>
-            <Icon name="chevron-right" size={20} tone="brand-foreground" />
+            <Icon name="chevron-right" size={20} color="#fff" />
           </View>
         </PressableScale>
 
         <PressableScale onPress={sample} disabled={busy} testID="home-sample">
           <View style={styles.sample}>
-            <Icon name="sparkles" size={20} tone="brand" />
+            <View style={styles.sampleIcon}>
+              <Icon name="play" size={16} color="#fff" />
+            </View>
             <View style={{ flex: 1 }}>
-              <Text variant="label">Try the sample</Text>
-              <Text variant="caption" tone="muted">
-                A 32-second 120 BPM clip to try mirror, slow-mo, loops and beat steps
-              </Text>
+              <Text style={styles.cardTitle}>Try the sample</Text>
+              <Text style={styles.cardSub}>32 seconds at 120 BPM, already split into steps</Text>
             </View>
           </View>
         </PressableScale>
 
-        <View className="gap-3">
+        <View style={{ gap: 12 }}>
           <View style={styles.sectionHeader}>
-            <Text variant="subheading">Your sessions</Text>
+            <Text style={styles.section}>Your dances</Text>
             {!unlocked && sessions.length > 0 ? (
               <PressableScale
                 onPress={() => {
@@ -198,23 +208,30 @@ export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
                 testID="home-unlock"
               >
                 <View style={styles.unlockPill}>
-                  <Icon name="crown" size={14} tone="brand" />
-                  <Text variant="caption" tone="brand">
-                    Unlock forever
-                  </Text>
+                  <Icon name="crown" size={13} color={RED} />
+                  <Text style={styles.unlockText}>Unlock all</Text>
                 </View>
               </PressableScale>
             ) : null}
           </View>
           {sessions.length === 0 ? (
             <View style={styles.empty}>
-              <Text variant="body" tone="muted" align="center">
-                No sessions yet. Pick a video or try the sample to start practising.
+              <Icon name="film" size={26} color="rgba(255,255,255,0.35)" />
+              <Text style={[styles.cardSub, { textAlign: "center" }]}>
+                Your dance videos show up here. Upload one or try the sample to start.
               </Text>
             </View>
           ) : (
             sessions.map((s) => {
               const steps = stepsFromBoundaries(s.boundaries, s.duration)
+              const meta = [
+                s.boundaries.length ? `${steps.length} steps` : null,
+                s.beat ? `${s.beat.bpm} BPM` : null,
+                s.loops.length ? `${s.loops.length} loop${s.loops.length > 1 ? "s" : ""}` : null,
+                s.takes.length ? `${s.takes.length} take${s.takes.length > 1 ? "s" : ""}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")
               return (
                 <PressableScale
                   key={s.id}
@@ -224,26 +241,23 @@ export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
                 >
                   <View style={styles.session}>
                     <View style={styles.thumb}>
-                      <Icon name="camera" size={22} tone="brand" />
+                      <Icon name="play" size={18} color="#fff" />
+                      <View style={styles.thumbBadge}>
+                        <Text style={styles.thumbBadgeText}>{formatTime(s.duration)}</Text>
+                      </View>
                     </View>
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <Text variant="label" numberOfLines={1}>
-                        {s.title}
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <Text style={styles.cardTitle} numberOfLines={1}>
+                        {s.isSample ? "Sample dance" : s.title}
                       </Text>
-                      <Text variant="caption" tone="muted">
-                        {formatTime(s.duration)}
-                        {s.boundaries.length ? ` · ${steps.length} steps` : ""}
-                        {s.beat ? ` · ${s.beat.bpm} BPM` : ""}
-                        {s.loops.length
-                          ? ` · ${s.loops.length} loop${s.loops.length > 1 ? "s" : ""}`
-                          : ""}
-                        {s.takes.length
-                          ? ` · ${s.takes.length} take${s.takes.length > 1 ? "s" : ""}`
-                          : ""}
+                      <Text style={styles.cardSub} numberOfLines={1}>
+                        {meta || "Tap to practise"}
                       </Text>
                     </View>
                     <PressableScale onPress={() => remove(s)} accessibilityLabel="Delete session">
-                      <Icon name="trash" size={18} tone="muted" />
+                      <View style={styles.trash}>
+                        <Icon name="trash" size={16} color="rgba(255,255,255,0.55)" />
+                      </View>
                     </PressableScale>
                   </View>
                 </PressableScale>
@@ -256,8 +270,21 @@ export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
   )
 }
 
+const RED = "#E1002D"
+
 const styles = StyleSheet.create({
-  empty: { backgroundColor: "#FFFFFF", borderRadius: 18, padding: 22 },
+  body: { gap: 18, paddingTop: 8 },
+  brand: { color: "#fff", fontSize: 20, fontWeight: "800", letterSpacing: -0.3 },
+  brandRow: { alignItems: "center", flexDirection: "row", gap: 10 },
+  cardSub: { color: "rgba(255,255,255,0.6)", fontSize: 13 },
+  cardTitle: { color: "#fff", fontSize: 16, fontWeight: "700" },
+  empty: {
+    alignItems: "center",
+    backgroundColor: "#141416",
+    borderRadius: 18,
+    gap: 10,
+    padding: 24,
+  },
   header: {
     alignItems: "center",
     flexDirection: "row",
@@ -265,60 +292,107 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 20,
   },
+  hero: { gap: 10, paddingVertical: 6 },
+  heroSub: { color: "rgba(255,255,255,0.65)", fontSize: 15, lineHeight: 21 },
+  heroTitle: {
+    color: "#fff",
+    fontSize: 34,
+    fontWeight: "800",
+    letterSpacing: -0.8,
+    lineHeight: 40,
+  },
+  iconBtn: {
+    alignItems: "center",
+    backgroundColor: "#1c1c1f",
+    borderRadius: 20,
+    height: 40,
+    justifyContent: "center",
+    width: 40,
+  },
+  logo: {
+    alignItems: "center",
+    backgroundColor: RED,
+    borderRadius: 9,
+    height: 30,
+    justifyContent: "center",
+    width: 30,
+  },
   pick: {
     alignItems: "center",
-    borderRadius: 24,
+    backgroundColor: RED,
+    borderRadius: 20,
     flexDirection: "row",
     gap: 14,
-    overflow: "hidden",
     padding: 18,
   },
   pickIcon: {
     alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.2)",
+    backgroundColor: "rgba(255,255,255,0.18)",
     borderRadius: 24,
     height: 48,
     justifyContent: "center",
     width: 48,
   },
-  pickSub: { color: "rgba(255,255,255,0.88)", fontSize: 13 },
-  pickTitle: { color: "#fff", fontSize: 18, fontWeight: "700" },
+  pickSub: { color: "rgba(255,255,255,0.85)", fontSize: 13 },
+  pickTitle: { color: "#fff", fontSize: 18, fontWeight: "800" },
   sample: {
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "#141416",
     borderRadius: 18,
     flexDirection: "row",
     gap: 12,
     padding: 14,
   },
+  sampleIcon: {
+    alignItems: "center",
+    backgroundColor: "#26262a",
+    borderRadius: 18,
+    height: 36,
+    justifyContent: "center",
+    width: 36,
+  },
+  section: { color: "#fff", fontSize: 18, fontWeight: "800" },
   sectionHeader: {
     alignItems: "center",
     flexDirection: "row",
     justifyContent: "space-between",
+    marginTop: 8,
   },
   session: {
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "#141416",
     borderRadius: 18,
     flexDirection: "row",
     gap: 12,
-    padding: 12,
+    padding: 10,
   },
   thumb: {
     alignItems: "center",
-    backgroundColor: "#FCE4F0",
+    backgroundColor: "#26262a",
     borderRadius: 12,
-    height: 48,
+    height: 64,
     justifyContent: "center",
-    width: 48,
+    width: 64,
   },
+  thumbBadge: {
+    backgroundColor: "rgba(0,0,0,0.7)",
+    borderRadius: 6,
+    bottom: 4,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    position: "absolute",
+    right: 4,
+  },
+  thumbBadgeText: { color: "#fff", fontSize: 10, fontWeight: "700" },
+  trash: { padding: 8 },
   unlockPill: {
     alignItems: "center",
-    backgroundColor: "#FCE4F0",
+    backgroundColor: "rgba(225,0,45,0.15)",
     borderRadius: 999,
     flexDirection: "row",
     gap: 5,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
+  unlockText: { color: "#ff4d6d", fontSize: 12, fontWeight: "700" },
 })

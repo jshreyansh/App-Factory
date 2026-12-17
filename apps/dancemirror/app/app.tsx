@@ -20,6 +20,7 @@ import "./utils/gestureHandler"
 import "../global.css"
 
 import { useEffect, useState } from "react"
+import { StatusBar } from "react-native"
 import { useFonts } from "expo-font"
 import * as Linking from "expo-linking"
 import { AuthProvider, useAuth } from "@app-factory/auth"
@@ -113,12 +114,13 @@ export function App() {
     <ErrorBoundary catchErrors={Config.catchErrors}>
       <OtaUpdates config={factoryConfig.updates}>
         <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-          <UIProvider appearance="light">
+          <UIProvider appearance="dark">
             <KeyboardProvider>
               <AuthProvider client={supabase} appSlug={factoryConfig.appSlug}>
                 <PaywallProvider config={factoryConfig.paywall}>
                   <PurchasesIdentity />
-                  <ThemeProvider>
+                  <StatusBar barStyle="light-content" />
+                  <ThemeProvider initialContext="dark">
                     <AppNavigator
                       linking={linking}
                       initialState={initialNavigationState}

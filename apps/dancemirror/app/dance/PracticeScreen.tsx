@@ -12,6 +12,7 @@ import {
   TextInput,
   useWindowDimensions,
   View,
+  Text as RNText,
 } from "react-native"
 /* eslint-enable no-restricted-imports */
 import { CameraView, useCameraPermissions } from "expo-camera"
@@ -25,6 +26,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
 import { analyzeVideoBeats } from "./analyze"
+import { createClock } from "./clock"
 import {
   getCountdownSeconds,
   getSession,
@@ -56,6 +58,7 @@ import {
   stepsFromBoundaries,
   tapStep,
   type Segment,
+  type Step,
   type StepRange,
 } from "./steps"
 import { Timeline } from "./Timeline"
@@ -72,10 +75,10 @@ const C = {
   bg: "#0B0A12",
   panel: "#17151F",
   chip: "rgba(255,255,255,0.08)",
-  chipOn: "#FF4FA3",
+  chipOn: "#E1002D",
   text: "#FFFFFF",
   muted: "rgba(255,255,255,0.62)",
-  accent: "#FF4FA3",
+  accent: "#E1002D",
   red: "#E1002D",
   rail: "rgba(0,0,0,0.65)",
   green: "rgba(16,185,129,0.9)",
@@ -152,7 +155,9 @@ function Practice({
   })
 
   const [duration, setDuration] = useState(session.duration)
-  const [time, setTime] = useState(initialAb?.start ?? 0)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- one clock for the screen's life
+  const clock = useMemo(() => createClock(initialAb?.start ?? 0), [])
+  const [currentStep, setCurrentStep] = useState(-1)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(session.speed)
   const [mirrored, setMirrored] = useState(session.mirrored)
@@ -232,6 +237,8 @@ function Practice({
   const cancelled = useRef(false)
   const loaderOpacity = useRef(new Animated.Value(1)).current
   const recordTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const stepsRef = useRef<Step[]>([])
+  const currentStepRef = useRef(-1)
   const recordSegment = useRef<Segment>({ start: 0, end: 0 })
 
   const persist = useCallback(
@@ -253,7 +260,7 @@ function Practice({
         if (!session.duration) persist({ duration: player.duration })
         if (initialAb) {
           player.currentTime = initialAb.start
-          setTime(initialAb.start)
+          clock.set(initialAb.start)
         }
       }
     })
@@ -286,7 +293,12 @@ function Practice({
   // Looping and auto-stop, driven by the reference video's own clock.
   useEffect(() => {
     const sub = player.addListener("timeUpdate", ({ currentTime }) => {
-      setTime(currentTime)
+      if (!scrubbing.current) clock.set(currentTime)
+      const idx = stepIndexAt(stepsRef.current, currentTime)
+      if (idx !== currentStepRef.current) {
+        currentStepRef.current = idx
+        setCurrentStep(idx)
+      }
       if (scrubbing.current) return
       const seg = segmentRef.current
       if (phaseRef.current === "recording") {
@@ -317,7 +329,7 @@ function Practice({
       sub.remove()
       end.remove()
     }
-  }, [player, duration, finishRecording])
+  }, [player, duration, finishRecording, clock])
 
   // Keep speed in sync.
   useEffect(() => {
@@ -383,7 +395,7 @@ function Practice({
   const seek = (t: number) => {
     const clamped = Math.max(0, Math.min(duration, t))
     player.currentTime = clamped
-    setTime(clamped)
+    clock.set(clamped)
   }
 
   const togglePlay = () => {
@@ -511,6 +523,26 @@ function Practice({
     haptics.select?.()
   }
 
+  /** Loop the part around the playhead (its step, or 4 seconds); drag the loop's ends to size it. */
+  const loopHere = () => {
+    const t = player.currentTime
+    const cap = session.trim ? session.trim : { start: 0, end: duration }
+    const idx = stepIndexAt(steps, t)
+    let seg = hasSteps && idx >= 0 ? { start: steps[idx].start, end: steps[idx].end } : null
+    if (!seg) {
+      const start = Math.max(cap.start, t - 1)
+      seg = { start, end: Math.min(cap.end, start + 4) }
+    }
+    setRange(null)
+    setActiveLoopId(null)
+    setAbLoop(seg)
+    setLooping(true)
+    seek(seg.start)
+    player.play()
+    haptics.select?.()
+    track("loop_here")
+  }
+
   const clearAbLoop = () => {
     setAbLoop(null)
     setActiveLoopId(null)
@@ -579,7 +611,12 @@ function Practice({
     setTrimMode(false)
   }
 
-  const currentStep = stepIndexAt(steps, time)
+  stepsRef.current = steps
+  useEffect(() => {
+    const idx = stepIndexAt(steps, clock.get())
+    currentStepRef.current = idx
+    setCurrentStep(idx)
+  }, [steps, clock])
   const activeSavedLoop = activeLoopId ? savedLoops.find((l) => l.id === activeLoopId) : undefined
   const canSaveActiveSegment = Boolean(abLoop || (range && hasSteps))
 
@@ -870,12 +907,25 @@ function Practice({
           </Pressable>
 
           {/* L and R, as Dance Buddy shows them: the dancer's own left and right. */}
-          <Text style={[styles.sideLabel, { left: 22, top: height * 0.6 }]} pointerEvents="none">
-            {mirrored ? "L" : "R"}
-          </Text>
-          <Text style={[styles.sideLabel, { right: 22, top: height * 0.6 }]} pointerEvents="none">
-            {mirrored ? "R" : "L"}
-          </Text>
+          <View
+            style={[styles.sideLabelBox, { left: insets.left + 18, top: height * 0.5 }]}
+            pointerEvents="none"
+          >
+            <RNText style={styles.sideLabel} allowFontScaling={false}>
+              {mirrored ? "L" : "R"}
+            </RNText>
+          </View>
+          <View
+            style={[
+              styles.sideLabelBox,
+              { right: insets.right + (railOpen ? 150 : 82), top: height * 0.5 },
+            ]}
+            pointerEvents="none"
+          >
+            <RNText style={styles.sideLabel} allowFontScaling={false}>
+              {mirrored ? "R" : "L"}
+            </RNText>
+          </View>
 
           {/* Top: back, what's looping, takes */}
           <View
@@ -983,6 +1033,29 @@ function Practice({
               },
             ]}
           >
+            {!trimMode ? (
+              <View style={styles.toolsRow}>
+                <PressableScale onPress={markStep} testID="mark-step">
+                  <View style={styles.toolBtn}>
+                    <Icon name="steps" size={15} color="#000" />
+                    <Text style={styles.toolBtnText}>Mark step {boundaries.length + 2}</Text>
+                  </View>
+                </PressableScale>
+                <PressableScale onPress={abLoop ? clearAbLoop : loopHere} testID="loop-here">
+                  <View style={[styles.toolBtnDark, abLoop && { backgroundColor: C.red }]}>
+                    <Icon name="repeat" size={15} color="#fff" />
+                    <Text style={styles.toolBtnDarkText}>
+                      {abLoop ? "Stop loop" : "Loop this part"}
+                    </Text>
+                  </View>
+                </PressableScale>
+                {abLoop ? (
+                  <Text style={styles.toolHint} numberOfLines={1}>
+                    Drag the white ends
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
             {hasSteps && !trimMode ? (
               <ScrollView
                 horizontal
@@ -1017,7 +1090,7 @@ function Practice({
 
             <Timeline
               duration={duration}
-              currentTime={time}
+              clock={clock}
               steps={steps}
               boundaries={trimMode ? [] : boundaries}
               selected={abLoop ? null : range}
@@ -1050,14 +1123,19 @@ function Practice({
                 persist({ trim: next })
               }}
               onBoundaryTap={(i) => {
-                Alert.alert("Step boundary", `At ${formatTime(boundaries[i], true)}`, [
-                  { text: "Cancel", style: "cancel" },
-                  {
-                    text: "Delete",
-                    style: "destructive",
-                    onPress: () => setBounds(removeBoundary(boundaries, i, duration)),
-                  },
-                ])
+                Alert.alert(
+                  `Step ${i + 2}`,
+                  `Starts at ${formatTime(boundaries[i], true)}. Drag its yellow pin to move it.`,
+                  [
+                    { text: "Jump here", onPress: () => seek(boundaries[i]) },
+                    {
+                      text: "Delete step mark",
+                      style: "destructive",
+                      onPress: () => setBounds(removeBoundary(boundaries, i, duration)),
+                    },
+                    { text: "Cancel", style: "cancel" },
+                  ],
+                )
               }}
             />
 
@@ -1903,13 +1981,21 @@ const styles = StyleSheet.create({
   sideFrame: { borderRadius: 8 },
   sideLabel: {
     color: "#FFFFFF",
-    fontSize: 52,
+    fontSize: 44,
     fontWeight: "900",
-    letterSpacing: 2,
-    position: "absolute",
+    includeFontPadding: false,
+    lineHeight: 52,
+    textAlign: "center",
     textShadowColor: "rgba(0,0,0,0.75)",
     textShadowOffset: { height: 2, width: 2 },
     textShadowRadius: 4,
+  },
+  sideLabelBox: {
+    alignItems: "center",
+    height: 56,
+    justifyContent: "center",
+    position: "absolute",
+    width: 48,
   },
   speedBtn: {
     alignItems: "center",
@@ -1942,7 +2028,7 @@ const styles = StyleSheet.create({
   },
   stepChipOn: { backgroundColor: C.red, borderColor: C.red },
   stepChipText: { color: "rgba(255,255,255,0.92)", fontSize: 16, fontWeight: "600" },
-  stepRow: { gap: 8, paddingVertical: 4 },
+  stepRow: { gap: 8, paddingHorizontal: 14, paddingVertical: 4 },
   stopBtn: {
     alignItems: "center",
     backgroundColor: "rgba(255,255,255,0.2)",
@@ -1966,13 +2052,40 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   takesCount: { color: C.text, fontWeight: "800" },
+  toolBtn: {
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 999,
+    flexDirection: "row",
+    gap: 6,
+    height: 36,
+    paddingHorizontal: 14,
+  },
+  toolBtnDark: {
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.65)",
+    borderRadius: 999,
+    flexDirection: "row",
+    gap: 6,
+    height: 36,
+    paddingHorizontal: 14,
+  },
+  toolBtnDarkText: { color: "#fff", fontSize: 14, fontWeight: "700" },
+  toolBtnText: { color: "#000", fontSize: 14, fontWeight: "800" },
+  toolHint: { color: "rgba(255,255,255,0.7)", flexShrink: 1, fontSize: 12 },
+  toolsRow: { alignItems: "center", flexDirection: "row", gap: 8, paddingHorizontal: 14 },
   topRow: {
     alignItems: "center",
     flexDirection: "row",
     justifyContent: "space-between",
     position: "absolute",
   },
-  trimRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
+  trimRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+  },
   valuePill: {
     backgroundColor: C.red,
     borderRadius: 16,
