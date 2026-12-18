@@ -412,13 +412,19 @@ function Practice({
     if (stopRequested.current) return
     stopRequested.current = true
     if (recordTimer.current) clearTimeout(recordTimer.current)
+    // The reference stops with the take, so it doesn't play on while the file is saved.
+    try {
+      player.pause()
+    } catch {
+      // Already released.
+    }
     try {
       if (liveCamRef.current) liveRef.current?.stopRecording()
       else cameraRef.current?.stopRecording()
     } catch {
       // already stopped
     }
-  }, [])
+  }, [player])
 
   // Looping and auto-stop, driven by the reference video's own clock.
   useEffect(() => {
@@ -436,6 +442,8 @@ function Practice({
         return
       }
       if (phaseRef.current === "countdown" || phaseRef.current === "ready") return
+      // Once Compare (or any other screen) is in front, nothing here loops or plays again.
+      if (!navigation.isFocused()) return
       const target = loopTarget(currentTime, seg, loopingRef.current && seg.end < duration + 0.01)
       const wholeVideo = seg.start <= 0.01 && seg.end >= duration - 0.01
       if (target !== null && !(wholeVideo && !loopingRef.current)) {
@@ -456,7 +464,7 @@ function Practice({
         finishRecording()
         return
       }
-      if (loopingRef.current) {
+      if (loopingRef.current && navigation.isFocused()) {
         const seg = segmentRef.current
         const wholeVideo = seg.start <= 0.01 && seg.end >= durationRef.current - 0.01
         if (!wholeVideo) setReps((r) => r + 1)
@@ -472,7 +480,7 @@ function Practice({
       sub.remove()
       end.remove()
     }
-  }, [player, duration, finishRecording, clock, restBeforeRepeat])
+  }, [player, duration, finishRecording, clock, restBeforeRepeat, navigation])
 
   // Keep speed in sync.
   useEffect(() => {
@@ -1028,7 +1036,7 @@ function Practice({
   // The count-in before a repeat: 5, 6, 7, 8 on the song's beat, then the step plays again.
   useEffect(() => {
     if (restCount === null) return
-    if (phase !== "practice") {
+    if (phase !== "practice" || !navigation.isFocused()) {
       setRestCount(null)
       return
     }
