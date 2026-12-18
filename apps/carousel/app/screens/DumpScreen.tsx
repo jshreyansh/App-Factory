@@ -18,7 +18,7 @@ import Animated from "react-native-reanimated"
 
 import { CarouselStrip } from "@/carousel/CarouselStrip"
 import { COLLAGE_STYLES, DUMP_PICK_LIMIT, type CollageStyle } from "@/carousel/collage"
-import { pickPhotos } from "@/carousel/pickPhotos"
+import { PICK_DETAIL, pickPhotos } from "@/carousel/pickPhotos"
 import { screenshotMode } from "@/carousel/preview"
 import {
   leftoverPhotos,
@@ -28,6 +28,8 @@ import {
 } from "@/carousel/project"
 import { samplePhotos } from "@/carousel/samples"
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
+
+const WAY_STAGGER_MS = 350
 
 interface DumpScreenProps extends AppStackScreenProps<"Dump"> {}
 
@@ -48,6 +50,22 @@ export const DumpScreen: FC<DumpScreenProps> = function DumpScreen({ navigation,
     if (!first) return COLLAGE_STYLES
     return [...COLLAGE_STYLES].sort((a, b) => (a.value === first ? -1 : b.value === first ? 1 : 0))
   }, [route.params?.style])
+
+  // The ways appear one after another, so the first fills in quickly instead of every
+  // way loading every photo at once behind a blank screen.
+  const [shown, setShown] = useState(screenshotMode ? COLLAGE_STYLES.length : 1)
+  useEffect(() => {
+    if (screenshotMode) return
+    setShown(1)
+    if (!photos) return
+    const timer = setInterval(() => {
+      setShown((n) => {
+        if (n >= ways.length) clearInterval(timer)
+        return Math.min(n + 1, ways.length)
+      })
+    }, WAY_STAGGER_MS)
+    return () => clearInterval(timer)
+  }, [photos, ways.length])
 
   async function pick() {
     // The picker covers the screen, so this only shows once it closes and the photos copy in.
@@ -89,7 +107,7 @@ export const DumpScreen: FC<DumpScreenProps> = function DumpScreen({ navigation,
       scroll
       contentClassName="gap-5 pt-2"
       header={<TopBar title="Photo dump" onBack={() => navigation.goBack()} />}
-      overlay={adding ? <BusyOverlay label="Adding your photos" /> : null}
+      overlay={adding ? <BusyOverlay label="Adding your photos" detail={PICK_DETAIL} /> : null}
     >
       {!photos ? (
         <View className="gap-4 pt-4">
@@ -123,11 +141,13 @@ export const DumpScreen: FC<DumpScreenProps> = function DumpScreen({ navigation,
             <Text variant="body" tone="muted">
               {samples
                 ? "These are sample photos. Pick yours to see them laid out."
-                : "Tap one to fine-tune it. Every photo stays in your order."}
+                : shown < ways.length
+                  ? `Laying out your photos, ${shown} of ${ways.length} ways so far`
+                  : "Tap one to fine-tune it. Every photo stays in your order."}
             </Text>
           </View>
 
-          {ways.map((s, i) => (
+          {ways.slice(0, shown).map((s, i) => (
             <Animated.View key={s.value} entering={enterUp(Math.min(i, 5))}>
               <WayCard
                 style={s.value}

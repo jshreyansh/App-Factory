@@ -4,6 +4,9 @@ import { captureError } from "@app-factory/telemetry"
 
 import type { PhotoSource } from "./project"
 
+/** Shown under "Adding your photos" while the picked photos copy in. */
+export const PICK_DETAIL = "Photos saved in iCloud can take a little longer."
+
 /**
  * Opens the system photo picker. On iOS this needs no photo-library permission,
  * because the user only shares the photos they pick.
