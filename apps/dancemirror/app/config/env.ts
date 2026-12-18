@@ -14,9 +14,14 @@ export const env = {
   revenueCatAndroidKey: process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY,
   revenueCatEntitlementId: process.env.EXPO_PUBLIC_REVENUECAT_ENTITLEMENT_ID || "pro",
   devUnlock: process.env.EXPO_PUBLIC_DEV_UNLOCK === "true",
-  // Sentry's DSN and PostHog's project key are public client keys, but MirrorStep has none yet.
-  // Both stay empty (telemetry off) until the owner creates the projects and sends the values.
-  sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN || "",
-  posthogKey: process.env.EXPO_PUBLIC_POSTHOG_KEY || "",
+  // Crash reports and analytics are on for 1.0 (owner, 2026-12-18). Sentry's DSN and PostHog's
+  // project key are public client keys: they only allow sending events in. Both are the factory's
+  // shared projects (as in Fotodrop); every event carries app=dancemirror, so filter by that tag.
+  // A MirrorStep-only Sentry project can replace the DSN later through EXPO_PUBLIC_SENTRY_DSN.
+  sentryDsn:
+    process.env.EXPO_PUBLIC_SENTRY_DSN ||
+    "https://1289a6a926cdeeff19c6c2a79f786020@o4512617084420096.ingest.us.sentry.io/4512617102442496",
+  posthogKey:
+    process.env.EXPO_PUBLIC_POSTHOG_KEY || "phc_mnnw497pRWVvhid3H2DFnp6osp39RYoLD3PLC9ZVXiVC",
   posthogHost: process.env.EXPO_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com",
 }
