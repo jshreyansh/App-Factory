@@ -30,6 +30,9 @@ What went wrong while shipping Fotodrop (app 1), and what to do instead. Add you
 
 - **Native Sign in with Apple needs only the bundle id in Supabase's Apple Client IDs.** No Services ID, no `.p8`.
 - **Supabase locks email templates until custom SMTP is set**, and its built-in sender only mails members of the Supabase organization. So for now email sign-in sends a link (`<scheme>://auth-callback`), which needs `<scheme>://**` in Redirect URLs. Set custom SMTP before launch, then add `{{ .Token }}` for 6-digit codes.
+- **Apple and email with the same address make one account**, because Supabase links a new sign-in to an existing user with the same verified email. Not when the user picks "Hide My Email" in Apple's sheet: Apple then shares a private relay address, so an email sign-in later makes a second account.
+- **`codeLength` on `AuthScreen` must match "Email OTP length" in Supabase** (Authentication > Sign In / Providers > Email). Both are 6.
+- **Email field autofill needs `textContentType="emailAddress"`, `autoComplete="email"` and `keyboardType="email-address"`**; the code field needs `textContentType="oneTimeCode"` and `autoComplete="one-time-code"`. `AuthScreen` has all of them.
 - **Keep the URL scheme when renaming an app.** The Supabase redirect list uses it.
 - **Supabase legacy anon and service-role keys stop working at the end of 2026.** The edge function uses the new secret keys; apps use the `sb_publishable_` key.
 
