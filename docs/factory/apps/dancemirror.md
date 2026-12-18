@@ -54,3 +54,10 @@ Updated 2026-12-17. Week 2 app: offline dance practice mirror with on-device bea
 - Sentry project `dancemirror` in org `feynest` (send the DSN) and a PostHog project (send the `phc_` key).
 - Merge PR #4 so the privacy page goes live.
 - Device test on TestFlight: `AVAssetReader` audio decode on real camera-roll videos, front-camera mute recording, slow-mo review sync.
+
+## Path to App Review (2026-12-18)
+
+- 2026-12-18: Build 3 (EAS `68eb0858-8611-45e1-b518-2e3da47ecb02`, runtime `592a74adb121f3fdca824768d51c661aaf3207a8`) on TestFlight: songs, on-device skeletons (local module `modules/mirror-studio`), side-by-side export, Liquid Glass, bull icon. Updates from `app/dancemirror` now reach build 3 only.
+- 2026-12-18: Shared sign-in screen from `feat/sign-in-screen` merged in, Apple only (`auth.email: false`), dark colours (`appleButton="white"`).
+- 2026-12-18: Privacy and support pages updated for songs, skeleton and export. Listing drafted in `apps/dancemirror/store.config.json` (Health & Fitness + Photo & Video, 4+). App Review notes in the project's shared folder (`app-factory/mirrorstep/app-review-notes.txt`), written ahead of Apple's 2.1 questions.
+- Owner, in order: test build 3; one-time price; Supabase Apple client id + redirect; App Store Connect non-consumable `dancemirror_pro_lifetime`; RevenueCat app, product, entitlement `pro`, `$rc_lifetime`, send `appl_` key; Sentry DSN and PostHog key; phone screenshots for framing; yes to merge PR #4 (pages go live); yes to the final build; App Privacy, age rating, screenshots, notes, Submit.

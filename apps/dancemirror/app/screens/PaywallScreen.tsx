@@ -38,8 +38,8 @@ export const PaywallScreen: FC<PaywallScreenProps> = function PaywallScreen({ na
       subtitle="Pay once, keep it forever."
       features={[
         "Keep every practice session",
-        "Save your takes to Photos",
-        "Mirror, slow-mo, loops and steps, all on your phone",
+        "Export your take on its own",
+        "Side-by-side videos without the MirrorStep mark",
       ]}
       previewPackages={screenshotMode ? samplePlans() : undefined}
       termsUrl={factoryConfig.links.terms}

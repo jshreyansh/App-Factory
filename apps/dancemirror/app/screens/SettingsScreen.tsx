@@ -104,7 +104,7 @@ export const SettingsScreen: FC<Props> = function SettingsScreen({ navigation })
                     Unlock {factoryConfig.displayName}
                   </Text>
                   <Text variant="body" tone="onBrand" className="opacity-90">
-                    Pay once, keep it forever. Unlimited sessions and save your takes to Photos.
+                    Pay once, keep it forever. Unlimited sessions, export your take on its own, and no mark on side-by-side videos.
                   </Text>
                 </View>
                 <View className="flex-row items-center gap-1.5">
