@@ -16,9 +16,9 @@ const HIGHLIGHTS = [
     body: "Flip left and right with L/R labels, slow down to 0.25×, trim, and save A–B loops.",
   },
   {
-    icon: "sparkles" as const,
-    title: "Automatic 8-beat steps",
-    body: "Detects the beat on your phone and splits the dance—or tap to mark steps in seconds.",
+    icon: "steps" as const,
+    title: "Steps found for you",
+    body: "Reads the moves and the beat on your phone and splits the dance into steps, or mark them yourself as it plays.",
   },
   {
     icon: "camera" as const,

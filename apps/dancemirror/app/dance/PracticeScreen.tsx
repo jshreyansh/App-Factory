@@ -17,6 +17,7 @@ import {
 } from "react-native"
 /* eslint-enable no-restricted-imports */
 import { CameraView, useCameraPermissions } from "expo-camera"
+import * as Device from "expo-device"
 import { useKeepAwake } from "expo-keep-awake"
 import * as ScreenOrientation from "expo-screen-orientation"
 import { useVideoPlayer, VideoView } from "expo-video"
@@ -24,6 +25,8 @@ import { track } from "@app-factory/telemetry"
 import { Icon, PressableScale, Text, haptics, type IconName } from "@app-factory/ui"
 import Reanimated, {
   Easing,
+  FadeIn,
+  FadeOut,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
@@ -72,7 +75,15 @@ import {
   type PoseTrack,
 } from "./skeleton"
 import { SkeletonOverlay } from "./SkeletonOverlay"
-import { analyzeSessionSteps, handMarks, sessionBeats, type StepDensity } from "./stepAnalysis"
+import {
+  analyzeRate,
+  analyzeSessionSteps,
+  handMarks,
+  recordAnalyzeRun,
+  sessionBeats,
+  shouldAutoAnalyze,
+  type StepDensity,
+} from "./stepAnalysis"
 import {
   addBoundary,
   addSavedLoop,
@@ -91,7 +102,6 @@ import {
   setLoopPointA,
   setLoopPointB,
   stepIndexAt,
-  stepInfoLabel,
   stepsFromBoundaries,
   tapStep,
   type Segment,
@@ -130,6 +140,8 @@ interface Props extends AppStackScreenProps<"Practice"> {}
 type SkipSide = "back" | "forward"
 /** How far one double tap on an edge skips. */
 const SKIP_SECONDS = 2
+/** The MirrorStep mark as a one-colour cut-out, used for Analyze steps. */
+const MARK_ICON = require("@assets/images/mark.png")
 
 export const PracticeScreen: FC<Props> = function PracticeScreen({ navigation, route }) {
   useKeepAwake()
@@ -487,14 +499,18 @@ function Practice({
   /** Analyze steps: the moves and the beat read together, cuts on the beat, hand marks kept. */
   const [stepsBusy, setStepsBusy] = useState(false)
   const [density, setDensity] = useState<StepDensity>(session.stepDensity ?? "normal")
-  const runAnalyze = async (d: StepDensity = density) => {
+  const runAnalyze = async (d: StepDensity = density, auto = false) => {
     if (stepsBusy) return
     setStepsBusy(true)
     setDensity(d)
-    haptics.select?.()
+    if (!auto) haptics.select?.()
     const startedAt = Date.now()
+    // Only a run that reads the moves from scratch says how fast this phone is.
+    const timed = !session.refPosesUri && session.kind !== "audio"
     const r = await analyzeSessionSteps(session.id, d)
     setStepsBusy(false)
+    if (timed && r.ok && r.from === "moves")
+      recordAnalyzeRun((Date.now() - startedAt) / 1000, r.session.duration || duration)
     if (r.ok) {
       setBoundaries(r.session.boundaries)
       setRange(null)
@@ -507,9 +523,11 @@ function Practice({
         count: r.count,
         density: d,
         ms: Date.now() - startedAt,
+        auto,
       })
     } else {
-      setBeatNote("Couldn't find the steps here. Tap Mark step as the video plays.")
+      // Said only when they asked; an automatic run that finds nothing leaves the button.
+      if (!auto) setBeatNote("Couldn't find the steps here. Tap Mark step as the video plays.")
       track("steps_analyze_failed", { reason: r.reason })
     }
   }
@@ -652,15 +670,23 @@ function Practice({
 
   /** Analyze steps can run once the beat or the moves can be read. */
   const canAnalyze = canSkeleton || Boolean(session.beat)
+  /** Steps marked by hand only: Mark and Analyze stay in the row beside the chips. */
+  const handMarked = hasSteps && session.stepsFrom === "manual"
 
-  const densityMenu = () => {
-    Alert.alert("Steps", "Split the dance into more, shorter steps or fewer, longer ones.", [
-      { text: "More steps", onPress: () => runAnalyze(density === "fewer" ? "normal" : "more") },
-      { text: "Fewer steps", onPress: () => runAnalyze(density === "more" ? "normal" : "fewer") },
-      { text: "Analyze again", onPress: () => runAnalyze(density) },
-      { text: "Cancel", style: "cancel" },
-    ])
-  }
+  // A short dance on a fast enough phone is analyzed as soon as it opens (once per video), so
+  // the steps are there without asking. Longer ones, or slower phones, keep the Analyze button.
+  const autoTried = useRef(false)
+  useEffect(() => {
+    if (autoTried.current || session.autoAnalyzed || stepsBusy) return
+    if (!(duration > 0) || !canAnalyze || boundaries.length > 0) return
+    autoTried.current = true
+    const rate = analyzeRate(Device.deviceYearClass)
+    if (!shouldAutoAnalyze(duration, rate)) return
+    persist({ autoAnalyzed: true })
+    track("steps_auto_analyze", { seconds: Math.round(duration), rate })
+    void runAnalyze(density, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [duration, canAnalyze])
 
   // Right after Mark step, an Undo shows on the line above the strip for a few seconds.
   const [undoMarks, setUndoMarks] = useState<number[] | null>(null)
@@ -1299,42 +1325,35 @@ function Practice({
 
   const stepNow = hasSteps ? Math.max(0, currentStep) : -1
 
-  /** Left edge: back to the start of this step, or to the step before when just past its start. */
-  const replayStep = () => {
-    if (!hasSteps) {
-      seek(player.currentTime - 5)
+  // No label row: when the step changes (or a repeat starts) its number flashes on the video.
+  const [flash, setFlash] = useState<{ text: string; key: number } | null>(null)
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const showFlash = (text: string) => {
+    setFlash((f) => ({ text, key: (f?.key ?? 0) + 1 }))
+    if (flashTimer.current) clearTimeout(flashTimer.current)
+    flashTimer.current = setTimeout(() => setFlash(null), 800)
+  }
+  const lastFlashStep = useRef(-1)
+  useEffect(() => {
+    if (!hasSteps || currentStep < 0) {
+      lastFlashStep.current = -1
       return
     }
-    const t = player.currentTime
-    const here = steps[stepNow]
-    const target = t - here.start < 0.8 && stepNow > 0 ? stepNow - 1 : stepNow
-    goToStep(target)
-  }
-
-  /** Right edge: the next step. */
-  const nextStep = () => {
-    if (!hasSteps) {
-      seek(player.currentTime + 5)
-      return
-    }
-    goToStep(Math.min(steps.length - 1, stepNow + 1))
-  }
-
-  /** Jump to a step; when steps are looping, the loop moves to that step. */
-  const goToStep = (index: number) => {
-    const s = steps[index]
-    if (!s) return
-    if (range) {
-      setRange({ from: index, to: index })
-      setLooping(true)
-    } else if (abLoop) {
-      clearAbLoop()
-    }
-    seek(s.start)
-    if (range) player.play()
-    haptics.select?.()
-    track("step_jump", { step: index + 1 })
-  }
+    if (lastFlashStep.current !== -1 && lastFlashStep.current !== currentStep)
+      showFlash(`Step ${currentStep + 1}`)
+    lastFlashStep.current = currentStep
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentStep, hasSteps])
+  useEffect(() => {
+    if (reps > 0) showFlash(`Rep ${reps + 1}`)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reps])
+  useEffect(
+    () => () => {
+      if (flashTimer.current) clearTimeout(flashTimer.current)
+    },
+    [],
+  )
 
   /** Hold and drag on the step lane: loop those steps together. */
   const loopSteps = (next: StepRange) => {
@@ -1415,22 +1434,12 @@ function Practice({
 
   // Layout F pieces.
   const lrTop = insets.top + 62
-  // Layout F: the line above the strip, e.g. "Step 2 of 5 · Loop 2–3 · Rep 3".
-  const infoLabel =
-    stepsBusy || (posesBusy && showSkeleton)
-      ? "Reading the moves…"
-      : stepInfoLabel({
-          stepCount: hasSteps ? steps.length : 0,
-          current: stepNow,
-          range: abLoop ? null : range,
-          loopName: abLoop ? (activeSavedLoop ? activeSavedLoop.name : "Loop") : null,
-          reps: loopActive ? reps : null,
-        }) || "No steps yet"
+  const readingSkeleton = posesBusy && showSkeleton && !stepsBusy
   let dancingLabel: string | null = null
   if (hasSteps) {
     dancingLabel = `Step ${stepNow + 1}/${steps.length}`
     if (loopActive) dancingLabel += ` · Rep ${reps + 1}`
-  } else if (abLoop) dancingLabel = `Looping · Rep ${reps + 1}`
+  } else if (abLoop) dancingLabel = `${activeSavedLoop?.name ?? "Looping"} · Rep ${reps + 1}`
   else if (hasTrim) dancingLabel = "Trimmed"
 
   const onScrubStart = () => {
@@ -1593,6 +1602,19 @@ function Practice({
             </View>
           </Reanimated.View>
 
+          {flash && controlsOn ? (
+            <Reanimated.View
+              key={flash.key}
+              entering={FadeIn.duration(120)}
+              exiting={FadeOut.duration(220)}
+              style={[styles.stepFlashWrap, { top: insets.top + 64 }]}
+              pointerEvents="none"
+            >
+              <Text style={styles.stepFlashText} allowFontScaling={false}>
+                {flash.text}
+              </Text>
+            </Reanimated.View>
+          ) : null}
           {skipBadge ? (
             <View
               style={[
@@ -1674,14 +1696,7 @@ function Practice({
                   onPress={toggleMirror}
                   testID="tool-mirror"
                 />
-                <RailButton
-                  text={`${speed}×`}
-                  label={`Speed ${speed}×`}
-                  active={speed !== 1}
-                  onPress={cycleSpeed}
-                  onLongPress={speedMenu}
-                  testID="bottom-speed"
-                />
+
                 <RailButton
                   icon={muted ? "mute" : "volume"}
                   label={muted ? "Unmute" : "Mute"}
@@ -1713,58 +1728,32 @@ function Practice({
                 <View style={styles.fMiddle} pointerEvents="none" />
 
                 <Reanimated.View style={[styles.dBottom, slideUp]} pointerEvents="box-none">
-                  {/* The line above the strip: where you are on the left, Mark step on the right. */}
-                  <View style={styles.infoLine} pointerEvents="box-none">
-                    <Text style={styles.infoText} numberOfLines={1}>
-                      {infoLabel}
-                    </Text>
-                    {undoMarks ? (
-                      <GlassPill
-                        small
-                        icon="undo"
-                        label="Undo"
-                        onPress={undoMark}
-                        testID="undo-mark"
-                      />
-                    ) : null}
-                    {canAnalyze ? (
-                      <GlassPill
-                        small
-                        icon={stepsBusy ? "timer" : "sparkles"}
-                        label={
-                          stepsBusy
-                            ? "Reading…"
-                            : session.stepsFrom === "analyzed"
-                              ? "More / fewer"
-                              : "Analyze steps"
-                        }
-                        onPress={
-                          session.stepsFrom === "analyzed" ? densityMenu : () => runAnalyze()
-                        }
-                        testID="analyze-steps"
-                      />
-                    ) : null}
-                    <GlassPill
-                      small
-                      icon="plus"
-                      label="Mark step"
-                      onPress={markStep}
-                      testID="mark-step"
-                    />
-                  </View>
+                  {/* Only when there's something to say: Undo after a mark, or why no steps came. */}
+                  {undoMarks || (beatNote && !hasSteps) || readingSkeleton ? (
+                    <View style={styles.infoLine} pointerEvents="box-none">
+                      <Text style={styles.infoText} numberOfLines={2}>
+                        {undoMarks
+                          ? ""
+                          : beatNote && !hasSteps
+                            ? beatNote
+                            : "Reading the moves for the skeleton…"}
+                      </Text>
+                      {undoMarks ? (
+                        <GlassPill
+                          small
+                          icon="undo"
+                          label="Undo mark"
+                          onPress={undoMark}
+                          testID="undo-mark"
+                        />
+                      ) : null}
+                    </View>
+                  ) : null}
 
-                  {/* One glass strip: the scrubber, then the step lane and record. */}
+                  {/* One glass tray. Row 1: play, speed, the scrubber with its step ticks, time.
+                      Row 2: the steps (or the ways to make them) and record. */}
                   <Glass radius={24} style={styles.strip}>
                     <View style={styles.stripRow}>
-                      <PressableScale
-                        onPress={replayStep}
-                        accessibilityLabel={hasSteps ? "Replay step" : "Back 5 seconds"}
-                        testID="replay-step"
-                      >
-                        <View style={styles.scrubberBtn}>
-                          <Icon name={hasSteps ? "prev-step" : "undo"} size={18} color="#fff" />
-                        </View>
-                      </PressableScale>
                       <PressableScale
                         onPress={togglePlay}
                         accessibilityLabel={playing ? "Pause" : "Play"}
@@ -1775,12 +1764,16 @@ function Practice({
                         </View>
                       </PressableScale>
                       <PressableScale
-                        onPress={nextStep}
-                        accessibilityLabel={hasSteps ? "Next step" : "Forward 5 seconds"}
-                        testID="next-step"
+                        onPress={cycleSpeed}
+                        onLongPress={speedMenu}
+                        delayLongPress={350}
+                        accessibilityLabel={`Speed ${speed}×. Tap for faster, hold for all speeds`}
+                        testID="bottom-speed"
                       >
-                        <View style={styles.scrubberBtn}>
-                          <Icon name={hasSteps ? "next-step" : "redo"} size={18} color="#fff" />
+                        <View style={[styles.speedChip, speed !== 1 && styles.speedChipOn]}>
+                          <Text style={styles.speedChipText} allowFontScaling={false}>
+                            {speed}×
+                          </Text>
                         </View>
                       </PressableScale>
                       <Timeline
@@ -1813,27 +1806,54 @@ function Practice({
                     </View>
                     <View style={styles.stripRow}>
                       {hasSteps ? (
-                        <StepLane
-                          bare
-                          steps={steps}
-                          currentStep={stepNow}
-                          range={abLoop ? null : range}
-                          onTap={tapLaneStep}
-                          onLoop={loopSteps}
-                          onHold={stepMenu}
-                        />
-                      ) : (
-                        <View style={styles.stripHintRow}>
-                          {stepsBusy ? <ActivityIndicator color="#fff" size="small" /> : null}
-                          <Text style={styles.stripHint} numberOfLines={2} testID="steps-hint">
-                            {stepsBusy
-                              ? "Reading the moves and the beat to find the steps…"
-                              : canAnalyze
-                                ? "Tap Analyze steps, or Mark step as the video plays"
-                                : "Mark steps as you go, then tap one here to loop it"}
-                          </Text>
+                        <View style={styles.laneWrap}>
+                          <StepLane
+                            bare
+                            steps={steps}
+                            currentStep={stepNow}
+                            range={abLoop ? null : range}
+                            onTap={tapLaneStep}
+                            onLoop={loopSteps}
+                            onHold={stepMenu}
+                          />
                         </View>
-                      )}
+                      ) : null}
+                      {/* Marking by hand: Mark and Analyze stay pinned before record. Once the
+                          steps are analyzed, the chips get the row; the rest is in the ⋯ menu. */}
+                      {!hasSteps || handMarked ? (
+                        <View style={[styles.makeSteps, !hasSteps && styles.makeStepsFull]}>
+                          {canAnalyze ? (
+                            stepsBusy ? (
+                              <View style={styles.findingSteps} testID="finding-steps">
+                                <ActivityIndicator color="#fff" size="small" />
+                                {!hasSteps ? (
+                                  <Text style={styles.findingText}>Finding steps…</Text>
+                                ) : null}
+                              </View>
+                            ) : (
+                              <GlassPill
+                                small
+                                image={MARK_ICON}
+                                label={hasSteps ? "" : "Analyze steps"}
+                                accessibilityLabel={
+                                  hasSteps
+                                    ? "Analyze the rest of the steps, keeping your marks"
+                                    : "Analyze steps"
+                                }
+                                onPress={() => runAnalyze()}
+                                testID="analyze-steps"
+                              />
+                            )
+                          ) : null}
+                          <GlassPill
+                            small
+                            icon="plus"
+                            label={hasSteps ? "Mark" : "Mark step"}
+                            onPress={markStep}
+                            testID="mark-step"
+                          />
+                        </View>
+                      ) : null}
                       <PressableScale
                         onPress={openReady}
                         testID="record"
@@ -2272,7 +2292,13 @@ function Practice({
               {canAnalyze ? (
                 <View style={styles.row}>
                   <Chip
-                    label={stepsBusy ? "Reading the moves…" : "Analyze steps"}
+                    label={
+                      stepsBusy
+                        ? "Reading the moves…"
+                        : session.stepsFrom === "analyzed"
+                          ? "Analyze again"
+                          : "Analyze steps"
+                    }
                     active={session.stepsFrom === "analyzed"}
                     onPress={() => runAnalyze()}
                     testID="drawer-analyze-steps"
@@ -2676,6 +2702,8 @@ const styles = StyleSheet.create({
   },
   fMiddle: { flex: 1 },
   fill: { flex: 1 },
+  findingSteps: { alignItems: "center", flexDirection: "row", gap: 8, paddingHorizontal: 10 },
+  findingText: { color: "rgba(255,255,255,0.85)", fontSize: 13, fontWeight: "600" },
   frame: { backgroundColor: "#000", overflow: "hidden", position: "absolute" },
   grabber: {
     alignSelf: "center",
@@ -2717,6 +2745,7 @@ const styles = StyleSheet.create({
     textShadowOffset: { height: 1, width: 0 },
     textShadowRadius: 4,
   },
+  laneWrap: { flex: 1, minWidth: 0 },
   layoutItem: {
     alignItems: "center",
     flexDirection: "row",
@@ -2749,6 +2778,8 @@ const styles = StyleSheet.create({
   layoutText: { color: "#fff", fontSize: 13, fontWeight: "600" },
   loader: { alignItems: "center", backgroundColor: "#000", gap: 14, justifyContent: "center" },
   loaderTitle: { color: "#fff", fontSize: 17, fontWeight: "700" },
+  makeSteps: { alignItems: "center", flexDirection: "row", gap: 6 },
+  makeStepsFull: { flex: 1, paddingLeft: 4 },
   media: { height: "100%", left: 0, position: "absolute", top: 0, width: "100%" },
   muted: { color: C.muted, fontSize: 13 },
   overCamera: { zIndex: 8 },
@@ -2889,6 +2920,32 @@ const styles = StyleSheet.create({
   skipBadgeLeft: { left: 24 },
   skipBadgeRight: { right: 24 },
   skipBadgeText: { color: "#fff", fontSize: 15, fontVariant: ["tabular-nums"], fontWeight: "700" },
+  speedChip: {
+    alignItems: "center",
+    backgroundColor: "rgba(255,255,255,0.14)",
+    borderRadius: 14,
+    height: 28,
+    justifyContent: "center",
+    minWidth: 44,
+    paddingHorizontal: 8,
+  },
+  speedChipOn: { backgroundColor: "rgba(225,0,45,0.85)" },
+  speedChipText: {
+    color: "#fff",
+    fontSize: 13,
+    fontVariant: ["tabular-nums"],
+    fontWeight: "800",
+  },
+  stepFlashText: {
+    color: "#fff",
+    fontSize: 30,
+    fontVariant: ["tabular-nums"],
+    fontWeight: "900",
+    textShadowColor: "rgba(0,0,0,0.55)",
+    textShadowOffset: { height: 1, width: 0 },
+    textShadowRadius: 8,
+  },
+  stepFlashWrap: { alignItems: "center", left: 0, position: "absolute", right: 0, zIndex: 3 },
   stopBtn: {
     alignItems: "center",
     backgroundColor: "rgba(255,255,255,0.2)",
@@ -2902,8 +2959,6 @@ const styles = StyleSheet.create({
   stopSquare: { backgroundColor: "#fff", borderRadius: 4, height: 24, width: 24 },
   stopWrap: { alignSelf: "center", position: "absolute", zIndex: 5 },
   strip: { gap: 2, paddingHorizontal: 6, paddingVertical: 6 },
-  stripHint: { color: "rgba(255,255,255,0.7)", flex: 1, fontSize: 13, paddingHorizontal: 8 },
-  stripHintRow: { alignItems: "center", flex: 1, flexDirection: "row", paddingLeft: 6 },
   stripRow: { alignItems: "center", flexDirection: "row", gap: 4 },
   takesCount: { color: C.text, fontWeight: "800" },
   topBar: { alignItems: "center", flexDirection: "row", gap: 2, paddingHorizontal: 4 },

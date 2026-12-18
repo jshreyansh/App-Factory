@@ -10,23 +10,42 @@ function body(seen: (i: number) => boolean): number[] {
 
 describe("framing hints", () => {
   it("says nothing when the whole body is in a bright frame", () => {
-    expect(framingHint(body(() => true), 0.5)).toBeNull()
+    expect(
+      framingHint(
+        body(() => true),
+        0.5,
+      ),
+    ).toBeNull()
   })
   it("asks for light first", () => {
-    expect(framingHint(body(() => true), 0.05)).toBe("low-light")
+    expect(
+      framingHint(
+        body(() => true),
+        0.05,
+      ),
+    ).toBe("low-light")
   })
   it("asks the dancer in when no one is seen", () => {
     expect(framingHint([], 0.5)).toBe("no-one")
   })
   it("asks the dancer back when the feet are cut off", () => {
-    expect(framingHint(body((i) => i < 17), 0.5)).toBe("step-back")
+    expect(
+      framingHint(
+        body((i) => i < 17),
+        0.5,
+      ),
+    ).toBe("step-back")
     expect(framingHintText("step-back")).toMatch(/whole body/)
   })
 })
 
 describe("export colours", () => {
   it("spreads limb colours to every bone", () => {
-    const out = boneBandsFromLimbs({ names: ["leftArm", "rightLeg"], times: [0, 1], bands: ["21", "00"] })
+    const out = boneBandsFromLimbs({
+      names: ["leftArm", "rightLeg"],
+      times: [0, 1],
+      bands: ["21", "00"],
+    })
     expect(out.bands).toHaveLength(16)
     expect(out.bands[2]).toBe("21") // left upper arm
     expect(out.bands[3]).toBe("21") // left forearm

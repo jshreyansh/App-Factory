@@ -6,6 +6,8 @@
  */
 import { analyzeSteps, type StepDensity } from "@app-factory/movement-engine"
 
+import { load, save } from "@/utils/storage"
+
 import { analyzeVideoBeats } from "./analyze"
 import { getSession, updateSession, type BeatInfo, type Session } from "./sessions"
 import { ensureReferencePoses } from "./skeleton"
@@ -48,6 +50,49 @@ export function sessionBeats(sessionId: string): Promise<BeatInfo | null> {
   return job
 }
 
+// ---------- how long Analyze steps takes on this phone ----------
+// Reading the moves is most of the work and grows with the video's length, so the phone's speed
+// is kept as seconds of work per second of video, measured on every full run.
+const RATE_KEY = "dancemirror.analyze_rate.v1"
+/** Start Analyze steps by itself only when it should be done within about this many seconds. */
+export const AUTO_ANALYZE_SECONDS = 8
+
+/** A first guess before this phone has been timed: newer phones read video faster. */
+export function defaultAnalyzeRate(yearClass: number | null | undefined): number {
+  if (!yearClass) return 0.16
+  if (yearClass >= 2022) return 0.12
+  if (yearClass >= 2019) return 0.18
+  return 0.3
+}
+
+export function analyzeRate(yearClass?: number | null): number {
+  const r = load<number>(RATE_KEY)
+  return typeof r === "number" && r > 0 && r < 5 ? r : defaultAnalyzeRate(yearClass)
+}
+
+/** Remember a timed run (a running average, so one slow run doesn't decide everything). */
+export function recordAnalyzeRun(seconds: number, videoSeconds: number): void {
+  if (!(videoSeconds > 3) || !(seconds > 0)) return
+  const measured = seconds / videoSeconds
+  const prev = load<number>(RATE_KEY)
+  save(RATE_KEY, typeof prev === "number" && prev > 0 ? prev * 0.6 + measured * 0.4 : measured)
+}
+
+/** Whether a dance of this length should be analyzed by itself as soon as it opens. */
+export function shouldAutoAnalyze(videoSeconds: number, rate: number): boolean {
+  return videoSeconds > 0 && videoSeconds * rate <= AUTO_ANALYZE_SECONDS
+}
+
+/**
+ * Marks placed by hand while Analyze steps was running: each one is kept, and an analyzed cut
+ * within half a second of it gives way.
+ */
+export function mergeLateMarks(boundaries: number[], late: number[], duration: number): number[] {
+  if (!late.length) return boundaries
+  const kept = boundaries.filter((b) => late.every((m) => Math.abs(m - b) >= 0.5))
+  return cleanBoundaries([...kept, ...late], duration)
+}
+
 export type AnalyzeOutcome =
   | {
       ok: true
@@ -86,32 +131,41 @@ export async function analyzeSessionSteps(
   // Let the screen show "Reading the moves…" before the work runs on this thread.
   await new Promise((resolve) => setTimeout(resolve, 16))
 
+  // Marks the dancer added while this ran are kept too.
+  const late = () => {
+    const now = getSession(sessionId)
+    return now ? handMarks(now).filter((m) => !manual.includes(m)) : []
+  }
+
   if (poses) {
     const result = analyzeSteps({ track: poses, duration, music: beat, density, manual })
     if (result.ok) {
+      const added = late()
+      const boundaries = mergeLateMarks(result.boundaries, added, duration)
       const next = updateSession(sessionId, {
-        boundaries: result.boundaries,
+        boundaries,
         stepsFrom: "analyzed",
         stepDensity: density,
-        stepRepeats: result.repeats,
-        manualMarks: manual,
+        stepRepeats: added.length ? undefined : result.repeats,
+        manualMarks: [...manual, ...added],
       })
-      if (next)
-        return { ok: true, session: next, from: "moves", count: result.boundaries.length + 1 }
+      if (next) return { ok: true, session: next, from: "moves", count: boundaries.length + 1 }
     }
   }
 
   if (beat && beat.beats.length > 1) {
     const anchor = nearestBeatIndex(beat.beats, 0)
     const auto = beatBoundaries(beat.beats, anchor, BEATS_PER_STEP[density], duration)
-    const kept = auto.filter((b) => manual.every((m) => Math.abs(m - b) >= (60 / beat.bpm) * 0.5))
-    const boundaries = cleanBoundaries([...manual, ...kept], duration)
+    const added = late()
+    const hand = [...manual, ...added]
+    const kept = auto.filter((b) => hand.every((m) => Math.abs(m - b) >= (60 / beat.bpm) * 0.5))
+    const boundaries = cleanBoundaries([...hand, ...kept], duration)
     const next = updateSession(sessionId, {
       boundaries,
       stepsFrom: "analyzed",
       stepDensity: density,
       stepRepeats: undefined,
-      manualMarks: manual,
+      manualMarks: hand,
     })
     if (next) return { ok: true, session: next, from: "beat", count: boundaries.length + 1 }
   }

@@ -79,6 +79,8 @@ export type Session = {
   stepDensity?: "fewer" | "normal" | "more"
   /** Per step, the index of an earlier step it repeats, from Analyze steps. */
   stepRepeats?: (number | null)[]
+  /** Analyze steps already started by itself once for this dance (never again on its own). */
+  autoAnalyzed?: boolean
 }
 
 const KEY = "dancemirror.sessions.v1"

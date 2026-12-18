@@ -1,6 +1,14 @@
 /* eslint-disable react-native/no-color-literals, react-native/no-inline-styles -- video screens draw their own dark palette with StyleSheet */
 import { useRef, useState, useSyncExternalStore, type ReactNode } from "react"
-import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
+import {
+  Image,
+  Platform,
+  StyleSheet,
+  View,
+  type ImageSourcePropType,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native"
 import { BlurView } from "expo-blur"
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect"
 import { LinearGradient } from "expo-linear-gradient"
@@ -121,7 +129,9 @@ export function GlassButton({
 /** A glass pill with an icon and a word, like "0.75×" or "Mirror on". */
 export function GlassPill({
   icon,
+  image,
   label,
+  accessibilityLabel,
   active,
   onPress,
   testID,
@@ -129,7 +139,11 @@ export function GlassPill({
   small,
 }: {
   icon?: IconName
+  /** A one-colour picture in place of the icon, e.g. the MirrorStep mark; drawn white. */
+  image?: ImageSourcePropType
+  /** Empty for an icon-only pill; then give accessibilityLabel. */
   label: string
+  accessibilityLabel?: string
   active?: boolean
   onPress: () => void
   testID?: string
@@ -138,18 +152,32 @@ export function GlassPill({
   small?: boolean
 }) {
   return (
-    <PressableScale onPress={onPress} testID={testID} accessibilityLabel={label}>
+    <PressableScale
+      onPress={onPress}
+      testID={testID}
+      accessibilityLabel={accessibilityLabel ?? label}
+    >
       <Glass
         tint={active ? "rgba(225,0,45,0.72)" : undefined}
         style={[styles.pill, big && styles.pillBig, small && styles.pillSmall]}
       >
-        {icon ? <Icon name={icon} size={big ? 18 : small ? 14 : 16} color="#fff" /> : null}
-        <Text
-          style={[styles.pillText, big && { fontSize: 16 }, small && { fontSize: 13 }]}
-          numberOfLines={1}
-        >
-          {label}
-        </Text>
+        {image ? (
+          <Image
+            source={image}
+            style={{ height: small ? 18 : 20, tintColor: "#fff", width: small ? 18 : 20 }}
+            resizeMode="contain"
+          />
+        ) : icon ? (
+          <Icon name={icon} size={big ? 18 : small ? 14 : 16} color="#fff" />
+        ) : null}
+        {label ? (
+          <Text
+            style={[styles.pillText, big && { fontSize: 16 }, small && { fontSize: 13 }]}
+            numberOfLines={1}
+          >
+            {label}
+          </Text>
+        ) : null}
       </Glass>
     </PressableScale>
   )
