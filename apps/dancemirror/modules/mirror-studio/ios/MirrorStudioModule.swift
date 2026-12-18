@@ -36,6 +36,17 @@ struct SideBySideOptions: Record {
   @Field var watermark: String? = nil
   @Field var referencePoses: PoseTrack? = nil
   @Field var takePoses: PoseTrack? = nil
+  /// Match colours for the take's bones, so the export shows green, amber and red like Compare.
+  @Field var takeBoneBands: BoneBands? = nil
+  /// A short line drawn on the take's half, like "82 · Great".
+  @Field var scoreText: String? = nil
+}
+
+/// Per-bone match colours over the take's own time.
+struct BoneBands: Record {
+  @Field var times: [Double] = []
+  /// One string per bone, one character per time: "2" matching, "1" close, "0" off, anything else none.
+  @Field var bands: [String] = []
 }
 
 /// On-phone tools for MirrorStep: Vision body poses, artwork from music files,
@@ -68,6 +79,50 @@ public class MirrorStudioModule: Module {
         } catch {
           promise.reject(MirrorStudioException(error.localizedDescription))
         }
+      }
+    }
+
+    /// Whether live colours can run now: off in Low Power Mode, when the phone is hot, or on
+    /// phones with little memory, where recording falls back to plain.
+    Function("liveScoreAdvice") { () -> [String: Any] in
+      let info = ProcessInfo.processInfo
+      var thermal = "nominal"
+      switch info.thermalState {
+      case .nominal: thermal = "nominal"
+      case .fair: thermal = "fair"
+      case .serious: thermal = "serious"
+      case .critical: thermal = "critical"
+      @unknown default: thermal = "unknown"
+      }
+      let memoryGB = Double(info.physicalMemory) / 1_073_741_824
+      let cool = info.thermalState == .nominal || info.thermalState == .fair
+      let ok = !info.isLowPowerModeEnabled && cool && memoryGB >= 2.8
+      return ["ok": ok, "thermal": thermal, "lowPower": info.isLowPowerModeEnabled, "memoryGB": memoryGB]
+    }
+
+    /// The record camera with live body pose: a preview, about `poseFps` poses a second as events,
+    /// and a silent recording (mirrored for the front camera, like a mirror).
+    View(MirrorCameraView.self) {
+      Events("onCameraReady", "onPose", "onCameraError")
+
+      Prop("facing") { (view: MirrorCameraView, value: String) in
+        view.setFacing(value)
+      }
+
+      Prop("livePose") { (view: MirrorCameraView, value: Bool) in
+        view.setLivePose(value)
+      }
+
+      Prop("poseFps") { (view: MirrorCameraView, value: Double) in
+        view.setPoseFps(value)
+      }
+
+      AsyncFunction("startRecording") { (view: MirrorCameraView, maxDuration: Double, promise: Promise) in
+        view.startRecording(maxDuration: maxDuration, promise: promise)
+      }
+
+      AsyncFunction("stopRecording") { (view: MirrorCameraView) in
+        view.stopRecording()
       }
     }
 
@@ -255,6 +310,25 @@ enum PoseDetector {
     return ["times": times, "frames": frames, "width": upright.width, "height": upright.height]
   }
 
+  /// The biggest person's 19 joints as x, y, confidence (top-left origin), or empty.
+  static func points(of people: [VNHumanBodyPoseObservation]) -> [Double] {
+    guard let best = people.max(by: { a, b in area(a) < area(b) }),
+      let found = try? best.recognizedPoints(.all)
+    else { return [] }
+    var frame: [Double] = []
+    frame.reserveCapacity(joints.count * 3)
+    for name in joints {
+      if let p = found[name], p.confidence > 0.1 {
+        frame.append(Double(p.location.x))
+        frame.append(Double(1 - p.location.y))
+        frame.append(Double(p.confidence))
+      } else {
+        frame.append(contentsOf: [0, 0, 0])
+      }
+    }
+    return frame
+  }
+
   private static func area(_ o: VNHumanBodyPoseObservation) -> CGFloat {
     guard let points = try? o.recognizedPoints(.all) else { return 0 }
     let found = points.values.filter { $0.confidence > 0.1 }
@@ -303,12 +377,15 @@ final class SideBySideInstruction: NSObject, AVVideoCompositionInstructionProtoc
   let speed: Double
   let referencePoses: PoseTrack?
   let takePoses: PoseTrack?
+  let takeBandTimes: [Double]
+  let takeBands: [[UInt8]]
+  let badge: CGImage?
 
   init(
     timeRange: CMTimeRange, referenceTrackID: CMPersistentTrackID, takeTrackID: CMPersistentTrackID,
     referenceOrientation: CGImagePropertyOrientation, takeOrientation: CGImagePropertyOrientation,
     referenceMirrored: Bool, poster: CIImage?, watermark: CGImage?, referenceStart: Double, speed: Double,
-    referencePoses: PoseTrack?, takePoses: PoseTrack?
+    referencePoses: PoseTrack?, takePoses: PoseTrack?, takeBoneBands: BoneBands?, badge: CGImage?
   ) {
     self.timeRange = timeRange
     self.referenceTrackID = referenceTrackID
@@ -325,7 +402,35 @@ final class SideBySideInstruction: NSObject, AVVideoCompositionInstructionProtoc
     self.speed = speed
     self.referencePoses = referencePoses
     self.takePoses = takePoses
+    self.takeBandTimes = takeBoneBands?.times ?? []
+    self.takeBands = (takeBoneBands?.bands ?? []).map { Array($0.utf8) }
+    self.badge = badge
   }
+
+  /// Colour per bone at the take's `time`, or nil where none is known.
+  func boneColors(at time: Double) -> [CGColor?]? {
+    guard !takeBandTimes.isEmpty, !takeBands.isEmpty else { return nil }
+    var lo = 0
+    var hi = takeBandTimes.count - 1
+    while lo < hi {
+      let mid = (lo + hi) / 2
+      if takeBandTimes[mid] < time { lo = mid + 1 } else { hi = mid }
+    }
+    guard abs(takeBandTimes[lo] - time) < 0.4 else { return nil }
+    return takeBands.map { row -> CGColor? in
+      guard lo < row.count else { return nil }
+      switch row[lo] {
+      case UInt8(ascii: "2"): return SideBySideInstruction.green
+      case UInt8(ascii: "1"): return SideBySideInstruction.amber
+      case UInt8(ascii: "0"): return SideBySideInstruction.red
+      default: return nil
+      }
+    }
+  }
+
+  static let green = UIColor(red: 0.204, green: 0.827, blue: 0.6, alpha: 0.95).cgColor
+  static let amber = UIColor(red: 0.984, green: 0.749, blue: 0.141, alpha: 0.95).cgColor
+  static let red = UIColor(red: 0.973, green: 0.443, blue: 0.443, alpha: 0.95).cgColor
 }
 
 final class SideBySideCompositor: NSObject, AVVideoCompositing {
@@ -398,7 +503,15 @@ final class SideBySideCompositor: NSObject, AVVideoCompositing {
         drawSkeleton(pose, in: rect, mirrored: instruction.referenceMirrored, ctx: ctx, lineWidth: lineWidth)
       }
       if let rect = takeFit, let pose = PoseDetector.frame(in: instruction.takePoses, at: time) {
-        drawSkeleton(pose, in: rect, mirrored: false, ctx: ctx, lineWidth: lineWidth)
+        drawSkeleton(
+          pose, in: rect, mirrored: false, ctx: ctx, lineWidth: lineWidth,
+          colors: instruction.boneColors(at: time))
+      }
+      if let badge = instruction.badge {
+        let w = CGFloat(badge.width)
+        let h = CGFloat(badge.height)
+        let margin = width * 0.02
+        ctx.draw(badge, in: CGRect(x: pane.width + margin, y: height - h - margin, width: w, height: h))
       }
       if let mark = instruction.watermark {
         let w = CGFloat(mark.width)
@@ -438,7 +551,10 @@ final class SideBySideCompositor: NSObject, AVVideoCompositing {
     return (image, rect)
   }
 
-  private func drawSkeleton(_ pose: [Double], in rect: CGRect, mirrored: Bool, ctx: CGContext, lineWidth: CGFloat) {
+  private func drawSkeleton(
+    _ pose: [Double], in rect: CGRect, mirrored: Bool, ctx: CGContext, lineWidth: CGFloat,
+    colors: [CGColor?]? = nil
+  ) {
     func point(_ i: Int) -> CGPoint? {
       guard pose[i * 3 + 2] > 0.1 else { return nil }
       var x = pose[i * 3]
@@ -448,13 +564,16 @@ final class SideBySideCompositor: NSObject, AVVideoCompositing {
     }
     ctx.setLineCap(.round)
     ctx.setLineWidth(lineWidth)
-    ctx.setStrokeColor(UIColor(red: 0.35, green: 0.95, blue: 0.85, alpha: 0.95).cgColor)
-    for (a, b) in PoseDetector.bones {
-      guard let p = point(a), let q = point(b) else { continue }
+    let plain = UIColor(red: 0.35, green: 0.95, blue: 0.85, alpha: 0.95).cgColor
+    for (index, bone) in PoseDetector.bones.enumerated() {
+      guard let p = point(bone.0), let q = point(bone.1) else { continue }
+      var color = plain
+      if let colors, index < colors.count, let c = colors[index] { color = c }
+      ctx.setStrokeColor(color)
       ctx.move(to: p)
       ctx.addLine(to: q)
+      ctx.strokePath()
     }
-    ctx.strokePath()
     ctx.setFillColor(UIColor.white.cgColor)
     for i in 0..<PoseDetector.joints.count {
       guard let p = point(i) else { continue }
@@ -552,12 +671,14 @@ enum SideBySideExporter {
     let renderSize = CGSize(width: paneWidth * 2, height: height)
 
     let watermark = options.watermark.flatMap { makeWatermark($0, canvasWidth: renderSize.width) }
+    let badge = options.scoreText.flatMap { makeBadge($0, canvasWidth: renderSize.width) }
 
     let instruction = SideBySideInstruction(
       timeRange: CMTimeRange(start: .zero, duration: total), referenceTrackID: referenceID,
       takeTrackID: takeComp.trackID, referenceOrientation: referenceOrientation, takeOrientation: takeOrientation,
       referenceMirrored: options.referenceMirrored, poster: poster, watermark: watermark,
-      referenceStart: refStart, speed: speed, referencePoses: options.referencePoses, takePoses: options.takePoses)
+      referenceStart: refStart, speed: speed, referencePoses: options.referencePoses, takePoses: options.takePoses,
+      takeBoneBands: options.takeBoneBands, badge: badge)
 
     let video = AVMutableVideoComposition()
     video.customVideoCompositorClass = SideBySideCompositor.self
@@ -620,6 +741,27 @@ enum SideBySideExporter {
       (title as NSString).draw(
         in: CGRect(x: 80, y: size.height * 0.52, width: size.width - 160, height: 240),
         withAttributes: titleAttrs)
+    }
+    return image.cgImage
+  }
+
+  /// A dark rounded label with white text, for the take's score.
+  private static func makeBadge(_ text: String, canvasWidth: CGFloat) -> CGImage? {
+    guard !text.isEmpty else { return nil }
+    let font = UIFont.systemFont(ofSize: max(20, canvasWidth * 0.028), weight: .heavy)
+    let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.white]
+    let textSize = (text as NSString).size(withAttributes: attrs)
+    let padX = font.pointSize * 0.6
+    let padY = font.pointSize * 0.3
+    let size = CGSize(width: ceil(textSize.width + padX * 2), height: ceil(textSize.height + padY * 2))
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let renderer = UIGraphicsImageRenderer(size: size, format: format)
+    let image = renderer.image { _ in
+      let path = UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: size.height / 2)
+      UIColor.black.withAlphaComponent(0.55).setFill()
+      path.fill()
+      (text as NSString).draw(at: CGPoint(x: padX, y: padY), withAttributes: attrs)
     }
     return image.cgImage
   }

@@ -33,6 +33,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
 import { createClock } from "./clock"
+import { framingHintText, LiveCamera, type FramingHint, type LiveCameraHandle } from "./LiveCamera"
 import {
   ClockTime,
   Glass,
@@ -51,6 +52,8 @@ import {
   storeTake,
   getShowSkeleton,
   setShowSkeleton as saveShowSkeleton,
+  getLiveScore,
+  setLiveScore as saveLiveScore,
   updateSession,
   COUNT_IN,
   MAX_COUNTDOWN,
@@ -58,7 +61,13 @@ import {
   type SavedLoop,
   type Session,
 } from "./sessions"
-import { ensureReferencePoses, referencePoses, studioAvailable, type PoseTrack } from "./skeleton"
+import {
+  ensureReferencePoses,
+  poseAt,
+  referencePoses,
+  studioAvailable,
+  type PoseTrack,
+} from "./skeleton"
 import { SkeletonOverlay } from "./SkeletonOverlay"
 import { analyzeSessionSteps, handMarks, sessionBeats, type StepDensity } from "./stepAnalysis"
 import {
@@ -87,6 +96,7 @@ import {
 import { scoreTakeInBackground } from "./takeScoring"
 import { Timeline } from "./Timeline"
 import { useStopOnLeave } from "./useStopOnLeave"
+import { hasMirrorCamera, liveScoreReady } from "../../modules/mirror-studio"
 
 const SPEEDS = [0.25, 0.5, 0.75, 1] as const
 const LOOP_PRESETS = ["Intro", "Chorus", "Drop", "Hook", "Bridge"] as const
@@ -226,6 +236,12 @@ function Practice({
   const [loadFailed, setLoadFailed] = useState(false)
   const [videoAspect, setVideoAspect] = useState<number | null>(null)
   const [camReady, setCamReady] = useState(false)
+  // Score switch on the record screen: live colours on the native camera, remembered per phone.
+  const [liveScore, setLiveScoreState] = useState<boolean>(() => getLiveScore())
+  // Whether this recording uses the live-pose camera (decided when the ready card opens).
+  const [liveCam, setLiveCam] = useState(false)
+  const [liveNote, setLiveNote] = useState<string | null>(null)
+  const [framing, setFraming] = useState<FramingHint>(null)
   const [facing, setFacing] = useState<"front" | "back">("front")
   const [showGo, setShowGo] = useState(false)
   const [recSeconds, setRecSeconds] = useState(0)
@@ -286,6 +302,9 @@ function Practice({
   const wasPlaying = useRef(false)
 
   const cameraRef = useRef<CameraView>(null)
+  const liveRef = useRef<LiveCameraHandle>(null)
+  const liveCamRef = useRef(false)
+  liveCamRef.current = liveCam
   const stopRequested = useRef(false)
   const cancelled = useRef(false)
   const loaderOpacity = useRef(new Animated.Value(1)).current
@@ -337,7 +356,8 @@ function Practice({
     stopRequested.current = true
     if (recordTimer.current) clearTimeout(recordTimer.current)
     try {
-      cameraRef.current?.stopRecording()
+      if (liveCamRef.current) liveRef.current?.stopRecording()
+      else cameraRef.current?.stopRecording()
     } catch {
       // already stopped
     }
@@ -492,6 +512,57 @@ function Practice({
       return 0
     }
   }, [player])
+
+  // The reference pose showing now, for live colours. The skeleton matcher spots a mirrored take
+  // by itself, so the reference is given as recorded.
+  const refPosesRef = useRef<PoseTrack | null>(null)
+  refPosesRef.current = refPoses
+  const videoAspectRef = useRef<number | null>(null)
+  videoAspectRef.current = videoAspect
+  const getLiveReference = useCallback(() => {
+    const track = refPosesRef.current
+    if (!track || phaseRef.current !== "recording") return null
+    const points = poseAt(track, getPlayerTime())
+    if (!points) return null
+    const aspect =
+      videoAspectRef.current ?? (track.width && track.height ? track.width / track.height : 9 / 16)
+    return { points, aspect }
+  }, [getPlayerTime])
+
+  /** Uses the live-pose camera when the switch is on and the phone can take it now. */
+  const chooseCamera = (on: boolean) => {
+    if (!hasMirrorCamera || Platform.OS === "web") {
+      setLiveCam(false)
+      setLiveNote(null)
+      return
+    }
+    const ready = on && liveScoreReady()
+    setLiveCam(ready)
+    setLiveNote(
+      on && !ready
+        ? "Live colours are off while the phone is warm or in Low Power Mode. Your take is still scored after."
+        : null,
+    )
+  }
+
+  const toggleLiveScore = (on: boolean) => {
+    if (on === liveScore) return
+    setLiveScoreState(on)
+    saveLiveScore(on)
+    setCamReady(false)
+    setFraming(null)
+    chooseCamera(on)
+    track("live_score_toggled", { on })
+    haptics.select?.()
+  }
+
+  const onLiveCameraError = (message: string) => {
+    // The plain camera from build 3 takes over, so recording still works.
+    track("live_camera_failed", { message })
+    setLiveCam(false)
+    setCamReady(false)
+    setLiveNote("Live colours couldn't start this time. Your take is still scored after.")
+  }
 
   // The reference dancer's poses are read once, on the phone, in the background when the video opens,
   // so the skeleton, Analyze steps and take scores are ready when wanted.
@@ -792,6 +863,8 @@ function Practice({
     setStepsOpen(false)
     player.pause()
     setCamReady(false)
+    setFraming(null)
+    chooseCamera(liveScore)
     seek(segmentRef.current.start)
     setPhase("ready")
     track("record_ready_opened")
@@ -894,8 +967,9 @@ function Practice({
       navigation.navigate("Review", { sessionId: session.id, takeId })
     }
 
+    const live = liveCam ? liveRef.current : null
     const cam = cameraRef.current
-    if (!cam || Platform.OS === "web") {
+    if ((!live && !cam) || Platform.OS === "web") {
       // No camera recording here (web preview): nothing to compare.
       setPhase("practice")
       player.pause()
@@ -904,7 +978,15 @@ function Practice({
     // Safety net: stop a little after the segment should have ended in real time.
     const wall = segmentWallSeconds(seg, speed)
     recordTimer.current = setTimeout(() => finishRecording(), (wall + 1.5) * 1000)
-    cam
+    if (live) {
+      track("live_score_recording", { colour: Boolean(refPoses) })
+      live
+        .startRecording(Math.ceil(wall + 3))
+        .then((r) => done(r?.uri))
+        .catch(() => done(undefined))
+      return
+    }
+    cam!
       .recordAsync({ maxDuration: Math.ceil(wall + 3) })
       .then((r) => done(r?.uri))
       .catch(() => done(undefined))
@@ -1227,7 +1309,17 @@ function Practice({
             camIsSmall ? styles.pipBorder : recLayout === "side" ? styles.sideFrame : null,
           ]}
         >
-          {permission?.granted && Platform.OS !== "web" ? (
+          {permission?.granted && Platform.OS !== "web" && liveCam ? (
+            <LiveCamera
+              ref={liveRef}
+              facing={facing}
+              colour={Boolean(refPoses)}
+              getReference={getLiveReference}
+              onCameraReady={() => setCamReady(true)}
+              onCameraError={onLiveCameraError}
+              onHint={setFraming}
+            />
+          ) : permission?.granted && Platform.OS !== "web" ? (
             <CameraView
               ref={cameraRef}
               style={styles.media}
@@ -1676,10 +1768,37 @@ function Practice({
                 </View>
               </View>
             ) : null}
-            <Text style={styles.hint}>
-              Step back so your whole body fits. Mic stays off; recording stops by itself at the end
-              of the segment.
-            </Text>
+            {hasMirrorCamera ? (
+              <View style={styles.readyRow}>
+                <Text style={styles.readyLabel}>Live score</Text>
+                <View style={styles.row}>
+                  <Chip
+                    label="Off"
+                    small
+                    active={!liveScore}
+                    onPress={() => toggleLiveScore(false)}
+                    testID="ready-live-off"
+                  />
+                  <Chip
+                    label="On"
+                    small
+                    active={liveScore}
+                    onPress={() => toggleLiveScore(true)}
+                    testID="ready-live-on"
+                  />
+                </View>
+              </View>
+            ) : null}
+            {liveCam && framing ? (
+              <Text style={[styles.hint, styles.hintWarn]}>{framingHintText(framing)}</Text>
+            ) : (
+              <Text style={styles.hint}>
+                {liveNote ??
+                  (liveCam
+                    ? "Your limbs turn green, amber or red as you match. Mic stays off; recording stops by itself at the end of the segment."
+                    : "Step back so your whole body fits. Mic stays off; recording stops by itself at the end of the segment.")}
+              </Text>
+            )}
             <View style={styles.actionRow}>
               <PressableScale onPress={closeRecording} style={{ flex: 1 }} testID="ready-cancel">
                 <View style={styles.secondaryBtn}>
@@ -1726,6 +1845,11 @@ function Practice({
               <Text style={styles.infoPillText}>
                 Speed {speed}x · Segment {Math.floor(segment.start)}s – {Math.ceil(segment.end)}s
               </Text>
+              {liveCam && framing ? (
+                <Text style={[styles.infoPillText, styles.hintWarnText]}>
+                  {framingHintText(framing)}
+                </Text>
+              ) : null}
             </View>
           </View>
           <CloseButton top={insets.top + 8} left={insets.left + 16} onPress={closeRecording} />
@@ -1747,6 +1871,9 @@ function Practice({
               REC {Math.floor(recSeconds / 60)}:
               {String(Math.floor(recSeconds % 60)).padStart(2, "0")}
             </Text>
+            {session.beat?.beats.length ? (
+              <BeatPulse beats={session.beat.beats} getTime={getPlayerTime} />
+            ) : null}
           </View>
           <View
             style={[
@@ -2251,6 +2378,7 @@ const shadow = {
 const styles = StyleSheet.create({
   actionRow: { alignItems: "center", flexDirection: "row", gap: 8 },
   actionText: { color: "#fff", fontSize: 14, fontWeight: "800" },
+  beatDot: { borderRadius: 6, height: 12, marginLeft: 8, width: 12 },
   cameraHint: { color: C.muted, fontSize: 11, textAlign: "center" },
   center: { alignItems: "center", gap: 10, justifyContent: "center" },
   chip: { backgroundColor: C.chip, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
@@ -2317,6 +2445,8 @@ const styles = StyleSheet.create({
     width: 40,
   },
   hint: { color: C.muted, fontSize: 12, lineHeight: 17 },
+  hintWarn: { color: "#FBBF24", fontWeight: "600" },
+  hintWarnText: { color: "#FBBF24", marginTop: 4 },
   infoLine: {
     alignItems: "center",
     flexDirection: "row",
@@ -2542,3 +2672,30 @@ const styles = StyleSheet.create({
   },
   valueText: { color: "#fff", fontSize: 14, fontWeight: "700" },
 })
+
+/** A dot that flashes on each beat of the song while recording, so the dancer can keep time. */
+function BeatPulse({ beats, getTime }: { beats: number[]; getTime: () => number }) {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    const id = setInterval(() => {
+      const t = getTime()
+      let lo = 0
+      let hi = beats.length - 1
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1
+        if (beats[mid] <= t) lo = mid
+        else hi = mid - 1
+      }
+      const since = t - beats[lo]
+      const next = since >= 0 && since < 0.12
+      setOn((prev) => (prev === next ? prev : next))
+    }, 40)
+    return () => clearInterval(id)
+  }, [beats, getTime])
+  return (
+    <View
+      style={[styles.beatDot, { backgroundColor: on ? "#34D399" : "rgba(255,255,255,0.25)" }]}
+      testID="beat-pulse"
+    />
+  )
+}

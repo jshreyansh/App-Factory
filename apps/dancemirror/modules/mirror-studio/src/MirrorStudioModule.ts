@@ -31,6 +31,17 @@ export type SideBySideOptions = {
   watermark?: string
   referencePoses?: PoseTrack
   takePoses?: PoseTrack
+  /** Match colours per bone over the take's time (build 4 and later). */
+  takeBoneBands?: { times: number[]; bands: string[] }
+  /** Drawn on the take's half, like "82 · Great" (build 4 and later). */
+  scoreText?: string
+}
+
+export type LiveScoreAdvice = {
+  ok: boolean
+  thermal: "nominal" | "fair" | "serious" | "critical" | "unknown"
+  lowPower: boolean
+  memoryGB: number
 }
 
 declare class MirrorStudioModule extends NativeModule {
@@ -38,6 +49,8 @@ declare class MirrorStudioModule extends NativeModule {
   readMediaInfoAsync(uri: string): Promise<MediaInfo>
   detectPosesAsync(uri: string, fps: number): Promise<PoseTrack>
   exportSideBySideAsync(options: SideBySideOptions): Promise<{ uri: string }>
+  /** Build 4 and later. */
+  liveScoreAdvice?: () => LiveScoreAdvice
 }
 
 /** Null on builds made before this module existed (build 2 and earlier), and off iOS. */
