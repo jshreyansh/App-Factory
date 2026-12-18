@@ -13,6 +13,12 @@ export const factoryConfig = {
   appSlug: "dancemirror",
   displayName: "MirrorStep",
 
+  /**
+   * MirrorStep launches free (owner, 2026-12-18): no sign-in, no paywall, everything open.
+   * The code for both stays, so either can come back by flipping these.
+   */
+  features: { signIn: false, pro: false },
+
   auth: {
     /** true: users must sign in before using the app. false: sign-in is offered, not forced. */
     required: false,

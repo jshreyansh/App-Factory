@@ -18,6 +18,7 @@ import { track } from "@app-factory/telemetry"
 import { Icon, PressableScale, Text, haptics } from "@app-factory/ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
+import { factoryConfig } from "@/factory.config"
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
 import { canSaveTake } from "./access"
@@ -265,16 +266,21 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
     ])
   }
 
-  /** Side by side, stitched on the phone. Free with a small mark; the unlock removes it. */
+  /**
+   * Side by side, stitched on the phone. It carries a small MirrorStep mark: as branding in the
+   * free app, or until the unlock when Pro is on.
+   */
+  const watermark = factoryConfig.features.pro ? !unlocked : true
+
   async function exportStitched() {
     if (!take || !session) return
     ref.pause()
     mine.pause()
     setExporting(true)
-    track("side_by_side_export_started", { skeleton, watermark: !unlocked })
+    track("side_by_side_export_started", { skeleton, watermark })
     try {
-      const uri = await exportSideBySide(session, take, { watermark: !unlocked, skeleton })
-      track("side_by_side_exported", { skeleton, watermark: !unlocked })
+      const uri = await exportSideBySide(session, take, { watermark, skeleton })
+      track("side_by_side_exported", { skeleton, watermark })
       saveOrShareFile(uri, "side_by_side")
     } catch (e) {
       track("side_by_side_export_failed", {

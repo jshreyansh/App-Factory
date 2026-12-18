@@ -3,6 +3,7 @@ import * as Application from "expo-application"
 import { useEntitlement } from "@app-factory/paywall"
 
 import { env } from "@/config/env"
+import { factoryConfig } from "@/factory.config"
 import { storage } from "@/utils/storage"
 
 import { testerProAllowed } from "./access"
@@ -62,5 +63,7 @@ export function useTesterPro(): boolean {
 export function useUnlocked() {
   const { isActive, loading } = useEntitlement()
   const tester = useTesterPro()
+  // A free app has nothing to buy: everything is open for everyone.
+  if (!factoryConfig.features.pro) return { isActive: true, loading: false, tester: false }
   return { isActive: isActive || tester, loading, tester }
 }

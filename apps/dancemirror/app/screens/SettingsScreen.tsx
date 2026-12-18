@@ -79,7 +79,7 @@ export const SettingsScreen: FC<Props> = function SettingsScreen({ navigation })
   return (
     <Screen scroll header={<TopBar title="Settings" onBack={() => navigation.goBack()} />}>
       <View className="gap-7 pt-3">
-        {isActive ? (
+        {!factoryConfig.features.pro ? null : isActive ? (
           <View className="flex-row items-center gap-4 rounded-[28px] bg-surface p-5">
             <View className="size-12 items-center justify-center rounded-full bg-brand-soft">
               <Icon name="verified" size={24} tone="brand" />
@@ -104,7 +104,8 @@ export const SettingsScreen: FC<Props> = function SettingsScreen({ navigation })
                     Unlock {factoryConfig.displayName}
                   </Text>
                   <Text variant="body" tone="onBrand" className="opacity-90">
-                    Pay once, keep it forever. Unlimited sessions, export your take on its own, and no mark on side-by-side videos.
+                    Pay once, keep it forever. Unlimited sessions, export your take on its own, and
+                    no mark on side-by-side videos.
                   </Text>
                 </View>
                 <View className="flex-row items-center gap-1.5">
@@ -137,19 +138,21 @@ export const SettingsScreen: FC<Props> = function SettingsScreen({ navigation })
           />
         </ListSection>
 
-        <ListSection title="Purchases">
-          <ListRow
-            title="Restore purchase"
-            description={configured ? undefined : "Payments aren't set up in this build"}
-            icon="restore"
-            onPress={configured ? onRestore : undefined}
-            chevron={false}
-            divider={false}
-            testID="settings-restore"
-          />
-        </ListSection>
+        {factoryConfig.features.pro ? (
+          <ListSection title="Purchases">
+            <ListRow
+              title="Restore purchase"
+              description={configured ? undefined : "Payments aren't set up in this build"}
+              icon="restore"
+              onPress={configured ? onRestore : undefined}
+              chevron={false}
+              divider={false}
+              testID="settings-restore"
+            />
+          </ListSection>
+        ) : null}
 
-        {authEnabled ? (
+        {authEnabled && factoryConfig.features.signIn ? (
           <ListSection title="Account (optional)">
             {isSignedIn ? (
               <>
