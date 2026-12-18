@@ -36,7 +36,9 @@ export const SignInScreen: FC<SignInScreenProps> = function SignInScreen({ navig
         icon={require("../../assets/images/app-icon-ios.png")}
         perks={[
           "Keep Pro on every phone you sign in on",
-          "No password: Apple, or a code by email",
+          factoryConfig.auth.email
+            ? "No password: Apple, or a code by email"
+            : "No password, just Sign in with Apple",
           "Delete your account any time in Settings",
         ]}
         colors={colors}
@@ -46,6 +48,7 @@ export const SignInScreen: FC<SignInScreenProps> = function SignInScreen({ navig
           medium: "manropeMedium",
           semibold: "manropeSemiBold",
         }}
+        emailSignIn={factoryConfig.auth.email}
         termsUrl={factoryConfig.links.terms}
         privacyUrl={factoryConfig.links.privacy}
         onSkip={optional ? close : undefined}

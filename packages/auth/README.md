@@ -15,7 +15,7 @@ const { user, profile, isSignedIn, signInWithApple, sendEmailCode, verifyEmailCo
 
 ## The sign-in screen
 
-`AuthScreen` is the one sign-in screen for every app. It goes start (icon, title, perks, Apple, Continue with email, Not now, legal links), then email, then code. Each app only passes its look:
+`AuthScreen` is the one sign-in screen for every app. It goes start (icon, title, perks, Apple, Continue with email, Not now, legal links), then email, then code. Pass `emailSignIn={false}` to hide email until the project has its own email sender; email still shows where Apple isn't available. Each app only passes its look:
 
 ```tsx
 <AuthScreen

@@ -36,7 +36,7 @@ Events sent to PostHog: screen views, `photos_picked`, `way_opened`, `template_o
 - Copyright "2026 Feynest" and the age rating (all None/No) pushed 2026-12-17 once `apple.version` was set. Owner checks it shows 4+.
 - App Store screenshots (6, 1290 x 2796) made 2026-12-17 from the web build with `/home/claude/shot`-style Puppeteer scripts; in the project's shared folder under carousel/fotodrop/appstore-screenshots. Owner uploads them.
 - **Owner:** App Privacy answers (email, purchases, crash data, product interaction; no tracking), support URL, screenshots, review contact, then Submit for Review with Pro Weekly attached.
-- **Owner, before launch:** custom SMTP in Supabase, then the code templates from `backend/supabase/email-templates` in Confirm sign up and Magic link. Until then only members of the Supabase organization get sign-in emails at all.
+- **Owner, before launch:** custom SMTP in Supabase, then the code templates from `backend/supabase/email-templates` in Confirm sign up and Magic link. Until then only members of the Supabase organization get sign-in emails at all, so email sign-in is hidden (`auth.email: false`, shipped by OTA Dec 18); flip it to `true` once the sender works.
 - **Agent, later:** Pro Yearly in the paywall once the product exists. Sentry source maps once a `SENTRY_AUTH_TOKEN` exists.
 
 ## History

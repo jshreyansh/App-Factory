@@ -21,6 +21,7 @@ export const SignInScreen: FC<SignInScreenProps> = function SignInScreen({ navig
   return (
     <Screen preset="fixed" safeAreaEdges={["top", "bottom"]} contentContainerStyle={$styles.flex1}>
       <AuthScreen
+        emailSignIn={factoryConfig.auth.email}
         title={`Sign in to ${factoryConfig.displayName}`}
         icon={require("../../assets/images/app-icon-ios.png")}
         colors={{

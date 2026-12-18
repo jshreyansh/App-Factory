@@ -62,6 +62,12 @@ export interface AuthScreenProps {
   privacyUrl?: string
   /** Digits in the email code. Must match "Email OTP length" in Supabase. */
   codeLength?: number
+  /**
+   * false hides "Continue with email", e.g. until the project has its own email sender.
+   * Where Sign in with Apple isn't available (Android, older iPhones) email still shows,
+   * so nobody is left without a way in.
+   */
+  emailSignIn?: boolean
   style?: ViewStyle
   /** Shows a "Not now" link when sign-in is optional. */
   onSkip?: () => void
@@ -102,6 +108,7 @@ export function AuthScreen({
   termsUrl,
   privacyUrl,
   codeLength = 6,
+  emailSignIn = true,
   style,
   onSkip,
   onSignedIn,
@@ -286,14 +293,16 @@ export function AuthScreen({
               ) : null}
             </View>
           ) : null}
-          <PrimaryButton
-            label="Continue with email"
-            onPress={() => go("email")}
-            disabled={!!busy}
-            filled={!isAppleAvailable}
-            colors={c}
-            font={semibold}
-          />
+          {emailSignIn || !isAppleAvailable ? (
+            <PrimaryButton
+              label="Continue with email"
+              onPress={() => go("email")}
+              disabled={!!busy}
+              filled={!isAppleAvailable}
+              colors={c}
+              font={semibold}
+            />
+          ) : null}
           {onSkip ? (
             <LinkButton label="Not now" onPress={onSkip} color={c.muted} font={medium} />
           ) : null}
