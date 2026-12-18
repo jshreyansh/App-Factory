@@ -68,7 +68,8 @@
       }
     ],
     "expo-build-properties",
-    "expo-apple-authentication"
+    "expo-apple-authentication",
+    "@app-factory/ads"
   ],
   "experiments": {
     "tsconfigPaths": true

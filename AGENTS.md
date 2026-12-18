@@ -1,6 +1,6 @@
 # AGENTS.md: start here
 
-This repo is an **app factory**: one monorepo that ships a new iOS app every week on shared, plug-and-play services (sign-in, payments, crash reports, analytics, over-the-air updates, design system). Several AI agents work in it (Claude, Grok, Muse, ChatGPT and others) for one owner, Shreyansh. Read this file first, then the docs it points to, before you change anything.
+This repo is an **app factory**: one monorepo that ships a new iOS app every week on shared, plug-and-play services (sign-in, payments, ads, crash reports, analytics, over-the-air updates, design system). Several AI agents work in it (Claude, Grok, Muse, ChatGPT and others) for one owner, Shreyansh. Read this file first, then the docs it points to, before you change anything.
 
 ## Read in this order
 
@@ -26,7 +26,7 @@ Package details live next to the code: `packages/*/README.md`, `packages/ui/NATI
 - **The owner does the account steps**: creating accounts, App Store Connect settings, agreements, bank and tax, signing, submitting for review, and anything that costs money. Prepare everything, then hand him a short, exact list.
 - **No new build without the owner's yes.** Builds use paid cloud minutes and each TestFlight build is something he has to install and test. Over-the-air updates for JavaScript-only changes are fine once he has asked for the change.
 - **Copy no other app.** Rival apps are for ideas only. Our own art, wording, layout and icons. Photos and art in an app need a clear right to use them.
-- **Shared code goes in `packages/`.** If you fix sign-in, payments, telemetry, updates or a UI part for one app, fix it in the package so every app gets it.
+- **Shared code goes in `packages/`.** If you fix sign-in, payments, ads, telemetry, updates or a UI part for one app, fix it in the package so every app gets it.
 
 ## Keep this updated (required)
 

@@ -1,6 +1,7 @@
 import { FC } from "react"
 import { Alert, Linking, StyleSheet, View } from "react-native"
 import * as Application from "expo-application"
+import { useAds } from "@app-factory/ads"
 import { useAuth } from "@app-factory/auth"
 import { useEntitlement, usePaywall } from "@app-factory/paywall"
 import { telemetryStatus } from "@app-factory/telemetry"
@@ -28,6 +29,7 @@ export const SettingsScreen: FC<SettingsScreenProps> = function SettingsScreen({
   const { restore, configured } = usePaywall()
   const updates = useOtaUpdates()
   const telemetry = telemetryStatus()
+  const { privacyOptionsRequired, openPrivacyOptions } = useAds()
   const { enabled: authEnabled, isSignedIn, user, signOut, deleteAccount } = useAuth()
 
   async function onRestore() {
@@ -150,8 +152,17 @@ export const SettingsScreen: FC<SettingsScreenProps> = function SettingsScreen({
               title="Privacy policy"
               icon="privacy"
               onPress={() => Linking.openURL(factoryConfig.links.privacy)}
-              divider={false}
+              divider={privacyOptionsRequired}
             />
+            {privacyOptionsRequired ? (
+              // Google requires a way back to the ad consent choices where the law asks for them.
+              <ListRow
+                title="Ad privacy choices"
+                icon="privacy"
+                onPress={() => openPrivacyOptions()}
+                divider={false}
+              />
+            ) : null}
           </ListSection>
         </Animated.View>
 

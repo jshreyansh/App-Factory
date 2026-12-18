@@ -9,6 +9,7 @@ Last updated 2026-12-17, after app 1 (Fotodrop) reached TestFlight with sign-in,
 - **A mix of app types:** simple utilities (editors, makers, trackers) and AI-powered apps.
 - **Test pricing:** some apps sell a subscription, some a one-time unlock, some both. The paywall package supports all three (`mode: "subscription" | "one_time" | "both"`).
 - **Launch channels:** Instagram, YouTube, X and LinkedIn. The owner runs a distribution pipeline in Feynest for launch posts.
+- **Ads where they fit.** Free apps and free users can see Google ads through `packages/ads` (banner on browse screens, a capped full-screen ad after finished work). Paying users never do.
 - **iOS first.** Android builds from the same code, but nothing has been shipped there yet.
 
 ## Lineup (decided 2026-12-16)

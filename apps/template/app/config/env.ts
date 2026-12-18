@@ -13,4 +13,8 @@ export const env = {
   revenueCatAndroidKey: process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY,
   revenueCatEntitlementId: process.env.EXPO_PUBLIC_REVENUECAT_ENTITLEMENT_ID || "pro",
   devUnlock: process.env.EXPO_PUBLIC_DEV_UNLOCK === "true",
+  // Google ads (AdMob): off until the app has its own AdMob app and ad units. packages/ads/README.md.
+  adsEnabled: process.env.EXPO_PUBLIC_ADS_ENABLED === "true",
+  adBannerIos: process.env.EXPO_PUBLIC_AD_BANNER_IOS || "",
+  adInterstitialIos: process.env.EXPO_PUBLIC_AD_INTERSTITIAL_IOS || "",
 }

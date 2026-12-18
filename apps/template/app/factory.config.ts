@@ -2,6 +2,7 @@
  * Everything that makes this app different from the others in the factory.
  * scripts/new-app.mjs fills in the slug and name when you create a new app.
  */
+import type { AdsConfig } from "@app-factory/ads"
 import type { PaywallConfig, PaywallPresentation, PurchaseMode } from "@app-factory/paywall"
 import type { OtaConfig } from "@app-factory/updates"
 
@@ -34,6 +35,21 @@ export const factoryConfig = {
     /** Shown for a moment while the app restarts into an update; match the splash. */
     reloadScreen: { backgroundColor: "#FFFFFF" },
   } satisfies OtaConfig,
+
+  /**
+   * Google ads: see packages/ads/README.md. Off until the app's real AdMob ids are set and a build
+   * carrying its AdMob app id (app.json) is out. AdsProvider skips paying users (adsFree).
+   */
+  ads: {
+    enabled: env.adsEnabled,
+    units: {
+      banner: { ios: env.adBannerIos },
+      interstitial: { ios: env.adInterstitialIos },
+    },
+    requestTracking: true,
+    maxAdContentRating: "G",
+    interstitial: { minSecondsBetween: 180, maxPerSession: 3, skipFirst: 1 },
+  } satisfies AdsConfig,
 
   /** Apple requires these links on subscription paywalls. Replace before release. */
   links: {

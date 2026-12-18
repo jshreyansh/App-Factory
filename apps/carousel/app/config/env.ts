@@ -23,4 +23,9 @@ export const env = {
   posthogKey:
     process.env.EXPO_PUBLIC_POSTHOG_KEY || "phc_mnnw497pRWVvhid3H2DFnp6osp39RYoLD3PLC9ZVXiVC",
   posthogHost: process.env.EXPO_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com",
+  // Google ads (AdMob). Off until the owner has an AdMob app for Fotodrop and says to turn it on.
+  // Ad unit ids are public (they ship inside every ad-supported app), so they may live here too.
+  adsEnabled: process.env.EXPO_PUBLIC_ADS_ENABLED === "true",
+  adBannerIos: process.env.EXPO_PUBLIC_AD_BANNER_IOS || "",
+  adInterstitialIos: process.env.EXPO_PUBLIC_AD_INTERSTITIAL_IOS || "",
 }

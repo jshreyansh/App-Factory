@@ -1,6 +1,7 @@
 import { FC, useMemo, useState } from "react"
 import { useWindowDimensions, View, StyleSheet } from "react-native"
 import { LinearGradient } from "expo-linear-gradient"
+import { AdBanner, useAds } from "@app-factory/ads"
 import { useEntitlement } from "@app-factory/paywall"
 import { track } from "@app-factory/telemetry"
 import {
@@ -32,6 +33,7 @@ type Filter = "all" | "free" | "pro"
 /** The template gallery. */
 export const HomeScreen: FC<HomeScreenProps> = function HomeScreen({ navigation }) {
   const { isActive } = useEntitlement()
+  const { adsOn } = useAds()
   const { width } = useWindowDimensions()
   const [filter, setFilter] = useState<Filter>("all")
   const contentWidth = Math.min(width, 560) - 40
@@ -54,7 +56,12 @@ export const HomeScreen: FC<HomeScreenProps> = function HomeScreen({ navigation 
   }
 
   return (
-    <Screen scroll contentClassName="gap-5 pt-2">
+    <Screen
+      scroll
+      contentClassName="gap-5 pt-2"
+      // Free users see one banner pinned under the gallery; Pro has none. Never in the editor.
+      footer={adsOn ? <AdBanner placement="home" style={styles.banner} /> : undefined}
+    >
       <View className="flex-row items-center justify-between">
         <Text variant="title" className="text-[36px] leading-[40px]" testID="home-heading">
           Fotodrop
@@ -298,6 +305,8 @@ function ProNudge({ onPress }: { onPress: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  // The footer pads 20 on each side; the banner runs edge to edge.
+  banner: { marginHorizontal: -20 },
   fade: { bottom: 0, position: "absolute", right: 0, top: 0, width: 56 },
   glow: { opacity: 0.35 },
 })

@@ -19,11 +19,12 @@ if (__DEV__) {
 import "./utils/gestureHandler"
 import "../global.css"
 
-import { useEffect, useState } from "react"
+import { ReactNode, useEffect, useState } from "react"
 import { useFonts } from "expo-font"
 import * as Linking from "expo-linking"
+import { AdsProvider } from "@app-factory/ads"
 import { AuthProvider, useAuth } from "@app-factory/auth"
-import { PaywallProvider, usePurchasesUser } from "@app-factory/paywall"
+import { PaywallProvider, useEntitlement, usePurchasesUser } from "@app-factory/paywall"
 import { UIProvider } from "@app-factory/ui"
 import { OtaUpdates } from "@app-factory/updates"
 import { KeyboardProvider } from "react-native-keyboard-controller"
@@ -56,6 +57,16 @@ function PurchasesIdentity() {
   const { user } = useAuth()
   usePurchasesUser(user?.id)
   return null
+}
+
+/** Google ads for people without the paid unlock. Waits for purchases to load first. */
+function FactoryAds({ children }: { children: ReactNode }) {
+  const { isActive, loading } = useEntitlement()
+  return (
+    <AdsProvider config={factoryConfig.ads} adsFree={isActive || loading}>
+      {children}
+    </AdsProvider>
+  )
 }
 
 /**
@@ -105,13 +116,15 @@ export function App() {
             <AuthProvider client={supabase} appSlug={factoryConfig.appSlug}>
               <PaywallProvider config={factoryConfig.paywall}>
                 <PurchasesIdentity />
-                <ThemeProvider>
-                  <AppNavigator
-                    linking={linking}
-                    initialState={initialNavigationState}
-                    onStateChange={onNavigationStateChange}
-                  />
-                </ThemeProvider>
+                <FactoryAds>
+                  <ThemeProvider>
+                    <AppNavigator
+                      linking={linking}
+                      initialState={initialNavigationState}
+                      onStateChange={onNavigationStateChange}
+                    />
+                  </ThemeProvider>
+                </FactoryAds>
               </PaywallProvider>
             </AuthProvider>
           </KeyboardProvider>

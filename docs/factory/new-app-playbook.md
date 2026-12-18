@@ -92,6 +92,16 @@ Full details: [backend/README.md](../../backend/README.md).
 2. **PostHog:** the factory uses PostHog on the US cloud. A separate project per app is suggested so each app's data stays apart (ask the owner which he wants). Choose "Understand how users behave", React Native, skip install steps, and send the agent the **Project API key** (`phc_...`, Settings > Project).
 3. **Agent:** set both as defaults in `app/config/env.ts`, with `posthogHost` `https://us.i.posthog.com`.
 
+## 8b. Ads (if the app shows ads)
+
+The template already carries `packages/ads`, switched off. To turn it on (details in `packages/ads/README.md`):
+
+1. Owner: in AdMob, add the app (iOS, "not yet listed" until it is live) and create a banner and an interstitial unit. Send the app id and the two unit ids.
+2. Agent: put the app id in the `@app-factory/ads` plugin entry in `app.json`, the unit ids as defaults in `env.ts`, and place `<AdBanner>` / `useInterstitial` (browse screens and after finished work only). Add the "Ad privacy choices" row in Settings.
+3. Owner: in AdMob > Privacy & messaging, publish a GDPR message (and the IDFA explainer if wanted) for the app.
+4. App Privacy in App Store Connect gains the ad data (see `gotchas.md`, Ads). The privacy page must say the app shows Google ads.
+5. Once the app is live: owner links it to the store in AdMob (that starts AdMob's review, about 2 to 3 days, with limited ads until then), and `app-ads.txt` is reachable at the root of the Marketing URL's host.
+
 ## 9. First TestFlight build
 
 1. **Agent:** checks, then (with the owner's yes) `[eas build app=<slug> profile=production]`. When it finishes, send it to App Store Connect with `[eas submit app=<slug> profile=production build=<build id>]` on a commit that carries a real change (never an empty commit), or with the Expo connector's submit tool.

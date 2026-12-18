@@ -49,6 +49,16 @@ What went wrong while shipping Fotodrop (app 1), and what to do instead. Add you
 - **Source maps aren't uploaded yet**, so JavaScript stack traces in Sentry are minified. Adding the `@sentry/react-native/expo` plugin needs a `SENTRY_AUTH_TOKEN`, or the build fails.
 - **PostHog region matters.** The host must match the project's region (`us.i.posthog.com` for us).
 
+## Ads
+
+- **`react-native-google-mobile-ads` 17.1+ needs React Native 0.86.** We are on 0.83 (Expo 55), so it is pinned to 17.0.0. Google's own quick start now assumes Expo SDK 56.
+- **The library's config plugin exports its function on `default`.** `require("react-native-google-mobile-ads/app.plugin")` gives an object; `packages/ads/app.plugin.js` unwraps it.
+- **The ads SDK crashes at launch without an AdMob app id**, so the plugin always sets one (Google's sample id until the real one is in).
+- **Adding the ads SDK changes the app's fingerprint.** Over-the-air updates from code that has it never reach a build without it. Once ads land in an app on `main`, JavaScript fixes for that app only reach builds made after; publish fixes for the older build first, or keep ads on a branch until the next build.
+- **AdMob only reviews an app that is live in the App Store and linked in AdMob.** Before that, ads are limited. So the first version of an app usually earns little from ads anyway.
+- **App Privacy with ads:** Google's SDK may collect Device ID, Advertising Data, Product Interaction, Performance Data, Crash Data and coarse location (developers.google.com/admob/ios/privacy/data-disclosure). Declare them for Third-Party Advertising (and Analytics), and tick "used for tracking" for Device ID and Advertising Data when the app asks for tracking.
+- **`app-ads.txt` goes at the root of the Marketing URL's host.** For `jshreyansh.github.io/App-Factory/...` that is `https://jshreyansh.github.io/app-ads.txt`, which needs a separate `jshreyansh.github.io` repo; a project page can't serve the root.
+
 ## UI and code
 
 - **HeroUI Native styles must be imported by the app's own `global.css`** (`heroui-native/styles`); Uniwind's `@variant` only works from the app's CSS chain.

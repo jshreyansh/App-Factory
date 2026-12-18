@@ -2,8 +2,9 @@
  * Everything that makes this app different from the others in the factory.
  * scripts/new-app.mjs fills in the slug and name when you create a new app.
  */
+import type { AdsConfig } from "@app-factory/ads"
 import type { PaywallConfig, PaywallPresentation, PurchaseMode } from "@app-factory/paywall"
-import { captureError, type TelemetryConfig } from "@app-factory/telemetry"
+import { captureError, track, type TelemetryConfig } from "@app-factory/telemetry"
 import type { OtaConfig } from "@app-factory/updates"
 
 import { env } from "./config/env"
@@ -45,6 +46,23 @@ export const factoryConfig = {
     posthogKey: env.posthogKey,
     posthogHost: env.posthogHost,
   } satisfies TelemetryConfig,
+
+  /**
+   * Google ads: see packages/ads/README.md. Pro removes ads. Off until real AdMob ids are in, the
+   * app's AdMob app id is in app.json, and a new build carrying them is out.
+   */
+  ads: {
+    enabled: env.adsEnabled,
+    units: {
+      banner: { ios: env.adBannerIos },
+      interstitial: { ios: env.adInterstitialIos },
+    },
+    requestTracking: true,
+    maxAdContentRating: "G",
+    interstitial: { minSecondsBetween: 180, maxPerSession: 3, skipFirst: 1 },
+    onError: (error: unknown, where: string) => captureError(error, { area: "ads", where }),
+    onEvent: (event, props) => track(event, props),
+  } satisfies AdsConfig,
 
   /** Apple requires these links on subscription paywalls. Replace before release. */
   links: {

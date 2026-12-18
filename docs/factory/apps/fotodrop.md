@@ -29,6 +29,11 @@ Updated 2026-12-17. Week 1 app: photo dumps, collages and seamless Instagram car
 
 Events sent to PostHog: screen views, `photos_picked`, `way_opened`, `template_opened`, `export_done`, `export_failed`.
 
+## Ads (branch `ads/shared-package`, 2026-12-18, not merged)
+
+Wired but switched off: Pro removes ads; free users get one banner under the Home gallery and at most one full-screen ad after a finished export (first export each session skipped, 180 s apart, 3 a session), and an "Ad privacy choices" row in Settings where the law needs it. Needs a new build (version 1.1) after 1.0 is approved, because the ads SDK is native. Keep it off `main` until then: merging it changes the fingerprint, so JavaScript fixes would stop reaching build 7.
+Waiting on the owner: AdMob account and app, app id and two unit ids, GDPR message, then App Privacy and privacy page updates for ads, and `app-ads.txt`.
+
 ## Waiting on
 
 - **Owner:** switch on GitHub Pages (Settings > Pages > Source: GitHub Actions) so the privacy and support pages go live.

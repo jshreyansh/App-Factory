@@ -12,6 +12,7 @@ import {
   View,
   StyleSheet,
 } from "react-native"
+import { useInterstitial } from "@app-factory/ads"
 import { useEntitlement } from "@app-factory/paywall"
 import { captureError, track } from "@app-factory/telemetry"
 import {
@@ -140,6 +141,8 @@ export function proParts(project: Project, template: Template): string[] {
 export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navigation, route }) {
   const template = getTemplate(route.params.templateId)
   const { isActive } = useEntitlement()
+  // Free users may see a full-screen ad once the slides are saved, never while editing. Pro: none.
+  const exportAd = useInterstitial("export_done")
   const { width } = useWindowDimensions()
   const { toast } = useToast()
 
@@ -458,7 +461,7 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
               layout={layout}
               watermark={watermark}
               onProgress={(done) => setExportState({ step: "rendering", done })}
-              onDone={(count) => {
+              onDone={async (count) => {
                 haptics.success()
                 track("export_done", {
                   slides: count,
@@ -467,6 +470,8 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
                   pro: isActive,
                   watermark,
                 })
+                // The slides are already saved; the ad (if the caps allow one) comes before "Saved".
+                await exportAd.atNaturalBreak()
                 setExportState({ step: "done", count })
               }}
               onFail={(message) => {

@@ -13,6 +13,7 @@ No secret value is written here or anywhere in the repo. This page says which ac
 | RevenueCat | Purchases and entitlements | One project; one iOS app entry per app. |
 | Sentry, org `feynest` | Crash reports | One project per app (Fotodrop: `fotodrop`). |
 | PostHog, US cloud | Product analytics | |
+| Google AdMob | Ads (`packages/ads`) | Not created yet (2026-12-18). One AdMob app per store app; payments and tax set in AdMob by the owner. `app-ads.txt` must sit at the root of the host in each app's Marketing URL. |
 
 ## Where each secret lives (never in the repo)
 
@@ -54,3 +55,8 @@ Each app's ids are in its status file under [apps/](apps/). The ones every app h
 - App Store Connect Apple ID (`eas.json` > `submit.production.ios.ascAppId`)
 - Product ids, entitlement and offering (SPEC.md and the status file)
 - Sentry project name, PostHog project
+| `EXPO_PUBLIC_ADS_ENABLED` | `true` turns ads on (`packages/ads`) | Off |
+| `EXPO_PUBLIC_AD_BANNER_IOS` | AdMob > Apps > (app) > Ad units, banner unit id `ca-app-pub-.../...` | Not set |
+| `EXPO_PUBLIC_AD_INTERSTITIAL_IOS` | Same page, interstitial unit id | Not set |
+
+The AdMob **app id** (`ca-app-pub-...~...`) is not an env var: it goes in the app's `app.json` plugin entry `["@app-factory/ads", { "iosAppId": ... }]` and needs a new build. Ad unit ids and app ids are public (they ship inside every app with ads).

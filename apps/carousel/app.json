@@ -95,6 +95,12 @@
           "photo"
         ]
       }
+    ],
+    [
+      "@app-factory/ads",
+      {
+        "trackingText": "Your choice lets Fotodrop show ads that fit you better. Fotodrop works the same either way, and Pro has no ads."
+      }
     ]
   ],
   "experiments": {
