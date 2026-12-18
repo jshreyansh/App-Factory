@@ -107,11 +107,52 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
     setProgress(Math.max(0, Math.min(1, fraction)))
   }
 
+  // The take only plays once its file is ready. Until then both wait at the start, so the take
+  // isn't pushed around while it loads (that left it stuck on its first frame).
+  const mineReady = useRef(false)
+  const waitingForMine = useRef(false)
+  const lastSyncFix = useRef(0)
+
+  /** Wait for the take, but never for long: after 1.5 s both play regardless. */
+  const waitForMine = () => {
+    waitingForMine.current = true
+    setTimeout(() => {
+      if (!waitingForMine.current) return
+      waitingForMine.current = false
+      ref.play()
+      mine.play()
+    }, 1500)
+  }
+
   const restart = () => {
     seekTo(0)
+    if (!mineReady.current) {
+      ref.pause()
+      waitForMine()
+      return
+    }
     ref.play()
     mine.play()
   }
+
+  useEffect(() => {
+    mineReady.current = mine.status === "readyToPlay"
+    const sub = mine.addListener("statusChange", ({ status }) => {
+      const ready = status === "readyToPlay"
+      mineReady.current = ready
+      if (ready && waitingForMine.current) {
+        waitingForMine.current = false
+        mine.currentTime = takeSyncTime(
+          ref.currentTime,
+          segRef.current.start,
+          recordedSpeedRef.current,
+        )
+        ref.play()
+        mine.play()
+      }
+    })
+    return () => sub.remove()
+  }, [mine, ref])
 
   useEffect(() => {
     const sub = ref.addListener("timeUpdate", ({ currentTime }) => {
@@ -123,9 +164,20 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
       }
       const len = s.end - s.start
       if (len > 0) setProgress(Math.max(0, Math.min(1, (currentTime - s.start) / len)))
-      // Keep the take in step with the reference, accounting for slow-mo recording speed.
+      // Keep the take in step with the reference, accounting for slow-mo recording speed. Only a
+      // playing take is nudged, at most once a second, and never past its own end (a take
+      // stopped early holds its last frame until the loop comes round).
+      if (!mineReady.current || !mine.playing) return
       const expected = takeSyncTime(currentTime, s.start, recordedSpeedRef.current)
-      if (Math.abs(mine.currentTime - expected) > 0.2 && expected >= 0) {
+      const takeEnd = mine.duration > 0 ? mine.duration - 0.1 : Infinity
+      const now = Date.now()
+      if (
+        expected >= 0 &&
+        expected < takeEnd &&
+        Math.abs(mine.currentTime - expected) > 0.25 &&
+        now - lastSyncFix.current > 1000
+      ) {
+        lastSyncFix.current = now
         mine.currentTime = expected
       }
     })
@@ -238,9 +290,12 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
 
   const toggle = () => {
     haptics.select?.()
-    if (ref.playing) {
+    if (ref.playing || waitingForMine.current) {
+      waitingForMine.current = false
       ref.pause()
       mine.pause()
+    } else if (!mineReady.current) {
+      waitForMine()
     } else {
       ref.play()
       mine.play()
@@ -483,6 +538,7 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
                       style={styles.media}
                       contentFit="contain"
                       nativeControls={false}
+                      allowsVideoFrameAnalysis={false}
                     />
                     {skeleton ? (
                       <SkeletonOverlay track={refPoses} getTime={refTime} fit="contain" />
@@ -497,6 +553,7 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
                   style={styles.media}
                   contentFit="contain"
                   nativeControls={false}
+                  allowsVideoFrameAnalysis={false}
                 />
                 {skeleton ? (
                   <SkeletonOverlay
