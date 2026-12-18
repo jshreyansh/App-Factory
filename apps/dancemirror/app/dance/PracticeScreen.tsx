@@ -32,7 +32,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
-import { analyzeVideoBeats } from "./analyze"
 import { createClock } from "./clock"
 import {
   ClockTime,
@@ -59,8 +58,9 @@ import {
   type SavedLoop,
   type Session,
 } from "./sessions"
-import { ensureReferencePoses, ensureTakePoses, studioAvailable, type PoseTrack } from "./skeleton"
+import { ensureReferencePoses, referencePoses, studioAvailable, type PoseTrack } from "./skeleton"
 import { SkeletonOverlay } from "./SkeletonOverlay"
+import { analyzeSessionSteps, handMarks, sessionBeats, type StepDensity } from "./stepAnalysis"
 import {
   addBoundary,
   addSavedLoop,
@@ -84,6 +84,7 @@ import {
   type Step,
   type StepRange,
 } from "./steps"
+import { scoreTakeInBackground } from "./takeScoring"
 import { Timeline } from "./Timeline"
 import { useStopOnLeave } from "./useStopOnLeave"
 
@@ -113,7 +114,7 @@ interface Props extends AppStackScreenProps<"Practice"> {}
 
 export const PracticeScreen: FC<Props> = function PracticeScreen({ navigation, route }) {
   useKeepAwake()
-  const { sessionId, step, abStart, abEnd, retake } = route.params
+  const { sessionId, step, abStart, abEnd, retake, speed: drillSpeed } = route.params
   const [session, setSession] = useState<Session | undefined>(() => getSession(sessionId))
 
   useEffect(() => {
@@ -136,12 +137,13 @@ export const PracticeScreen: FC<Props> = function PracticeScreen({ navigation, r
   }
   return (
     <Practice
-      key={`${session.id}-${abStart ?? "n"}-${abEnd ?? "n"}`}
+      key={`${session.id}-${abStart ?? "n"}-${abEnd ?? "n"}-${drillSpeed ?? "n"}`}
       session={session}
       setSession={setSession}
       navigation={navigation}
       initialStep={step}
       retake={retake}
+      initialSpeed={drillSpeed}
       initialAb={
         abStart !== undefined && abEnd !== undefined && abEnd - abStart >= MIN_STEP
           ? { start: abStart, end: abEnd }
@@ -158,6 +160,7 @@ function Practice({
   initialStep,
   initialAb,
   retake,
+  initialSpeed,
 }: {
   session: Session
   setSession: (s: Session) => void
@@ -166,6 +169,8 @@ function Practice({
   initialAb: Segment | null
   /** Set by Compare's Retake: open the ready card straight away. */
   retake?: number
+  /** Drill this step: start at this speed instead of the session's own. */
+  initialSpeed?: number
 }) {
   const insets = useSafeAreaInsets()
   const { width, height } = useWindowDimensions()
@@ -174,7 +179,7 @@ function Practice({
   const player = useVideoPlayer(session.videoUri, (p) => {
     p.timeUpdateEventInterval = 0.05
     p.preservesPitch = true
-    p.playbackRate = session.speed
+    p.playbackRate = initialSpeed ?? session.speed
   })
   // The count-in clicks: a short beep on each count, a brighter one on GO.
   const countSound = useVideoPlayer(require("@assets/sounds/count.wav"))
@@ -194,7 +199,7 @@ function Practice({
   const clock = useMemo(() => createClock(initialAb?.start ?? 0), [])
   const [currentStep, setCurrentStep] = useState(-1)
   const [playing, setPlaying] = useState(false)
-  const [speed, setSpeed] = useState(session.speed)
+  const [speed, setSpeed] = useState(initialSpeed ?? session.speed)
   const [mirrored, setMirrored] = useState(session.mirrored)
   const [looping, setLooping] = useState(true)
   const [boundaries, setBoundaries] = useState<number[]>(session.boundaries)
@@ -388,60 +393,60 @@ function Practice({
     player.preservesPitch = true
   }, [player, speed])
 
-  // Beat analysis once per session, on the phone. Automatically splits into 8-beat steps when found.
+  // The beat is found quietly once per session; nothing is split until Analyze steps is tapped.
   useEffect(() => {
     if (session.beatChecked) return
     let cancelled = false
     setAnalyzing(true)
-    analyzeVideoBeats(session.videoUri).then((r) => {
+    sessionBeats(session.id).then((beat) => {
       if (cancelled) return
       setAnalyzing(false)
-      if (r.detected) {
-        const dur = Math.max(durationRef.current, r.duration || 0)
-        if (dur > 0 && durationRef.current <= 0) {
-          setDuration(dur)
-          setTrim((t) => (t.end > 0 ? t : { start: 0, end: dur }))
+      const now = getSession(session.id)
+      if (now) {
+        if (now.duration > 0 && durationRef.current <= 0) {
+          setDuration(now.duration)
+          setTrim((t) => (t.end > 0 ? t : { start: 0, end: now.duration }))
         }
-        const beat = { bpm: r.bpm, beats: r.beats, confidence: r.confidence }
-        const canAutoSplit =
-          boundariesRef.current.length === 0 && session.stepsFrom === "none" && dur > 0
-        if (canAutoSplit) {
-          const anchor = nearestBeatIndex(r.beats, 0)
-          const autoBounds = beatBoundaries(r.beats, anchor, 8, dur)
-          setAnchorBeat(anchor)
-          setBeatsPerStep(8)
-          setBoundaries(autoBounds)
-          persist({
-            beatChecked: true,
-            beat,
-            boundaries: autoBounds,
-            stepsFrom: autoBounds.length ? "beats" : "none",
-            ...(dur > 0 && !session.duration ? { duration: dur } : {}),
-          })
-          track("steps_from_beats", { bpm: r.bpm, beats_per_step: 8, auto: true })
-        } else {
-          persist({
-            beatChecked: true,
-            beat,
-            ...(dur > 0 && !session.duration ? { duration: dur } : {}),
-          })
-        }
-        track("beats_detected", { bpm: r.bpm, confidence: r.confidence })
-      } else {
-        persist({ beatChecked: true, beat: null })
-        setBeatNote(
-          r.reason === "no_audio"
-            ? "No audio track found — tap Mark step as the video plays."
-            : "No steady beat found — tap Mark step as the video plays.",
-        )
-        track("beats_not_detected", { reason: r.reason })
+        setSession(now)
       }
+      if (beat) track("beats_detected", { bpm: beat.bpm, confidence: beat.confidence })
+      else track("beats_not_detected", {})
     })
     return () => {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.beatChecked])
+
+  /** Analyze steps: the moves and the beat read together, cuts on the beat, hand marks kept. */
+  const [stepsBusy, setStepsBusy] = useState(false)
+  const [density, setDensity] = useState<StepDensity>(session.stepDensity ?? "normal")
+  const runAnalyze = async (d: StepDensity = density) => {
+    if (stepsBusy) return
+    setStepsBusy(true)
+    setDensity(d)
+    haptics.select?.()
+    const startedAt = Date.now()
+    const r = await analyzeSessionSteps(session.id, d)
+    setStepsBusy(false)
+    if (r.ok) {
+      setBoundaries(r.session.boundaries)
+      setRange(null)
+      setSession(r.session)
+      if (r.session.refPosesUri && !refPoses) setRefPoses(referencePoses(r.session))
+      setBeatNote(null)
+      haptics.success?.()
+      track("steps_analyzed", {
+        from: r.from,
+        count: r.count,
+        density: d,
+        ms: Date.now() - startedAt,
+      })
+    } else {
+      setBeatNote("Couldn't find the steps here. Tap Mark step as the video plays.")
+      track("steps_analyze_failed", { reason: r.reason })
+    }
+  }
 
   const seek = (t: number) => {
     const clamped = Math.max(0, Math.min(duration, t))
@@ -488,28 +493,49 @@ function Practice({
     }
   }, [player])
 
-  // The reference dancer's poses are read once, on the phone, the first time the skeleton is on.
+  // The reference dancer's poses are read once, on the phone, in the background when the video opens,
+  // so the skeleton, Analyze steps and take scores are ready when wanted.
   useEffect(() => {
-    if (!showSkeleton || !canSkeleton || refPoses) return undefined
+    if (!canSkeleton || refPoses) return undefined
     let alive = true
     setPosesBusy(true)
     ensureReferencePoses(session.id)
       .then((t) => {
         if (!alive) return
         setRefPoses(t)
-        if (!t)
+        if (!t && showSkeleton)
           Alert.alert("Couldn't read the moves", "The skeleton isn't available for this video.")
       })
       .finally(() => alive && setPosesBusy(false))
     return () => {
       alive = false
     }
-  }, [showSkeleton, canSkeleton, refPoses, session.id])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canSkeleton, refPoses, session.id])
 
-  const setBounds = (b: number[], from: Session["stepsFrom"] = "manual") => {
+  const setBounds = (b: number[], from?: Session["stepsFrom"]) => {
     setBoundaries(b)
     setRange(null)
-    persist({ boundaries: b, stepsFrom: b.length ? from : "none" })
+    const kind = from ?? (session.stepsFrom === "analyzed" ? "analyzed" : "manual")
+    // A removed mark is no longer kept as a hand mark either.
+    const marks = handMarks(session).filter((m) => b.some((x) => Math.abs(x - m) < 0.05))
+    persist({
+      boundaries: b,
+      stepsFrom: b.length ? kind : "none",
+      manualMarks: b.length ? marks : [],
+    })
+  }
+
+  /** Analyze steps can run once the beat or the moves can be read. */
+  const canAnalyze = canSkeleton || Boolean(session.beat)
+
+  const densityMenu = () => {
+    Alert.alert("Steps", "Split the dance into more, shorter steps or fewer, longer ones.", [
+      { text: "More steps", onPress: () => runAnalyze(density === "fewer" ? "normal" : "more") },
+      { text: "Fewer steps", onPress: () => runAnalyze(density === "more" ? "normal" : "fewer") },
+      { text: "Analyze again", onPress: () => runAnalyze(density) },
+      { text: "Cancel", style: "cancel" },
+    ])
   }
 
   // Right after Mark step, an Undo shows on the line above the strip for a few seconds.
@@ -529,7 +555,13 @@ function Practice({
     if (undoTimer.current) clearTimeout(undoTimer.current)
     undoTimer.current = setTimeout(() => setUndoMarks(null), 5000)
     setBoundaries(next)
-    persist({ boundaries: next, stepsFrom: "manual" })
+    // After Analyze steps the split stays analyzed; the hand mark is remembered and kept.
+    const marks = [...handMarks(session), player.currentTime]
+    persist(
+      session.stepsFrom === "analyzed"
+        ? { boundaries: next, manualMarks: marks }
+        : { boundaries: next, stepsFrom: "manual", manualMarks: marks },
+    )
     haptics.select?.()
     track("step_marked", { count: next.length + 1 })
   }
@@ -856,8 +888,8 @@ function Practice({
         },
       ]
       persist({ takes })
-      // Find the take's poses now, so Compare can show its skeleton straight away.
-      if (withSkeleton) ensureTakePoses(session.id, takeId).catch(() => undefined)
+      // Every take is judged in the background: its moves are read and compared step by step.
+      if (canSkeleton) scoreTakeInBackground(session.id, takeId).catch(() => undefined)
       track("recording_done", { layout: recLayout, skeleton: withSkeleton })
       navigation.navigate("Review", { sessionId: session.id, takeId })
     }
@@ -1107,15 +1139,8 @@ function Practice({
       `Loop ${range.from === range.to ? range.from + 1 : `${range.from + 1}–${range.to + 1}`}`,
     )
   if (loopActive) infoParts.push(`Rep ${reps + 1}`)
-  if (posesBusy) infoParts.push("Reading the moves…")
-  // While the beat is being found, say so: steps are added by themselves when it's done.
-  const infoLabel = infoParts.length
-    ? infoParts.join(" · ")
-    : analyzing
-      ? "Finding the beat…"
-      : session.beatChecked && !session.beat
-        ? "No steady beat found"
-        : "No steps yet"
+  if (stepsBusy || (posesBusy && showSkeleton)) infoParts.push("Reading the moves…")
+  const infoLabel = infoParts.length ? infoParts.join(" · ") : "No steps yet"
   let dancingLabel: string | null = null
   if (hasSteps) {
     dancingLabel = `Step ${stepNow + 1} of ${steps.length}`
@@ -1376,6 +1401,23 @@ function Practice({
                         testID="undo-mark"
                       />
                     ) : null}
+                    {canAnalyze ? (
+                      <GlassPill
+                        small
+                        icon={stepsBusy ? "timer" : "sparkles"}
+                        label={
+                          stepsBusy
+                            ? "Reading…"
+                            : session.stepsFrom === "analyzed"
+                              ? "More / fewer"
+                              : "Analyze steps"
+                        }
+                        onPress={
+                          session.stepsFrom === "analyzed" ? densityMenu : () => runAnalyze()
+                        }
+                        testID="analyze-steps"
+                      />
+                    ) : null}
                     <GlassPill
                       small
                       icon="plus"
@@ -1456,12 +1498,12 @@ function Practice({
                         />
                       ) : (
                         <View style={styles.stripHintRow}>
-                          {analyzing ? <ActivityIndicator color="#fff" size="small" /> : null}
+                          {stepsBusy ? <ActivityIndicator color="#fff" size="small" /> : null}
                           <Text style={styles.stripHint} numberOfLines={2} testID="steps-hint">
-                            {analyzing
-                              ? "Finding the beat. Steps appear here by themselves in a moment."
-                              : session.beatChecked && !session.beat
-                                ? "No steady beat to split by. Tap Mark step as the video plays."
+                            {stepsBusy
+                              ? "Reading the moves and the beat to find the steps…"
+                              : canAnalyze
+                                ? "Tap Analyze steps, or Mark step as the video plays"
                                 : "Mark steps as you go, then tap one here to loop it"}
                           </Text>
                         </View>
@@ -1860,6 +1902,28 @@ function Practice({
                 </Text>
               ) : null}
 
+              {canAnalyze ? (
+                <View style={styles.row}>
+                  <Chip
+                    label={stepsBusy ? "Reading the moves…" : "Analyze steps"}
+                    active={session.stepsFrom === "analyzed"}
+                    onPress={() => runAnalyze()}
+                    testID="drawer-analyze-steps"
+                  />
+                  {session.stepsFrom === "analyzed"
+                    ? (["fewer", "normal", "more"] as const).map((d) => (
+                        <Chip
+                          key={d}
+                          label={d === "fewer" ? "Fewer" : d === "more" ? "More" : "Normal"}
+                          small
+                          active={density === d}
+                          onPress={() => runAnalyze(d)}
+                        />
+                      ))
+                    : null}
+                </View>
+              ) : null}
+
               <View style={styles.row}>
                 <Chip label="＋ Mark step" active onPress={markStep} testID="drawer-mark-step" />
                 {session.beat ? (
@@ -1883,9 +1947,10 @@ function Practice({
                 ) : null}
               </View>
               <Text style={styles.hint}>
-                Tap a step to loop it, then the next one to loop several in a row. Mark step adds a
-                split where the video is now. Hold a step in the lane to join it with the one before
-                or after, which removes the mark between them.
+                Analyze steps reads the dancer&apos;s moves and the beat and splits where the moves
+                change. Your own marks stay. Tap a step to loop it, then the next one to loop
+                several in a row. Mark step adds a split where the video is now. Hold a step in the
+                lane to join it with the one before or after, which removes the mark between them.
               </Text>
 
               <View style={styles.divider} />

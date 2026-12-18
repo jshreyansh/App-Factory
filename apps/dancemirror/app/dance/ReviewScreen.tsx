@@ -26,15 +26,24 @@ import { canExportSideBySide, exportSideBySide } from "./exportVideo"
 import { PosterView } from "./PosterView"
 import {
   deleteTake,
+  getCompareSkeleton,
   getSession,
-  getShowSkeleton,
-  setShowSkeleton,
+  setCompareSkeleton,
+  updateSession,
   type Session,
   type Take,
 } from "./sessions"
 import { ensureReferencePoses, ensureTakePoses, studioAvailable, type PoseTrack } from "./skeleton"
-import { SkeletonOverlay } from "./SkeletonOverlay"
+import { BAND_COLORS, SkeletonOverlay } from "./SkeletonOverlay"
 import { takePlaybackRate, takeSyncTime } from "./steps"
+import {
+  bestTakeId,
+  onTakeScored,
+  rankedTakeIds,
+  readTakeScore,
+  scoreTakeInBackground,
+  type TakeScore,
+} from "./takeScoring"
 import { useUnlocked } from "./testerPro"
 import { useStopOnLeave } from "./useStopOnLeave"
 
@@ -64,7 +73,7 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
   const [progress, setProgress] = useState(0)
   const [saved, setSaved] = useState(false)
   const isMusic = session?.kind === "audio"
-  const [skeleton, setSkeleton] = useState(() => studioAvailable && getShowSkeleton())
+  const [skeleton, setSkeleton] = useState(() => studioAvailable && getCompareSkeleton())
   const [refPoses, setRefPoses] = useState<PoseTrack | null>(null)
   const [takePoses, setTakePoses] = useState<PoseTrack | null>(null)
   const [readingPoses, setReadingPoses] = useState(false)
@@ -163,6 +172,47 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
     }
   }, [skeleton, take, sessionId, isMusic])
 
+  // Every take is judged on the phone; its score, steps and limb colours show here when ready.
+  const [, setScoreTick] = useState(0)
+  useEffect(
+    () =>
+      onTakeScored((sid) => {
+        if (sid !== sessionId) return
+        setSession(getSession(sessionId))
+        setScoreTick((n) => n + 1)
+      }),
+    [sessionId],
+  )
+  const canScore = studioAvailable && !isMusic
+  useEffect(() => {
+    if (!canScore || !take || take.score || take.scoreFailed) return
+    scoreTakeInBackground(sessionId, take.id).then(() => setSession(getSession(sessionId)))
+  }, [canScore, take, sessionId])
+  const result: TakeScore | null = take?.score ? readTakeScore(take) : null
+  const judging = Boolean(canScore && take && !take.score && !take.scoreFailed)
+  const best = bestTakeId(takes)
+  const ranked = rankedTakeIds(takes)
+  const orderedTakes =
+    ranked.length >= 2
+      ? [...takes].sort((a, b) => rankOf(ranked, a.id) - rankOf(ranked, b.id))
+      : takes
+
+  /** Loop one step back on the practice screen at 75% speed. */
+  function drill(stepStart: number, stepEnd: number, index: number) {
+    ref.pause()
+    mine.pause()
+    track("drill_step_tapped", { step: index + 1, score: take?.score?.score })
+    if (session && session.speed !== 0.75) updateSession(sessionId, { speed: 0.75 })
+    navigation.popTo("Practice", { sessionId, abStart: stepStart, abEnd: stepEnd, speed: 0.75 })
+  }
+
+  /** Jump both videos to a step of the take. */
+  function seekStep(stepStart: number) {
+    const s = segRef.current
+    const len = s.end - s.start
+    if (len > 0) seekTo((stepStart - s.start) / len)
+  }
+
   const refTime = useCallback(() => {
     try {
       return ref.currentTime
@@ -181,7 +231,7 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
   function toggleSkeleton() {
     const next = !skeleton
     setSkeleton(next)
-    setShowSkeleton(next)
+    setCompareSkeleton(next)
     track("skeleton_toggled", { on: next, where: "compare" })
     haptics.select?.()
   }
@@ -449,7 +499,12 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
                   nativeControls={false}
                 />
                 {skeleton ? (
-                  <SkeletonOverlay track={takePoses} getTime={mineTime} fit="contain" />
+                  <SkeletonOverlay
+                    track={takePoses}
+                    getTime={mineTime}
+                    fit="contain"
+                    limbs={result?.limbs}
+                  />
                 ) : null}
                 <Label text="You" />
               </View>
@@ -467,6 +522,24 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
               landscape && { width: panelWidth, paddingLeft: 16, justifyContent: "center" },
             ]}
           >
+            {result ? (
+              <ScoreCard
+                result={result}
+                best={best === take.id}
+                onStep={seekStep}
+                onDrill={drill}
+              />
+            ) : judging ? (
+              <View style={styles.judging} testID="review-judging">
+                <ActivityIndicator color="#fff" size="small" />
+                <Text style={styles.muted}>Judging your take…</Text>
+              </View>
+            ) : take.scoreFailed ? (
+              <Text style={[styles.muted, { textAlign: "center" }]}>
+                No score for this take. Keep your whole body in frame for the next one.
+              </Text>
+            ) : null}
+
             <Scrubber
               value={progress}
               onStart={() => {
@@ -509,7 +582,7 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
             <View style={styles.metaRow}>
               <Text style={[styles.muted, { textAlign: "center" }]}>
                 Duration: {wallSeconds}s · {recordedSpeed}x speed
-                {readingPoses ? " · Reading the moves…" : ""}
+                {readingPoses && !judging ? " · Reading the moves…" : ""}
               </Text>
               {studioAvailable ? (
                 <PressableScale
@@ -531,14 +604,17 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.takeRow}
               >
-                {takes.map((t, i) => (
+                {orderedTakes.map((t) => (
                   <PressableScale
                     key={t.id}
                     onPress={() => setSelectedId(t.id)}
                     onLongPress={() => removeTake(t)}
                   >
                     <View style={[styles.chip, t.id === take.id && styles.chipOn]}>
-                      <Text style={styles.chipText}>Take {i + 1}</Text>
+                      <Text style={styles.chipText}>
+                        {t.id === best ? "★ " : ""}Take {takes.indexOf(t) + 1}
+                        {t.score ? ` · ${t.score.score}` : ""}
+                      </Text>
                     </View>
                   </PressableScale>
                 ))}
@@ -617,6 +693,91 @@ function Scrubber({
   )
 }
 
+function rankOf(ranked: string[], id: string): number {
+  const i = ranked.indexOf(id)
+  return i < 0 ? ranked.length : i
+}
+
+function bandOf(score: number | null): 0 | 1 | 2 | null {
+  if (score === null) return null
+  return score >= 75 ? 2 : score >= 50 ? 1 : 0
+}
+
+/**
+ * The take's score: the number and what it means, one line on what to fix, then a bar per step
+ * (tap to jump there) and Drill for the weakest step.
+ */
+function ScoreCard({
+  result,
+  best,
+  onStep,
+  onDrill,
+}: {
+  result: TakeScore
+  best: boolean
+  onStep: (start: number) => void
+  onDrill: (start: number, end: number, index: number) => void
+}) {
+  const band = bandOf(result.score) ?? 0
+  const weakest = result.steps.find((st) => st.index === result.weakestStep) ?? null
+  return (
+    <View style={styles.scoreCard} testID="review-score">
+      <View style={styles.scoreTop}>
+        <Text style={[styles.scoreNum, { color: BAND_COLORS[band] }]}>{result.score}</Text>
+        <View style={styles.fill}>
+          <View style={styles.scoreLabelRow}>
+            <Text style={styles.scoreLabel}>{result.label}</Text>
+            {best ? (
+              <View style={styles.bestBadge}>
+                <Text style={styles.bestText}>Best take</Text>
+              </View>
+            ) : null}
+          </View>
+          <Text style={styles.scoreReason} numberOfLines={2}>
+            {result.reason}
+          </Text>
+        </View>
+      </View>
+      {result.steps.length > 1 ? (
+        <View style={styles.stepBars}>
+          {result.steps.map((st) => {
+            const b = bandOf(st.score)
+            return (
+              <Pressable
+                key={st.index}
+                style={[styles.stepBarHit, { flex: Math.max(0.3, st.end - st.start) }]}
+                onPress={() => onStep(st.start)}
+                accessibilityLabel={`Step ${st.index + 1}: ${st.score ?? "no score"}`}
+              >
+                <View
+                  style={[
+                    styles.stepBar,
+                    {
+                      backgroundColor: b === null ? "rgba(255,255,255,0.2)" : BAND_COLORS[b],
+                      height: 6 + ((st.score ?? 0) / 100) * 16,
+                    },
+                  ]}
+                />
+              </Pressable>
+            )
+          })}
+        </View>
+      ) : null}
+      {weakest && (weakest.score ?? 100) < 80 ? (
+        <PressableScale
+          onPress={() => onDrill(weakest.start, weakest.end, weakest.index)}
+          testID="review-drill"
+        >
+          <View style={styles.drillBtn}>
+            <Icon name="repeat" size={14} color="#fff" />
+            <Text style={styles.drillText}>Drill step {weakest.index + 1} at 75%</Text>
+          </View>
+        </PressableScale>
+      ) : null}
+    </View>
+  )
+}
+
 function Label({ text }: { text: string }) {
   return (
     <View style={styles.label} pointerEvents="none">
@@ -626,6 +787,13 @@ function Label({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
+  bestBadge: {
+    backgroundColor: "rgba(52,211,153,0.22)",
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  bestText: { color: "#34D399", fontSize: 11, fontWeight: "800" },
   bodyRow: { flex: 1, flexDirection: "row" },
   btnText: { color: "#fff", fontSize: 16, fontWeight: "700" },
   center: { alignItems: "center", gap: 12, justifyContent: "center" },
@@ -643,6 +811,17 @@ const styles = StyleSheet.create({
     gap: 16,
     justifyContent: "center",
   },
+  drillBtn: {
+    alignItems: "center",
+    alignSelf: "flex-start",
+    backgroundColor: "rgba(255,255,255,0.12)",
+    borderRadius: 14,
+    flexDirection: "row",
+    gap: 6,
+    height: 30,
+    paddingHorizontal: 12,
+  },
+  drillText: { color: "#fff", fontSize: 13, fontWeight: "700" },
   emptyTitle: { color: "#fff", fontSize: 18, fontWeight: "700" },
   exportCard: {
     alignItems: "center",
@@ -669,6 +848,7 @@ const styles = StyleSheet.create({
     width: 40,
   },
   headerSpacer: { height: 40, width: 40 },
+  judging: { alignItems: "center", flexDirection: "row", gap: 8, justifyContent: "center" },
   label: {
     backgroundColor: "rgba(0,0,0,0.5)",
     borderRadius: 8,
@@ -712,6 +892,17 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     width: 48,
   },
+  scoreCard: {
+    backgroundColor: "rgba(255,255,255,0.06)",
+    borderRadius: 16,
+    gap: 10,
+    padding: 12,
+  },
+  scoreLabel: { color: "#fff", fontSize: 16, fontWeight: "800" },
+  scoreLabelRow: { alignItems: "center", flexDirection: "row", gap: 8 },
+  scoreNum: { fontSize: 40, fontVariant: ["tabular-nums"], fontWeight: "900", minWidth: 64 },
+  scoreReason: { color: "rgba(255,255,255,0.8)", fontSize: 13, marginTop: 2 },
+  scoreTop: { alignItems: "center", flexDirection: "row", gap: 12 },
   screen: { backgroundColor: "#000", flex: 1 },
   scrub: { height: 28, justifyContent: "center" },
   scrubFill: { backgroundColor: RED, height: "100%" },
@@ -740,6 +931,9 @@ const styles = StyleSheet.create({
   },
   skeletonBtnOn: { backgroundColor: "rgba(90,242,217,0.35)" },
   skeletonText: { color: "#fff", fontSize: 12, fontWeight: "700" },
+  stepBar: { borderRadius: 3, width: "100%" },
+  stepBarHit: { height: 26, justifyContent: "flex-end", paddingHorizontal: 1 },
+  stepBars: { alignItems: "flex-end", flexDirection: "row" },
   takeRow: { gap: 8 },
   title: { color: "#fff", flex: 1, fontSize: 18, fontWeight: "800", textAlign: "center" },
   titleRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },

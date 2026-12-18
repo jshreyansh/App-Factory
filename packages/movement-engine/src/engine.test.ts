@@ -142,6 +142,7 @@ test("a take danced as a mirror image is detected and scored fairly", () => {
   assert.ok(m)
   assert.equal(m?.mirrored, true)
   assert.ok((m?.score ?? 0) >= 88, `mirror ${m?.score}`)
+  assert.equal(m?.limbs.names[0], "rightArm", "limbs are named as the user's own in a mirror")
 })
 
 test("half-speed takes line up with the reference", () => {

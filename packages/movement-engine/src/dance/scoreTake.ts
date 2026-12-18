@@ -227,6 +227,10 @@ export function scoreTake(input: ScoreInput): TakeScore | null {
     return worst
   }
 
+  // Seen in a mirror, the dancer's left arm is the user's right: name limbs as the user's own.
+  const ownLimb = (name: string) =>
+    chosen.mirrored ? name.replace(/^left/, "\u0000").replace(/^right/, "left").replace(/^\u0000/, "right") : name
+
   const steps: StepScore[] = []
   input.steps.forEach((s, index) => {
     const start = Math.max(s.start, input.segment.start)
@@ -247,7 +251,7 @@ export function scoreTake(input: ScoreInput): TakeScore | null {
       if (e !== null && e < 0.7) note = "softer than the dancer"
       else {
         const limb = worstLimb(lo, hi)
-        if (limb) note = `check your ${LIMB_WORDS[limb]}`
+        if (limb) note = `check your ${LIMB_WORDS[ownLimb(limb)]}`
       }
     }
     steps.push({ index, start, end, score, timing: t, energy: e, note })
@@ -264,7 +268,7 @@ export function scoreTake(input: ScoreInput): TakeScore | null {
   else if (overall >= 80) reason = "Shapes and timing match well"
   else {
     const limb = worstLimb(0, n)
-    reason = limb ? `Work on your ${LIMB_WORDS[limb]}` : "Keep practising this part"
+    reason = limb ? `Work on your ${LIMB_WORDS[ownLimb(limb)]}` : "Keep practising this part"
   }
 
   // Score line, every half second of the reference.
@@ -299,7 +303,7 @@ export function scoreTake(input: ScoreInput): TakeScore | null {
     weakestStep: weakest ? weakest.index : null,
     line,
     lineStep,
-    limbs: { names: limbNames, times, bands },
+    limbs: { names: limbNames.map(ownLimb), times, bands },
   }
 }
 

@@ -16,6 +16,20 @@ export type Take = {
   speed: number
   /** JSON file of this take's body poses, once found. */
   posesUri?: string
+  /** Short score summary, once the take has been judged. The full result is in `scoreUri`. */
+  score?: TakeSummary
+  scoreUri?: string
+  /** Judging was tried and couldn't finish (no body seen, too short, old build). */
+  scoreFailed?: boolean
+}
+
+export type TakeSummary = {
+  score: number
+  label: "Great" | "Good" | "Needs work"
+  reason: string
+  /** Index of the weakest step, among the session's steps when the take was judged. */
+  weakestStep: number | null
+  mirrored: boolean
 }
 
 export type BeatInfo = {
@@ -41,7 +55,8 @@ export type Session = {
   duration: number
   /** Inner step boundaries, seconds. */
   boundaries: number[]
-  stepsFrom: "none" | "beats" | "manual"
+  /** "analyzed" when Analyze steps read the moves and the beat together. */
+  stepsFrom: "none" | "beats" | "manual" | "analyzed"
   beat: BeatInfo | null
   /** Beat analysis finished (found or not). */
   beatChecked: boolean
@@ -58,12 +73,39 @@ export type Session = {
   artist?: string
   /** JSON file of the reference dancer's body poses, once found. */
   refPosesUri?: string
+  /** Marks placed by hand; Analyze steps keeps them. */
+  manualMarks?: number[]
+  /** How finely Analyze steps last split the dance. */
+  stepDensity?: "fewer" | "normal" | "more"
+  /** Per step, the index of an earlier step it repeats, from Analyze steps. */
+  stepRepeats?: (number | null)[]
 }
 
 const KEY = "dancemirror.sessions.v1"
 const INTRO_KEY = "dancemirror.intro_seen.v1"
 const COUNTDOWN_KEY = "dancemirror.countdown_seconds.v1"
 const SKELETON_KEY = "dancemirror.show_skeleton.v1"
+const LIVE_SCORE_KEY = "dancemirror.live_score.v1"
+
+const COMPARE_SKELETON_KEY = "dancemirror.compare_skeleton.v1"
+
+/** Coloured skeleton lines in Compare: on unless turned off there. */
+export function getCompareSkeleton(): boolean {
+  return load<boolean>(COMPARE_SKELETON_KEY) !== false
+}
+
+export function setCompareSkeleton(on: boolean): void {
+  save(COMPARE_SKELETON_KEY, on)
+}
+
+/** The Score switch on the record screen: live colours while recording. On by default, remembered. */
+export function getLiveScore(): boolean {
+  return load<boolean>(LIVE_SCORE_KEY) !== false
+}
+
+export function setLiveScore(on: boolean): void {
+  save(LIVE_SCORE_KEY, on)
+}
 
 /** Skeleton lines over the dancers, while practising, recording and comparing. Off by default. */
 export function getShowSkeleton(): boolean {
@@ -214,7 +256,7 @@ export function deleteTake(sessionId: string, takeId: string): void {
   updateSession(sessionId, { takes: s.takes.filter((t) => t.id !== takeId) })
   try {
     if (take) {
-      for (const uri of [take.uri, take.posesUri]) {
+      for (const uri of [take.uri, take.posesUri, take.scoreUri]) {
         if (!uri) continue
         const f = new File(uri)
         if (f.exists) f.delete()

@@ -15,6 +15,8 @@ export type AppStackParamList = {
     abEnd?: number
     /** Set by Compare's Retake: open the ready card straight away. */
     retake?: number
+    /** Set by Compare's Drill this step: practise at this speed. */
+    speed?: number
   }
   Review: { sessionId: string; takeId?: string }
   Settings: undefined

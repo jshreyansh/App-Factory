@@ -7,8 +7,9 @@
 export type PoseTrack = {
   times: number[]
   frames: number[][]
-  width: number
-  height: number
+  /** Picture size, for the width-to-height ratio; square is assumed when missing. */
+  width?: number
+  height?: number
 }
 
 /** How a body's joints connect, and which joints swap sides in a mirror. */

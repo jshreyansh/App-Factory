@@ -35,7 +35,7 @@ export function resample(track: PoseTrack, spec: SkeletonSpec, opts: CleanOption
   const J = spec.joints.length
   const minConf = opts.minConfidence ?? 0.2
   const fps = opts.fps ?? trackFps(track)
-  const aspect = track.width > 0 && track.height > 0 ? track.width / track.height : 1
+  const aspect = track.width && track.height ? track.width / track.height : 1
   const times = track.times
   const n0 = times.length
   if (n0 === 0) return { spec, fps, start: 0, frameCount: 0, data: new Float32Array(0) }
