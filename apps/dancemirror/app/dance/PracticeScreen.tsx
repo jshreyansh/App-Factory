@@ -1108,7 +1108,14 @@ function Practice({
     )
   if (loopActive) infoParts.push(`Rep ${reps + 1}`)
   if (posesBusy) infoParts.push("Reading the moves…")
-  const infoLabel = infoParts.length ? infoParts.join(" · ") : "No steps yet"
+  // While the beat is being found, say so: steps are added by themselves when it's done.
+  const infoLabel = infoParts.length
+    ? infoParts.join(" · ")
+    : analyzing
+      ? "Finding the beat…"
+      : session.beatChecked && !session.beat
+        ? "No steady beat found"
+        : "No steps yet"
   let dancingLabel: string | null = null
   if (hasSteps) {
     dancingLabel = `Step ${stepNow + 1} of ${steps.length}`
@@ -1448,9 +1455,16 @@ function Practice({
                           onHold={stepMenu}
                         />
                       ) : (
-                        <Text style={styles.stripHint} numberOfLines={2}>
-                          Mark steps as you go, then tap one here to loop it
-                        </Text>
+                        <View style={styles.stripHintRow}>
+                          {analyzing ? <ActivityIndicator color="#fff" size="small" /> : null}
+                          <Text style={styles.stripHint} numberOfLines={2} testID="steps-hint">
+                            {analyzing
+                              ? "Finding the beat. Steps appear here by themselves in a moment."
+                              : session.beatChecked && !session.beat
+                                ? "No steady beat to split by. Tap Mark step as the video plays."
+                                : "Mark steps as you go, then tap one here to loop it"}
+                          </Text>
+                        </View>
                       )}
                       <PressableScale
                         onPress={openReady}
@@ -2436,6 +2450,7 @@ const styles = StyleSheet.create({
   stopWrap: { alignSelf: "center", position: "absolute", zIndex: 5 },
   strip: { gap: 2, paddingHorizontal: 6, paddingVertical: 6 },
   stripHint: { color: "rgba(255,255,255,0.7)", flex: 1, fontSize: 13, paddingHorizontal: 8 },
+  stripHintRow: { alignItems: "center", flex: 1, flexDirection: "row", paddingLeft: 6 },
   stripRow: { alignItems: "center", flexDirection: "row", gap: 4 },
   takesCount: { color: C.text, fontWeight: "800" },
   topBar: { alignItems: "center", flexDirection: "row", gap: 2, paddingHorizontal: 4 },
