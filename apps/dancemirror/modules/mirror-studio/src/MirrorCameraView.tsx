@@ -2,7 +2,7 @@ import { forwardRef, useImperativeHandle, useRef, type ComponentType, type Ref }
 import type { StyleProp, ViewStyle } from "react-native"
 import { requireNativeView } from "expo"
 
-import MirrorStudio from "./MirrorStudioModule"
+import MirrorStudio, { type LiveScoreAdvice } from "./MirrorStudioModule"
 
 export type LivePoseEvent = {
   /** 19 joints × (x, y, confidence), 0..1 from the top-left of the upright, already-mirrored picture; empty when no one is seen. */
@@ -66,6 +66,16 @@ export function liveScoreReady(): boolean {
     return MirrorStudio?.liveScoreAdvice?.().ok ?? false
   } catch {
     return false
+  }
+}
+
+/** What the phone can take right now (Low Power Mode, heat, memory), or null when unknown. */
+export function liveAdvice(): LiveScoreAdvice | null {
+  if (!hasMirrorCamera) return null
+  try {
+    return MirrorStudio?.liveScoreAdvice?.() ?? null
+  } catch {
+    return null
   }
 }
 

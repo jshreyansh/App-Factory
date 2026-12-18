@@ -21,6 +21,7 @@ import { BAND_COLORS } from "./SkeletonOverlay"
 import {
   MirrorCameraView,
   type LivePoseEvent,
+  type LiveScoreAdvice,
   type MirrorCameraHandle,
 } from "../../modules/mirror-studio"
 
@@ -57,6 +58,50 @@ export function framingHint(frame: number[], light: number): FramingHint {
   return null
 }
 
+export type LiveCameraMode = {
+  /** Record with the live-pose camera, so the dancer's own skeleton shows while dancing. */
+  camera: boolean
+  /** Draw it plain, without live colours, at a lower rate. */
+  plain: boolean
+  /** Why live colours or the skeleton are off, for the ready sheet; null when nothing is off. */
+  note: string | null
+}
+
+/**
+ * How to record this take. Live colours need a cool phone out of Low Power Mode. When only
+ * colours can't run, the dancer's skeleton still shows, plain and at a lower rate, so their side
+ * of the screen never looks dead. Only heat or a small phone turns the skeleton off.
+ */
+export function liveCameraMode(
+  advice: LiveScoreAdvice | null,
+  colours: boolean,
+  skeleton: boolean,
+): LiveCameraMode {
+  if (!advice || (!colours && !skeleton)) return { camera: false, plain: false, note: null }
+  if (colours && advice.ok) return { camera: true, plain: false, note: null }
+  const after = "Your take is still scored after."
+  if (advice.thermal === "serious" || advice.thermal === "critical")
+    return {
+      camera: false,
+      plain: false,
+      note: `Your live skeleton is off while the phone is hot. ${after}`,
+    }
+  if (advice.memoryGB < 2.8)
+    return {
+      camera: false,
+      plain: false,
+      note: colours ? `This phone can't show your skeleton live. ${after}` : null,
+    }
+  return {
+    camera: true,
+    plain: true,
+    note:
+      colours && advice.lowPower
+        ? `Low Power Mode is on, so your skeleton shows without live colours. ${after}`
+        : null,
+  }
+}
+
 export type LiveCameraHandle = MirrorCameraHandle
 
 type Props = {
@@ -64,6 +109,8 @@ type Props = {
   facing: "front" | "back"
   /** Compare with the reference and colour the limbs; off shows a plain skeleton. */
   colour: boolean
+  /** Body poses read per second; fewer spares a busy phone. */
+  poseFps?: number
   /** The reference pose showing now, or null when not known. */
   getReference: () => LiveFrame | null
   onCameraReady: () => void
@@ -77,7 +124,7 @@ type Props = {
  * turns green, amber or red as it matches the reference playing at that moment.
  */
 export const LiveCamera = forwardRef<LiveCameraHandle, Props>(function LiveCamera(
-  { style, facing, colour, getReference, onCameraReady, onCameraError, onHint },
+  { style, facing, colour, poseFps = 15, getReference, onCameraReady, onCameraError, onHint },
   ref,
 ) {
   const camera = useRef<MirrorCameraHandle>(null)
@@ -185,7 +232,7 @@ export const LiveCamera = forwardRef<LiveCameraHandle, Props>(function LiveCamer
         style={StyleSheet.absoluteFill}
         facing={facing}
         livePose
-        poseFps={15}
+        poseFps={poseFps}
         onCameraReady={onCameraReady}
         onCameraError={onCameraError}
         onPose={onPose}

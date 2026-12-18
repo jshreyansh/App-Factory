@@ -475,6 +475,7 @@ function StillFrame({ uri, duration }: { uri: string; duration: number }) {
       contentFit="cover"
       nativeControls={false}
       allowsPictureInPicture={false}
+      allowsVideoFrameAnalysis={false}
       pointerEvents="none"
     />
   )
@@ -599,7 +600,13 @@ const styles = StyleSheet.create({
   },
   heroMeta: { color: "rgba(255,255,255,0.75)", fontSize: 14 },
   heroMore: { position: "absolute", right: 12, top: 12, zIndex: 2 },
-  heroTitle: { color: "#fff", fontSize: 24, fontWeight: "800", letterSpacing: -0.4 },
+  heroTitle: {
+    color: "#fff",
+    fontSize: 24,
+    fontWeight: "800",
+    letterSpacing: -0.4,
+    lineHeight: 29,
+  },
   iconBtn: {
     alignItems: "center",
     backgroundColor: "#1c1c1f",

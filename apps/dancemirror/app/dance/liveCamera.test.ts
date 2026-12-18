@@ -1,5 +1,5 @@
 import { boneBandsFromLimbs } from "./exportVideo"
-import { framingHint, framingHintText } from "./LiveCamera"
+import { framingHint, framingHintText, liveCameraMode } from "./LiveCamera"
 import { hasMirrorCamera, liveScoreReady } from "../../modules/mirror-studio"
 
 function body(seen: (i: number) => boolean): number[] {
@@ -58,5 +58,28 @@ describe("live camera on older builds", () => {
   it("stays off without the native camera", () => {
     expect(hasMirrorCamera).toBe(false)
     expect(liveScoreReady()).toBe(false)
+  })
+})
+
+describe("record camera choice", () => {
+  const cool = { ok: true, thermal: "nominal", lowPower: false, memoryGB: 6 } as const
+  it("runs live colours on a cool phone", () => {
+    expect(liveCameraMode(cool, true, true)).toEqual({ camera: true, plain: false, note: null })
+  })
+  it("keeps a plain skeleton in Low Power Mode and says why", () => {
+    const m = liveCameraMode({ ...cool, ok: false, lowPower: true }, true, true)
+    expect(m.camera).toBe(true)
+    expect(m.plain).toBe(true)
+    expect(m.note).toMatch(/Low Power Mode/)
+  })
+  it("turns the live skeleton off when the phone is hot", () => {
+    const m = liveCameraMode({ ...cool, ok: false, thermal: "serious" }, true, true)
+    expect(m.camera).toBe(false)
+    expect(m.note).toMatch(/hot/)
+  })
+  it("shows a plain skeleton with colours off, and nothing when both are off", () => {
+    expect(liveCameraMode(cool, false, true)).toEqual({ camera: true, plain: true, note: null })
+    expect(liveCameraMode(cool, false, false).camera).toBe(false)
+    expect(liveCameraMode(null, true, true).camera).toBe(false)
   })
 })

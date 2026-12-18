@@ -37,7 +37,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
 import { createClock } from "./clock"
-import { framingHintText, LiveCamera, type FramingHint, type LiveCameraHandle } from "./LiveCamera"
+import {
+  framingHintText,
+  LiveCamera,
+  liveCameraMode,
+  type FramingHint,
+  type LiveCameraHandle,
+} from "./LiveCamera"
 import {
   ClockTime,
   Glass,
@@ -111,7 +117,7 @@ import {
 import { scoreTakeInBackground } from "./takeScoring"
 import { Timeline } from "./Timeline"
 import { useStopOnLeave } from "./useStopOnLeave"
-import { hasMirrorCamera, liveScoreReady } from "../../modules/mirror-studio"
+import { hasMirrorCamera, liveAdvice } from "../../modules/mirror-studio"
 
 const SPEEDS = [0.25, 0.5, 0.75, 1] as const
 const LOOP_PRESETS = ["Intro", "Chorus", "Drop", "Hook", "Bridge"] as const
@@ -277,6 +283,9 @@ function Practice({
   const [restCount, setRestCount] = useState<number | null>(null)
   const [loopRest, setLoopRestState] = useState<boolean>(() => getLoopRest())
   const [liveNote, setLiveNote] = useState<string | null>(null)
+  /** Whether this take's live skeleton is drawn plain (no colours), to spare a busy phone. */
+  const [livePlain, setLivePlain] = useState(false)
+  const [readySheetH, setReadySheetH] = useState(300)
   const [framing, setFraming] = useState<FramingHint>(null)
   const [facing, setFacing] = useState<"front" | "back">("front")
   const [showGo, setShowGo] = useState(false)
@@ -572,6 +581,7 @@ function Practice({
     const next = !showSkeleton
     setShowSkeletonState(next)
     saveShowSkeleton(next)
+    if (phaseRef.current === "ready") chooseCamera(liveScore, next)
     track("skeleton_toggled", { on: next })
     haptics.select?.()
   }
@@ -600,28 +610,30 @@ function Practice({
     return { points, aspect }
   }, [getPlayerTime])
 
-  /** Uses the live-pose camera when the switch is on and the phone can take it now. */
-  const chooseCamera = (on: boolean) => {
-    if (!hasMirrorCamera || Platform.OS === "web") {
-      setLiveCam(false)
-      setLiveNote(null)
-      return
+  /**
+   * Picks the record camera: live colours when the switch is on and the phone can take it,
+   * otherwise the dancer's plain skeleton at a lower rate, and the plain camera only when the
+   * phone is hot or small. The camera restarts only when that choice changes.
+   */
+  const chooseCamera = (colours: boolean, skeleton: boolean = showSkeleton) => {
+    const mode =
+      hasMirrorCamera && Platform.OS !== "web"
+        ? liveCameraMode(liveAdvice(), colours, skeleton && canSkeleton)
+        : { camera: false, plain: false, note: null }
+    if (mode.camera !== liveCamRef.current) {
+      setCamReady(false)
+      setFraming(null)
     }
-    const ready = on && liveScoreReady()
-    setLiveCam(ready)
-    setLiveNote(
-      on && !ready
-        ? "Live colours are off while the phone is warm or in Low Power Mode. Your take is still scored after."
-        : null,
-    )
+    setLiveCam(mode.camera)
+    setLivePlain(mode.plain)
+    setLiveNote(mode.note)
+    return mode
   }
 
   const toggleLiveScore = (on: boolean) => {
     if (on === liveScore) return
     setLiveScoreState(on)
     saveLiveScore(on)
-    setCamReady(false)
-    setFraming(null)
     chooseCamera(on)
     track("live_score_toggled", { on })
     haptics.select?.()
@@ -944,10 +956,12 @@ function Practice({
     player.pause()
     setCamReady(false)
     setFraming(null)
-    chooseCamera(liveScore)
+    const mode = chooseCamera(liveScore)
     seek(segmentRef.current.start)
     setPhase("ready")
-    track("record_ready_opened")
+    track("record_ready_opened", {
+      live: mode.camera ? (mode.plain ? "plain" : "colour") : "off",
+    })
   }
 
   // Compare's Retake brings the dancer back here and, once the camera is up, straight into the
@@ -1406,10 +1420,21 @@ function Practice({
   }
   const sideGap = 2
   const sideW = (width - insets.left - insets.right - 24 - sideGap) / 2
+  // On the ready sheet the two videos sit above it, so both stay in view while choosing.
+  const readyRoom = phase === "ready" && !landscape ? readySheetH + 16 : 0
   const sideH = landscape
     ? height - insets.top - insets.bottom - 24
-    : Math.min(height - insets.top - insets.bottom - 260, (sideW * 16) / 9)
-  const sideTop = landscape ? insets.top + 12 : Math.max(insets.top + 64, (height - sideH) / 2 - 30)
+    : Math.min(
+        readyRoom
+          ? height - insets.top - 64 - readyRoom - Math.max(insets.bottom, 12) - 8
+          : height - insets.top - insets.bottom - 260,
+        (sideW * 16) / 9,
+      )
+  const sideTop = landscape
+    ? insets.top + 12
+    : readyRoom
+      ? insets.top + 64
+      : Math.max(insets.top + 64, (height - sideH) / 2 - 30)
   const sideLeft: Frame = { left: insets.left + 12, top: sideTop, width: sideW, height: sideH }
   const sideRight: Frame = { ...sideLeft, left: insets.left + 12 + sideW + sideGap }
 
@@ -1498,6 +1523,7 @@ function Practice({
               contentFit={refIsSmall ? "cover" : fit}
               nativeControls={false}
               allowsPictureInPicture={false}
+              allowsVideoFrameAnalysis={false}
             />
             {showSkeleton ? (
               <SkeletonOverlay
@@ -1525,7 +1551,8 @@ function Practice({
             <LiveCamera
               ref={liveRef}
               facing={facing}
-              colour={Boolean(refPoses)}
+              colour={!livePlain && Boolean(refPoses)}
+              poseFps={livePlain ? 10 : 15}
               getReference={getLiveReference}
               onCameraReady={() => setCamReady(true)}
               onCameraError={onLiveCameraError}
@@ -1913,28 +1940,54 @@ function Practice({
             left={insets.left + 72}
             onPress={() => setFacing((f) => (f === "front" ? "back" : "front"))}
           />
-          <LayoutPicker
-            value={recLayout}
-            onChange={setRecLayout}
-            top={insets.top + 8}
-            right={insets.right + 16}
-          />
+          {/* One compact sheet at the bottom with every choice, so both videos stay in view. */}
           <View
+            onLayout={(e) => {
+              const hgt = Math.round(e.nativeEvent.layout.height)
+              if (Math.abs(hgt - readySheetH) > 2) setReadySheetH(hgt)
+            }}
             style={[
               styles.readyCard,
-              { bottom: bottomPad + 8, left: insets.left + 16, right: insets.right + 16 },
+              { bottom: bottomPad + 8, left: insets.left + 12, right: insets.right + 12 },
               landscape && { left: undefined, width: 380 },
             ]}
           >
-            <Text style={styles.readyTitle}>Ready to practise</Text>
+            <View style={styles.readyHead}>
+              <Text style={styles.readyTitle}>Ready to practise</Text>
+              <Text style={styles.readySegment} allowFontScaling={false}>
+                {Math.floor(segment.start)}s – {Math.ceil(segment.end)}s
+              </Text>
+            </View>
+            <View style={styles.readyRow}>
+              <Text style={styles.readyLabel}>Layout</Text>
+              <View style={styles.readyChips}>
+                {LAYOUTS.map((l) => (
+                  <PressableScale
+                    key={l.value}
+                    onPress={() => {
+                      setRecLayout(l.value)
+                      haptics.select?.()
+                    }}
+                    accessibilityLabel={l.label}
+                    testID={`layout-${l.value}`}
+                  >
+                    <View style={[styles.readyChip, recLayout === l.value && styles.readyChipOn]}>
+                      <Icon name={l.icon} size={14} color="#fff" />
+                      <Text style={styles.readyChipText} allowFontScaling={false}>
+                        {l.short}
+                      </Text>
+                    </View>
+                  </PressableScale>
+                ))}
+              </View>
+            </View>
             <View style={styles.readyRow}>
               <Text style={styles.readyLabel}>Speed</Text>
-              <View style={styles.row}>
+              <View style={styles.readyChips}>
                 {SPEEDS.map((s) => (
-                  <Chip
+                  <ReadyChip
                     key={s}
-                    label={`${s}x`}
-                    small
+                    label={`${s}×`}
                     active={speed === s}
                     onPress={() => changeSpeed(s)}
                     testID={`speed-${s}`}
@@ -1943,19 +1996,10 @@ function Practice({
               </View>
             </View>
             <View style={styles.readyRow}>
-              <Text style={styles.readyLabel}>Segment</Text>
-              <View style={styles.valuePill}>
-                <Text style={styles.valueText}>
-                  {Math.floor(segment.start)}s – {Math.ceil(segment.end)}s
-                </Text>
-              </View>
-            </View>
-            <View style={styles.readyRow}>
-              <Text style={styles.readyLabel}>Countdown</Text>
-              <View style={styles.row}>
-                <Chip
+              <Text style={styles.readyLabel}>Count-in</Text>
+              <View style={styles.readyChips}>
+                <ReadyChip
                   label="5 6 7 8"
-                  small
                   active={countIn}
                   onPress={() => {
                     setCountdownLength(COUNT_IN)
@@ -1964,9 +2008,8 @@ function Practice({
                   }}
                   testID="countdown-count-in"
                 />
-                <Chip
+                <ReadyChip
                   label="−"
-                  small
                   onPress={() => {
                     const n = Math.max(1, customSecs - 1)
                     setCustomSecs(n)
@@ -1976,9 +2019,8 @@ function Practice({
                   }}
                   testID="countdown-less"
                 />
-                <Chip
+                <ReadyChip
                   label={`${customSecs}s`}
-                  small
                   active={!countIn}
                   onPress={() => {
                     setCountdownLength(customSecs)
@@ -1987,9 +2029,8 @@ function Practice({
                   }}
                   testID="countdown-seconds"
                 />
-                <Chip
+                <ReadyChip
                   label="+"
-                  small
                   onPress={() => {
                     const n = Math.min(MAX_COUNTDOWN, customSecs + 1)
                     setCustomSecs(n)
@@ -2003,54 +2044,35 @@ function Practice({
             </View>
             {canSkeleton ? (
               <View style={styles.readyRow}>
-                <Text style={styles.readyLabel}>Skeleton</Text>
-                <View style={styles.row}>
-                  <Chip
-                    label="Off"
-                    small
-                    active={!showSkeleton}
-                    onPress={() => showSkeleton && toggleSkeleton()}
-                    testID="ready-skeleton-off"
-                  />
-                  <Chip
-                    label="On"
-                    small
+                <Text style={styles.readyLabel}>Show</Text>
+                <View style={styles.readyChips}>
+                  <ReadyChip
+                    label="Skeleton"
                     active={showSkeleton}
-                    onPress={() => !showSkeleton && toggleSkeleton()}
-                    testID="ready-skeleton-on"
+                    onPress={toggleSkeleton}
+                    testID="ready-skeleton"
                   />
-                </View>
-              </View>
-            ) : null}
-            {hasMirrorCamera ? (
-              <View style={styles.readyRow}>
-                <Text style={styles.readyLabel}>Live score</Text>
-                <View style={styles.row}>
-                  <Chip
-                    label="Off"
-                    small
-                    active={!liveScore}
-                    onPress={() => toggleLiveScore(false)}
-                    testID="ready-live-off"
-                  />
-                  <Chip
-                    label="On"
-                    small
-                    active={liveScore}
-                    onPress={() => toggleLiveScore(true)}
-                    testID="ready-live-on"
-                  />
+                  {hasMirrorCamera ? (
+                    <ReadyChip
+                      label="Live colours"
+                      active={liveScore}
+                      onPress={() => toggleLiveScore(!liveScore)}
+                      testID="ready-live"
+                    />
+                  ) : null}
                 </View>
               </View>
             ) : null}
             {liveCam && framing ? (
-              <Text style={[styles.hint, styles.hintWarn]}>{framingHintText(framing)}</Text>
+              <Text style={[styles.hint, styles.hintWarn]} numberOfLines={2}>
+                {framingHintText(framing)}
+              </Text>
             ) : (
-              <Text style={styles.hint}>
+              <Text style={styles.hint} numberOfLines={2}>
                 {liveNote ??
-                  (liveCam
-                    ? "Your limbs turn green, amber or red as you match. Mic stays off; recording stops by itself at the end of the segment."
-                    : "Step back so your whole body fits. Mic stays off; recording stops by itself at the end of the segment.")}
+                  (liveCam && !livePlain && refPoses
+                    ? "Your limbs turn green, amber or red as you match. Recording stops by itself at the end."
+                    : "Step back so your whole body fits. Recording stops by itself at the end.")}
               </Text>
             )}
             <View style={styles.actionRow}>
@@ -2548,11 +2570,34 @@ function CloseButton({ top, left, onPress }: { top: number; left: number; onPres
   )
 }
 
-const LAYOUTS: { value: RecLayout; label: string; icon: IconName }[] = [
-  { value: "pip", label: "PiP", icon: "pip" },
-  { value: "side", label: "Side by side", icon: "split" },
-  { value: "swap", label: "Swap", icon: "pip-swap" },
+const LAYOUTS: { value: RecLayout; label: string; short: string; icon: IconName }[] = [
+  { value: "pip", label: "PiP", short: "PiP", icon: "pip" },
+  { value: "side", label: "Side by side", short: "Side", icon: "split" },
+  { value: "swap", label: "Swap", short: "Swap", icon: "pip-swap" },
 ]
+
+/** A small chip on the ready sheet; it never grows with the text size, so each row fits. */
+function ReadyChip({
+  label,
+  active,
+  onPress,
+  testID,
+}: {
+  label: string
+  active?: boolean
+  onPress: () => void
+  testID?: string
+}) {
+  return (
+    <PressableScale onPress={onPress} testID={testID} accessibilityLabel={label}>
+      <View style={[styles.readyChip, active && styles.readyChipOn]}>
+        <Text style={styles.readyChipText} allowFontScaling={false}>
+          {label}
+        </Text>
+      </View>
+    </PressableScale>
+  )
+}
 
 /** The layout dropdown in the top right, like Dance Buddy's "PIP ⌄". */
 function LayoutPicker({
@@ -2816,16 +2861,38 @@ const styles = StyleSheet.create({
   readyCard: {
     backgroundColor: "rgba(11,10,18,0.94)",
     borderColor: "rgba(255,255,255,0.12)",
-    borderRadius: 24,
+    borderRadius: 22,
     borderWidth: 1,
-    gap: 12,
-    padding: 18,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
     position: "absolute",
     zIndex: 6,
   },
-  readyLabel: { color: C.muted, fontSize: 14, fontWeight: "600" },
-  readyRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
-  readyTitle: { color: "#fff", fontSize: 20, fontWeight: "800", textAlign: "center" },
+  readyChip: {
+    alignItems: "center",
+    backgroundColor: C.chip,
+    borderRadius: 999,
+    flexDirection: "row",
+    gap: 5,
+    height: 32,
+    justifyContent: "center",
+    minWidth: 34,
+    paddingHorizontal: 10,
+  },
+  readyChipOn: { backgroundColor: C.red },
+  readyChipText: { color: "#fff", fontSize: 13, fontVariant: ["tabular-nums"], fontWeight: "700" },
+  readyChips: { alignItems: "center", flexDirection: "row", flexShrink: 1, gap: 6 },
+  readyHead: {
+    alignItems: "baseline",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingBottom: 2,
+  },
+  readyLabel: { color: C.muted, fontSize: 13, fontWeight: "600", width: 70 },
+  readyRow: { alignItems: "center", flexDirection: "row" },
+  readySegment: { color: C.muted, fontSize: 13, fontVariant: ["tabular-nums"], fontWeight: "600" },
+  readyTitle: { color: "#fff", fontSize: 17, fontWeight: "800" },
   recPill: {
     alignItems: "center",
     backgroundColor: "rgba(0,0,0,0.8)",
@@ -2941,6 +3008,7 @@ const styles = StyleSheet.create({
     fontSize: 30,
     fontVariant: ["tabular-nums"],
     fontWeight: "900",
+    lineHeight: 36,
     textShadowColor: "rgba(0,0,0,0.55)",
     textShadowOffset: { height: 1, width: 0 },
     textShadowRadius: 8,
@@ -2977,13 +3045,6 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 14,
   },
-  valuePill: {
-    backgroundColor: C.red,
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  valueText: { color: "#fff", fontSize: 14, fontWeight: "700" },
 })
 
 /** A dot that flashes on each beat of the song while recording, so the dancer can keep time. */

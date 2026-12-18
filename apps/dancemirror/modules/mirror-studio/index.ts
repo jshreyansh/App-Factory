@@ -7,5 +7,10 @@ export type {
   PoseTrack,
   SideBySideOptions,
 } from "./src/MirrorStudioModule"
-export { MirrorCameraView, hasMirrorCamera, liveScoreReady } from "./src/MirrorCameraView"
+export {
+  MirrorCameraView,
+  hasMirrorCamera,
+  liveAdvice,
+  liveScoreReady,
+} from "./src/MirrorCameraView"
 export type { LivePoseEvent, MirrorCameraHandle, MirrorCameraProps } from "./src/MirrorCameraView"

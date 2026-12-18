@@ -780,7 +780,9 @@ function ScoreCard({
   return (
     <View style={styles.scoreCard} testID="review-score">
       <View style={styles.scoreTop}>
-        <Text style={[styles.scoreNum, { color: BAND_COLORS[band] }]}>{result.score}</Text>
+        <Text allowFontScaling={false} style={[styles.scoreNum, { color: BAND_COLORS[band] }]}>
+          {result.score}
+        </Text>
         <View style={styles.fill}>
           <View style={styles.scoreLabelRow}>
             <Text style={styles.scoreLabel}>{result.label}</Text>
@@ -957,7 +959,14 @@ const styles = StyleSheet.create({
   },
   scoreLabel: { color: "#fff", fontSize: 16, fontWeight: "800" },
   scoreLabelRow: { alignItems: "center", flexDirection: "row", gap: 8 },
-  scoreNum: { fontSize: 40, fontVariant: ["tabular-nums"], fontWeight: "900", minWidth: 64 },
+  scoreNum: {
+    fontSize: 40,
+    fontVariant: ["tabular-nums"],
+    fontWeight: "900",
+    // The shared text style sets a body line height; a big number needs its own or it's cut off.
+    lineHeight: 46,
+    minWidth: 64,
+  },
   scoreReason: { color: "rgba(255,255,255,0.8)", fontSize: 13, marginTop: 2 },
   scoreTop: { alignItems: "center", flexDirection: "row", gap: 12 },
   screen: { backgroundColor: "#000", flex: 1 },
