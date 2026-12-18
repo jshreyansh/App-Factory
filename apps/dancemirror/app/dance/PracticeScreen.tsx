@@ -1372,7 +1372,7 @@ function Practice({
                     <GlassPill
                       small
                       icon="plus"
-                      label={`Mark step ${boundaries.length + 2}`}
+                      label="Mark step"
                       onPress={markStep}
                       testID="mark-step"
                     />

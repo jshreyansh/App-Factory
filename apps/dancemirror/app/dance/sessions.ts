@@ -258,3 +258,73 @@ export function makeSession(input: {
     artist: input.artist,
   }
 }
+
+/**
+ * True for names a phone or app gives a file, like "FWA_89CD7C52-6AFE-44…", "IMG_4821",
+ * "RPReplay_Final1702" or a long hex id. Those read badly as a dance's title.
+ */
+export function looksLikeFileName(title: string): boolean {
+  const t = title.trim()
+  if (!t) return true
+  if (/^(img|vid|fwa|mov|rpreplay|trim|screen ?recording|pxl|dsc|video)[\s_\-.]*[\w-]*$/i.test(t))
+    return true
+  if (/[0-9a-f]{8}-?[0-9a-f]{4}/i.test(t)) return true
+  if (/[0-9a-f]{12,}/i.test(t)) return true
+  // Mostly digits and separators, like "20251217_184501".
+  const letters = t.replace(/[^a-z]/gi, "").length
+  return t.length >= 8 && letters / t.length < 0.25
+}
+
+/** "18 Dec" in the phone's own date style. */
+export function shortDate(ms: number): string {
+  try {
+    return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" })
+  } catch {
+    const d = new Date(ms)
+    const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")
+    return `${d.getDate()} ${months[d.getMonth()]}`
+  }
+}
+
+/** A readable title for a new session: the file's own name when it reads well, else "Dance · 18 Dec". */
+export function defaultTitle(
+  fileName: string | undefined,
+  kind: "video" | "audio",
+  now: number,
+  takenTitles: string[],
+): string {
+  const name = fileName?.replace(/\.[a-z0-9]+$/i, "").trim()
+  if (name && !looksLikeFileName(name)) return name
+  const base = `${kind === "audio" ? "Song" : "Dance"} · ${shortDate(now)}`
+  if (!takenTitles.includes(base)) return base
+  let n = 2
+  while (takenTitles.includes(`${base} (${n})`)) n++
+  return `${base} (${n})`
+}
+
+/** The name shown for a session; older sessions saved under a raw file name get a dated one. */
+export function displayTitle(
+  s: Pick<Session, "title" | "isSample" | "kind" | "createdAt">,
+): string {
+  if (s.isSample) return "Sample dance"
+  if (!looksLikeFileName(s.title)) return s.title
+  return `${s.kind === "audio" ? "Song" : "Dance"} · ${shortDate(s.createdAt)}`
+}
+
+export function renameSession(id: string, title: string): Session | undefined {
+  const clean = title.trim().slice(0, 60)
+  if (!clean) return getSession(id)
+  return updateSession(id, { title: clean })
+}
+
+/** Names for a list of sessions; two that would read the same get (2), (3) in the order they were added. */
+export function displayTitles(list: Session[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  const seen: Record<string, number> = {}
+  for (const s of [...list].sort((a, b) => a.createdAt - b.createdAt)) {
+    const name = displayTitle(s)
+    seen[name] = (seen[name] ?? 0) + 1
+    out[s.id] = seen[name] > 1 ? `${name} (${seen[name]})` : name
+  }
+  return out
+}

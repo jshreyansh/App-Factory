@@ -1,7 +1,8 @@
 /* eslint-disable react-native/no-color-literals, react-native/no-inline-styles -- video cards use a few fixed accents alongside @app-factory/ui */
-import { FC, useCallback, useState } from "react"
-import { ActivityIndicator, Alert, StyleSheet, View } from "react-native"
-import { useVideoPlayer } from "expo-video"
+import { FC, useCallback, useEffect, useState } from "react"
+import { ActivityIndicator, Alert, Image, StyleSheet, View } from "react-native"
+import { LinearGradient } from "expo-linear-gradient"
+import { useVideoPlayer, VideoView } from "expo-video"
 import { track } from "@app-factory/telemetry"
 import { Icon, PressableScale, Screen, Text } from "@app-factory/ui"
 import { useFocusEffect } from "@react-navigation/native"
@@ -16,10 +17,14 @@ import {
   type PickedVideo,
 } from "@/dance/pickVideo"
 import {
+  defaultTitle,
   deleteSession,
+  displayTitle,
+  displayTitles,
   listSessions,
   makeSession,
   newId,
+  renameSession,
   saveSession,
   storeReferenceVideo,
   storeSessionFile,
@@ -75,8 +80,12 @@ export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
       id,
       title: isSample
         ? "Sample beat"
-        : video.name?.replace(/\.[a-z0-9]+$/i, "") ||
-          (video.kind === "audio" ? "Song" : "Practice"),
+        : defaultTitle(
+            video.name,
+            video.kind ?? "video",
+            Date.now(),
+            listSessions().map((x) => x.title),
+          ),
       videoUri: uri,
       duration,
       isSample,
@@ -167,6 +176,36 @@ export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
     }
   }
 
+  function rename(s: Session) {
+    Alert.prompt(
+      "Rename",
+      undefined,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Save",
+          onPress: (value?: string) => {
+            if (!value?.trim()) return
+            renameSession(s.id, value)
+            setSessions(listSessions())
+            track("session_renamed")
+          },
+        },
+      ],
+      "plain-text",
+      displayTitle(s),
+    )
+  }
+
+  /** Long press on a dance, or its ⋯ button: rename or delete. */
+  function menu(s: Session) {
+    Alert.alert(displayTitle(s), undefined, [
+      { text: "Rename", onPress: () => rename(s) },
+      { text: "Delete", style: "destructive", onPress: () => remove(s) },
+      { text: "Cancel", style: "cancel" },
+    ])
+  }
+
   function remove(s: Session) {
     Alert.alert("Delete this session?", "Its video and takes are removed from this phone.", [
       { text: "Cancel", style: "cancel" },
@@ -181,6 +220,45 @@ export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
     ])
   }
 
+  const names = displayTitles(sessions)
+  const latest = sessions[0]
+  const earlier = sessions.slice(1)
+  const live = (s: Session) => sessions.indexOf(s) < LIVE_FRAMES
+
+  const metaOf = (s: Session) => {
+    const steps = stepsFromBoundaries(s.boundaries, s.duration)
+    return [
+      s.boundaries.length ? `${steps.length} steps` : null,
+      s.beat ? `${Math.round(s.beat.bpm)} BPM` : null,
+      s.takes.length ? `${s.takes.length} take${s.takes.length > 1 ? "s" : ""}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ")
+  }
+
+  const openSession = (s: Session) => navigation.navigate("Practice", { sessionId: s.id })
+
+  const songTile = canPickMusic ? (
+    <Tile
+      icon="music"
+      title="Song"
+      sub="MP3 or M4A"
+      onPress={pickMusic}
+      disabled={busy}
+      testID="home-pick-music"
+    />
+  ) : null
+  const sampleTile = (
+    <Tile
+      icon="play"
+      title="Sample"
+      sub="32s, in steps"
+      onPress={sample}
+      disabled={busy}
+      testID="home-sample"
+    />
+  )
+
   return (
     <View style={styles.root}>
       <Screen
@@ -188,9 +266,7 @@ export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
         header={
           <View style={styles.header}>
             <View style={styles.brandRow}>
-              <View style={styles.logo}>
-                <Icon name="mirror" size={16} color="#fff" />
-              </View>
+              <Image source={APP_ICON} style={styles.logo} />
               <Text style={styles.brand}>{factoryConfig.displayName}</Text>
             </View>
             <PressableScale
@@ -206,123 +282,127 @@ export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
         }
       >
         <View style={styles.body}>
-          <View style={styles.hero}>
-            <Text style={styles.heroTitle}>Learn any dance,{"\n"}step by step.</Text>
-            <Text style={styles.heroSub}>
-              Mirror it, slow it down, loop the hard part and record yourself beside it. Everything
-              stays on your phone.
-            </Text>
-          </View>
-
-          <PressableScale onPress={pick} disabled={busy} testID="home-pick">
-            <View style={styles.pick}>
-              <View style={styles.pickIcon}>
-                <Icon name="film" size={24} color="#fff" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.pickTitle}>Upload a dance video</Text>
-                <Text style={styles.pickSub}>From your photo library</Text>
-              </View>
-              <Icon name="chevron-right" size={20} color="#fff" />
-            </View>
-          </PressableScale>
-
-          {canPickMusic ? (
-            <PressableScale onPress={pickMusic} disabled={busy} testID="home-pick-music">
-              <View style={styles.sample}>
-                <View style={styles.sampleIcon}>
-                  <Icon name="music" size={16} color="#fff" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.cardTitle}>Practise to a song</Text>
-                  <Text style={styles.cardSub}>MP3, M4A or WAV from Files. Loop any part.</Text>
-                </View>
-                <Icon name="chevron-right" size={18} color="rgba(255,255,255,0.5)" />
-              </View>
-            </PressableScale>
-          ) : null}
-
-          <PressableScale onPress={sample} disabled={busy} testID="home-sample">
-            <View style={styles.sample}>
-              <View style={styles.sampleIcon}>
-                <Icon name="play" size={16} color="#fff" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.cardTitle}>Try the sample</Text>
-                <Text style={styles.cardSub}>32 seconds at 120 BPM, already split into steps</Text>
-              </View>
-            </View>
-          </PressableScale>
-
-          <View style={{ gap: 12 }}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.section}>Your dances</Text>
-              {!unlocked && sessions.length > 0 ? (
-                <PressableScale
-                  onPress={() => {
-                    track("paywall_shown", { reason: "home_badge" })
-                    navigation.navigate("Paywall")
-                  }}
-                  testID="home-unlock"
-                >
-                  <View style={styles.unlockPill}>
-                    <Icon name="crown" size={13} color={RED} />
-                    <Text style={styles.unlockText}>Unlock all</Text>
+          {latest ? (
+            <>
+              <Text style={styles.kicker}>Pick up where you left off</Text>
+              <PressableScale
+                onPress={() => openSession(latest)}
+                onLongPress={() => menu(latest)}
+                testID={`session-${latest.id}`}
+              >
+                <View style={styles.hero}>
+                  <Frame session={latest} live />
+                  <LinearGradient
+                    colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.55)", "rgba(0,0,0,0.92)"]}
+                    locations={[0.3, 0.65, 1]}
+                    style={StyleSheet.absoluteFill}
+                    pointerEvents="none"
+                  />
+                  <MoreButton onPress={() => menu(latest)} style={styles.heroMore} />
+                  <View style={styles.heroDuration}>
+                    <Text style={styles.badgeText}>{formatTime(latest.duration)}</Text>
                   </View>
-                </PressableScale>
-              ) : null}
-            </View>
-            {sessions.length === 0 ? (
-              <View style={styles.empty}>
-                <Icon name="film" size={26} color="rgba(255,255,255,0.35)" />
-                <Text style={[styles.cardSub, { textAlign: "center" }]}>
-                  Your dance videos show up here. Upload one or try the sample to start.
+                  <View style={styles.heroFoot}>
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Text style={styles.heroTitle} numberOfLines={1}>
+                        {names[latest.id]}
+                      </Text>
+                      <Text style={styles.heroMeta} numberOfLines={1}>
+                        {metaOf(latest) || "Tap to practise"}
+                      </Text>
+                    </View>
+                    <View style={styles.playBtn}>
+                      <Icon name="play" size={20} color="#fff" />
+                    </View>
+                  </View>
+                </View>
+              </PressableScale>
+
+              <View style={styles.tiles}>
+                <Tile
+                  icon="film"
+                  title="Video"
+                  sub="From Photos"
+                  primary
+                  onPress={pick}
+                  disabled={busy}
+                  testID="home-pick"
+                />
+                {songTile}
+                {sampleTile}
+              </View>
+            </>
+          ) : (
+            <>
+              <View style={styles.intro}>
+                <Text style={styles.introTitle}>Learn any dance,{"\n"}step by step.</Text>
+                <Text style={styles.introSub}>
+                  Mirror it, slow it down, loop the hard part and record yourself beside it.
+                  Everything stays on your phone.
                 </Text>
               </View>
-            ) : (
-              sessions.map((s) => {
-                const steps = stepsFromBoundaries(s.boundaries, s.duration)
-                const meta = [
-                  s.boundaries.length ? `${steps.length} steps` : null,
-                  s.beat ? `${s.beat.bpm} BPM` : null,
-                  s.loops.length ? `${s.loops.length} loop${s.loops.length > 1 ? "s" : ""}` : null,
-                  s.takes.length ? `${s.takes.length} take${s.takes.length > 1 ? "s" : ""}` : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
-                return (
+              <PressableScale onPress={pick} disabled={busy} testID="home-pick">
+                <View style={styles.pick}>
+                  <View style={styles.pickIcon}>
+                    <Icon name="film" size={24} color="#fff" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.pickTitle}>Upload a dance video</Text>
+                    <Text style={styles.pickSub}>From your photo library</Text>
+                  </View>
+                  <Icon name="chevron-right" size={20} color="#fff" />
+                </View>
+              </PressableScale>
+              <View style={styles.tiles}>
+                {songTile}
+                {sampleTile}
+              </View>
+            </>
+          )}
+
+          {earlier.length ? (
+            <View style={{ gap: 12 }}>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.section}>Your dances</Text>
+                <Text style={styles.count}>{sessions.length}</Text>
+              </View>
+              <View style={styles.grid}>
+                {earlier.map((s) => (
                   <PressableScale
                     key={s.id}
-                    onPress={() => navigation.navigate("Practice", { sessionId: s.id })}
-                    onLongPress={() => remove(s)}
+                    onPress={() => openSession(s)}
+                    onLongPress={() => menu(s)}
+                    style={styles.cell}
                     testID={`session-${s.id}`}
                   >
-                    <View style={styles.session}>
-                      <View style={styles.thumb}>
-                        <Icon name={s.kind === "audio" ? "music" : "play"} size={18} color="#fff" />
-                        <View style={styles.thumbBadge}>
-                          <Text style={styles.thumbBadgeText}>{formatTime(s.duration)}</Text>
+                    <View style={{ gap: 8 }}>
+                      <View style={styles.cellFrame}>
+                        <Frame session={s} live={live(s)} />
+                        <MoreButton onPress={() => menu(s)} style={styles.cellMore} small />
+                        {s.takes.length ? (
+                          <View style={styles.takesBadge}>
+                            <Icon name="record" size={10} color="#fff" />
+                            <Text style={styles.badgeText}>{s.takes.length}</Text>
+                          </View>
+                        ) : null}
+                        <View style={styles.cellDuration}>
+                          <Text style={styles.badgeText}>{formatTime(s.duration)}</Text>
                         </View>
                       </View>
-                      <View style={{ flex: 1, gap: 3 }}>
-                        <Text style={styles.cardTitle} numberOfLines={1}>
-                          {s.isSample ? "Sample dance" : s.title}
+                      <View style={{ gap: 2, paddingHorizontal: 2 }}>
+                        <Text style={styles.cellTitle} numberOfLines={1}>
+                          {names[s.id]}
                         </Text>
-                        <Text style={styles.cardSub} numberOfLines={1}>
-                          {meta || "Tap to practise"}
+                        <Text style={styles.cellMeta} numberOfLines={1}>
+                          {metaOf(s) || "Not practised yet"}
                         </Text>
                       </View>
-                      <PressableScale onPress={() => remove(s)} accessibilityLabel="Delete session">
-                        <View style={styles.trash}>
-                          <Icon name="trash" size={16} color="rgba(255,255,255,0.55)" />
-                        </View>
-                      </PressableScale>
                     </View>
                   </PressableScale>
-                )
-              })
-            )}
-          </View>
+                ))}
+              </View>
+            </View>
+          ) : null}
         </View>
       </Screen>
       {busy ? (
@@ -341,21 +421,148 @@ export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
   )
 }
 
+const APP_ICON = require("@assets/images/app-icon-ios.png")
+/** Dances past this many show an icon instead of a live frame, to keep the screen light. */
+const LIVE_FRAMES = 12
+
+/** The dance's picture: a still frame of the video, the song's cover, or a red gradient. */
+function Frame({ session: s, live }: { session: Session; live: boolean }) {
+  if (s.kind === "audio") {
+    return s.posterUri ? (
+      <Image source={{ uri: s.posterUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+    ) : (
+      <LinearGradient
+        colors={["#5a0014", "#1a0509"]}
+        style={[StyleSheet.absoluteFill, styles.center]}
+      >
+        <Icon name="music" size={28} color="rgba(255,255,255,0.8)" />
+      </LinearGradient>
+    )
+  }
+  return (
+    <View style={[StyleSheet.absoluteFill, styles.center, styles.frameBg]}>
+      <Icon name="film" size={24} color="rgba(255,255,255,0.3)" />
+      {live ? <StillFrame uri={s.videoUri} duration={s.duration} /> : null}
+    </View>
+  )
+}
+
+/** A paused, muted player showing one frame a little way into the video. It never plays. */
+function StillFrame({ uri, duration }: { uri: string; duration: number }) {
+  const player = useVideoPlayer(uri, (p) => {
+    p.muted = true
+    p.loop = false
+  })
+  useEffect(() => {
+    const at = Math.max(0, Math.min(1.5, duration / 4))
+    const seek = () => {
+      try {
+        player.currentTime = at
+      } catch {
+        // The frame at zero is fine too.
+      }
+    }
+    if (player.status === "readyToPlay") seek()
+    const sub = player.addListener("statusChange", ({ status }) => {
+      if (status === "readyToPlay") seek()
+    })
+    return () => sub.remove()
+  }, [player, duration])
+  return (
+    <VideoView
+      player={player}
+      style={StyleSheet.absoluteFill}
+      contentFit="cover"
+      nativeControls={false}
+      allowsPictureInPicture={false}
+      pointerEvents="none"
+    />
+  )
+}
+
+function MoreButton({
+  onPress,
+  style,
+  small,
+}: {
+  onPress: () => void
+  style: object
+  small?: boolean
+}) {
+  return (
+    <PressableScale onPress={onPress} accessibilityLabel="Rename or delete" style={style}>
+      <View style={[styles.more, small && styles.moreSmall]}>
+        <Icon name="more" size={small ? 14 : 18} color="#fff" />
+      </View>
+    </PressableScale>
+  )
+}
+
+function Tile({
+  icon,
+  title,
+  sub,
+  primary,
+  onPress,
+  disabled,
+  testID,
+}: {
+  icon: "film" | "music" | "play"
+  title: string
+  sub: string
+  primary?: boolean
+  onPress: () => void
+  disabled?: boolean
+  testID: string
+}) {
+  return (
+    <PressableScale onPress={onPress} disabled={disabled} testID={testID} style={{ flex: 1 }}>
+      <View style={[styles.tile, primary && styles.tilePrimary]}>
+        <View style={[styles.tileIcon, primary && styles.tileIconPrimary]}>
+          <Icon name={icon} size={18} color="#fff" />
+        </View>
+        <View style={{ gap: 1 }}>
+          <Text style={styles.tileTitle}>{title}</Text>
+          <Text style={[styles.tileSub, primary && styles.tileSubPrimary]} numberOfLines={1}>
+            {sub}
+          </Text>
+        </View>
+      </View>
+    </PressableScale>
+  )
+}
+
 const RED = "#E1002D"
 
 const styles = StyleSheet.create({
-  body: { gap: 18, paddingTop: 8 },
+  badgeText: { color: "#fff", fontSize: 11, fontWeight: "700" },
+  body: { gap: 16, paddingBottom: 24, paddingTop: 4 },
   brand: { color: "#fff", fontSize: 20, fontWeight: "800", letterSpacing: -0.3 },
   brandRow: { alignItems: "center", flexDirection: "row", gap: 10 },
-  cardSub: { color: "rgba(255,255,255,0.6)", fontSize: 13 },
-  cardTitle: { color: "#fff", fontSize: 16, fontWeight: "700" },
-  empty: {
-    alignItems: "center",
+  cell: { width: "48%" },
+  cellDuration: {
+    backgroundColor: "rgba(0,0,0,0.65)",
+    borderRadius: 6,
+    bottom: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    position: "absolute",
+    right: 8,
+    zIndex: 2,
+  },
+  cellFrame: {
+    aspectRatio: 3 / 4,
     backgroundColor: "#141416",
     borderRadius: 18,
-    gap: 10,
-    padding: 24,
+    overflow: "hidden",
   },
+  cellMeta: { color: "rgba(255,255,255,0.55)", fontSize: 12 },
+  cellMore: { position: "absolute", right: 6, top: 6, zIndex: 2 },
+  cellTitle: { color: "#fff", fontSize: 15, fontWeight: "700" },
+  center: { alignItems: "center", justifyContent: "center" },
+  count: { color: "rgba(255,255,255,0.45)", fontSize: 15, fontWeight: "700" },
+  frameBg: { backgroundColor: "#1a1a1d" },
+  grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 18 },
   header: {
     alignItems: "center",
     flexDirection: "row",
@@ -363,15 +570,36 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 20,
   },
-  hero: { gap: 10, paddingVertical: 6 },
-  heroSub: { color: "rgba(255,255,255,0.65)", fontSize: 15, lineHeight: 21 },
-  heroTitle: {
-    color: "#fff",
-    fontSize: 34,
-    fontWeight: "800",
-    letterSpacing: -0.8,
-    lineHeight: 40,
+  hero: {
+    backgroundColor: "#141416",
+    borderRadius: 26,
+    height: 300,
+    overflow: "hidden",
   },
+  heroDuration: {
+    backgroundColor: "rgba(0,0,0,0.6)",
+    borderRadius: 8,
+    left: 14,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    position: "absolute",
+    top: 14,
+    zIndex: 2,
+  },
+  heroFoot: {
+    alignItems: "flex-end",
+    bottom: 0,
+    flexDirection: "row",
+    gap: 12,
+    left: 0,
+    padding: 18,
+    position: "absolute",
+    right: 0,
+    zIndex: 2,
+  },
+  heroMeta: { color: "rgba(255,255,255,0.75)", fontSize: 14 },
+  heroMore: { position: "absolute", right: 12, top: 12, zIndex: 2 },
+  heroTitle: { color: "#fff", fontSize: 24, fontWeight: "800", letterSpacing: -0.4 },
   iconBtn: {
     alignItems: "center",
     backgroundColor: "#1c1c1f",
@@ -379,6 +607,22 @@ const styles = StyleSheet.create({
     height: 40,
     justifyContent: "center",
     width: 40,
+  },
+  intro: { gap: 10, paddingVertical: 6 },
+  introSub: { color: "rgba(255,255,255,0.65)", fontSize: 15, lineHeight: 21 },
+  introTitle: {
+    color: "#fff",
+    fontSize: 34,
+    fontWeight: "800",
+    letterSpacing: -0.8,
+    lineHeight: 40,
+  },
+  kicker: {
+    color: "rgba(255,255,255,0.5)",
+    fontSize: 13,
+    fontWeight: "700",
+    letterSpacing: 0.4,
+    textTransform: "uppercase",
   },
   loading: {
     ...StyleSheet.absoluteFillObject,
@@ -398,13 +642,21 @@ const styles = StyleSheet.create({
   loadingSub: { color: "#9a9aa2", fontSize: 14, lineHeight: 20, textAlign: "center" },
   loadingTitle: { color: "#fff", fontSize: 17, fontWeight: "700", marginTop: 6 },
   logo: {
-    alignItems: "center",
-    backgroundColor: RED,
+    borderColor: "rgba(255,255,255,0.14)",
     borderRadius: 9,
-    height: 30,
-    justifyContent: "center",
-    width: 30,
+    borderWidth: StyleSheet.hairlineWidth,
+    height: 32,
+    width: 32,
   },
+  more: {
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.5)",
+    borderRadius: 18,
+    height: 36,
+    justifyContent: "center",
+    width: 36,
+  },
+  moreSmall: { borderRadius: 14, height: 28, width: 28 },
   pick: {
     alignItems: "center",
     backgroundColor: RED,
@@ -423,65 +675,49 @@ const styles = StyleSheet.create({
   },
   pickSub: { color: "rgba(255,255,255,0.85)", fontSize: 13 },
   pickTitle: { color: "#fff", fontSize: 18, fontWeight: "800" },
-  root: { backgroundColor: "#000", flex: 1 },
-  sample: {
+  playBtn: {
     alignItems: "center",
+    backgroundColor: RED,
+    borderRadius: 26,
+    height: 52,
+    justifyContent: "center",
+    paddingLeft: 3,
+    width: 52,
+  },
+  root: { backgroundColor: "#000", flex: 1 },
+  section: { color: "#fff", fontSize: 20, fontWeight: "800" },
+  sectionHeader: { alignItems: "baseline", flexDirection: "row", gap: 8, marginTop: 10 },
+  takesBadge: {
+    alignItems: "center",
+    backgroundColor: RED,
+    borderRadius: 8,
+    flexDirection: "row",
+    gap: 4,
+    left: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    position: "absolute",
+    top: 8,
+    zIndex: 2,
+  },
+  tile: {
     backgroundColor: "#141416",
     borderRadius: 18,
-    flexDirection: "row",
     gap: 12,
     padding: 14,
   },
-  sampleIcon: {
+  tileIcon: {
     alignItems: "center",
     backgroundColor: "#26262a",
-    borderRadius: 18,
-    height: 36,
+    borderRadius: 17,
+    height: 34,
     justifyContent: "center",
-    width: 36,
+    width: 34,
   },
-  section: { color: "#fff", fontSize: 18, fontWeight: "800" },
-  sectionHeader: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 8,
-  },
-  session: {
-    alignItems: "center",
-    backgroundColor: "#141416",
-    borderRadius: 18,
-    flexDirection: "row",
-    gap: 12,
-    padding: 10,
-  },
-  thumb: {
-    alignItems: "center",
-    backgroundColor: "#26262a",
-    borderRadius: 12,
-    height: 64,
-    justifyContent: "center",
-    width: 64,
-  },
-  thumbBadge: {
-    backgroundColor: "rgba(0,0,0,0.7)",
-    borderRadius: 6,
-    bottom: 4,
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-    position: "absolute",
-    right: 4,
-  },
-  thumbBadgeText: { color: "#fff", fontSize: 10, fontWeight: "700" },
-  trash: { padding: 8 },
-  unlockPill: {
-    alignItems: "center",
-    backgroundColor: "rgba(225,0,45,0.15)",
-    borderRadius: 999,
-    flexDirection: "row",
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  unlockText: { color: "#ff4d6d", fontSize: 12, fontWeight: "700" },
+  tileIconPrimary: { backgroundColor: "rgba(255,255,255,0.2)" },
+  tilePrimary: { backgroundColor: RED },
+  tileSub: { color: "rgba(255,255,255,0.55)", fontSize: 12 },
+  tileSubPrimary: { color: "rgba(255,255,255,0.85)" },
+  tileTitle: { color: "#fff", fontSize: 15, fontWeight: "700" },
+  tiles: { flexDirection: "row", gap: 10 },
 })

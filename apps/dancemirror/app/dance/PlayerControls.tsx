@@ -134,7 +134,7 @@ export function GlassPill({
   onPress: () => void
   testID?: string
   big?: boolean
-  /** A small pill, like "Mark step 6" on the line above the strip. */
+  /** A small pill, like "Mark step" on the line above the strip. */
   small?: boolean
 }) {
   return (
