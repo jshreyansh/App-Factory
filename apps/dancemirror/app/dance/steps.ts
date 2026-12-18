@@ -121,17 +121,6 @@ export function rangeForSegment(steps: Step[], seg: Segment, slack = 0.12): Step
   return null
 }
 
-/**
- * The Next button. On one looping step it moves on; on a run of steps it adds the next one, so
- * a dancer chains 1, then 1–2, then 1–3 without touching the lane.
- */
-export function nextStepRange(range: StepRange, stepCount: number): StepRange {
-  const last = Math.max(0, stepCount - 1)
-  if (range.to > range.from) return { from: range.from, to: Math.min(last, range.to + 1) }
-  const i = Math.min(last, range.to + 1)
-  return { from: i, to: i }
-}
-
 /** The short line above the strip: "Step 3/10 · Rep 2", or "Steps 1–4/10" while chaining. */
 export function stepInfoLabel(input: {
   stepCount: number

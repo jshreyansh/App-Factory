@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   Alert,
   Animated,
+  type GestureResponderEvent,
   Platform,
   Pressable,
   ScrollView,
@@ -80,7 +81,6 @@ import {
   loopTarget,
   MIN_STEP,
   nearestBeatIndex,
-  nextStepRange,
   normalizeSegment,
   rangeForSegment,
   rangeSegment,
@@ -126,6 +126,10 @@ const C = {
 }
 
 interface Props extends AppStackScreenProps<"Practice"> {}
+
+type SkipSide = "back" | "forward"
+/** How far one double tap on an edge skips. */
+const SKIP_SECONDS = 2
 
 export const PracticeScreen: FC<Props> = function PracticeScreen({ navigation, route }) {
   useKeepAwake()
@@ -705,12 +709,7 @@ function Practice({
     const options: { text: string; style?: "cancel" | "destructive"; onPress?: () => void }[] = [
       { text: `Loop step ${i + 1}`, onPress: () => loopSteps({ from: i, to: i }) },
     ]
-    if (i > 0) {
-      options.push({
-        text: `Loop steps 1–${i + 1} together`,
-        onPress: () => loopSteps({ from: 0, to: i }),
-      })
-    }
+
     if (i > 0) {
       options.push({
         text: `Join with step ${i} (remove this mark)`,
@@ -1219,14 +1218,54 @@ function Practice({
     [],
   )
 
-  const onVideoTap = () => {
+  // Double tap the left or right edge: 2 seconds back or forward, as in a video app. More taps
+  // on the same side keep skipping while the badge shows. The middle plays or pauses.
+  const skipStreak = useRef<{ side: SkipSide; until: number; total: number } | null>(null)
+  const [skipBadge, setSkipBadge] = useState<{ side: SkipSide; total: number } | null>(null)
+  const skipTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const skip = (side: SkipSide) => {
     const now = Date.now()
+    const streak = skipStreak.current
+    const total =
+      streak && streak.side === side && now < streak.until
+        ? streak.total + SKIP_SECONDS
+        : SKIP_SECONDS
+    skipStreak.current = { side, until: now + 700, total }
+    seek(player.currentTime + (side === "back" ? -SKIP_SECONDS : SKIP_SECONDS))
+    setSkipBadge({ side, total })
+    if (skipTimer.current) clearTimeout(skipTimer.current)
+    skipTimer.current = setTimeout(() => setSkipBadge(null), 700)
+    haptics.select?.()
+    track("video_skip", { side })
+  }
+  useEffect(
+    () => () => {
+      if (skipTimer.current) clearTimeout(skipTimer.current)
+    },
+    [],
+  )
+
+  const onVideoTap = (e: GestureResponderEvent) => {
+    const now = Date.now()
+    const x = e.nativeEvent.locationX
+    const side: SkipSide | "middle" =
+      x < width * 0.3 ? "back" : x > width * 0.7 ? "forward" : "middle"
+    const streak = skipStreak.current
+    if (side !== "middle" && streak && streak.side === side && now < streak.until) {
+      lastTap.current = 0
+      if (tapTimer.current) clearTimeout(tapTimer.current)
+      tapTimer.current = null
+      skip(side)
+      return
+    }
     if (now - lastTap.current < 280) {
       lastTap.current = 0
       if (tapTimer.current) clearTimeout(tapTimer.current)
       tapTimer.current = null
-      togglePlay()
-      haptics.select?.()
+      if (side === "middle") {
+        togglePlay()
+        haptics.select?.()
+      } else skip(side)
       return
     }
     lastTap.current = now
@@ -1276,14 +1315,6 @@ function Practice({
   const nextStep = () => {
     if (!hasSteps) {
       seek(player.currentTime + 5)
-      return
-    }
-    if (range && !abLoop && range.to > range.from) {
-      const next = nextStepRange(range, steps.length)
-      setRange(next)
-      setLooping(true)
-      haptics.select?.()
-      track("steps_chained", { from: next.from + 1, to: next.to + 1 })
       return
     }
     goToStep(Math.min(steps.length - 1, stepNow + 1))
@@ -1562,6 +1593,19 @@ function Practice({
             </View>
           </Reanimated.View>
 
+          {skipBadge ? (
+            <View
+              style={[
+                styles.skipBadge,
+                skipBadge.side === "back" ? styles.skipBadgeLeft : styles.skipBadgeRight,
+              ]}
+              pointerEvents="none"
+              testID="skip-badge"
+            >
+              <Icon name={skipBadge.side === "back" ? "undo" : "redo"} size={22} color="#fff" />
+              <Text style={styles.skipBadgeText}>{skipBadge.total}s</Text>
+            </View>
+          ) : null}
           {restCount !== null && restCount > 0 ? (
             <View
               style={[StyleSheet.absoluteFill, styles.center, styles.restLayer]}
@@ -1711,98 +1755,95 @@ function Practice({
 
                   {/* One glass strip: the scrubber, then the step lane and record. */}
                   <Glass radius={24} style={styles.strip}>
-                    <View style={styles.stripMain}>
-                      <View style={styles.stripRow}>
-                        <PressableScale
-                          onPress={replayStep}
-                          accessibilityLabel={hasSteps ? "Replay step" : "Back 5 seconds"}
-                          testID="replay-step"
-                        >
-                          <View style={styles.scrubberBtn}>
-                            <Icon name={hasSteps ? "prev-step" : "undo"} size={18} color="#fff" />
-                          </View>
-                        </PressableScale>
-                        <PressableScale
-                          onPress={togglePlay}
-                          accessibilityLabel={playing ? "Pause" : "Play"}
-                          testID="scrubber-play"
-                        >
-                          <View style={styles.scrubberBtn}>
-                            <Icon name={playing ? "pause" : "play"} size={22} color="#fff" />
-                          </View>
-                        </PressableScale>
-                        <PressableScale
-                          onPress={nextStep}
-                          accessibilityLabel={hasSteps ? "Next step" : "Forward 5 seconds"}
-                          testID="next-step"
-                        >
-                          <View style={styles.scrubberBtn}>
-                            <Icon name={hasSteps ? "next-step" : "redo"} size={18} color="#fff" />
-                          </View>
-                        </PressableScale>
-                        <Timeline
-                          compact
-                          duration={duration}
-                          clock={clock}
-                          steps={steps}
-                          boundaries={boundaries}
-                          selected={abLoop ? null : range}
-                          abLoop={abLoop}
-                          trimMode={false}
-                          trim={trim}
-                          hasTrim={hasTrim}
-                          beats={showBeats && session.beat ? session.beat.beats : undefined}
-                          onSeek={seek}
-                          onScrubStart={onScrubStart}
-                          onScrubEnd={onScrubEnd}
-                          onBoundariesChange={(b) => {
-                            setBoundaries(b)
-                            persist({ boundaries: b, stepsFrom: "manual" })
-                          }}
-                          onAbLoopChange={(nextAb) => {
-                            setAbLoop(nextAb)
-                            setActiveLoopId(null)
-                          }}
-                          onTrimChange={onTrimChange}
-                          onBoundaryTap={onBoundaryTap}
-                        />
-                        <ClockTime clock={clock} duration={duration} />
-                      </View>
-                      <View style={styles.stripRow}>
-                        {hasSteps ? (
-                          <StepLane
-                            bare
-                            steps={steps}
-                            currentStep={stepNow}
-                            range={abLoop ? null : range}
-                            onTap={tapLaneStep}
-                            onLoop={loopSteps}
-                            onHold={stepMenu}
-                          />
-                        ) : (
-                          <View style={styles.stripHintRow}>
-                            {stepsBusy ? <ActivityIndicator color="#fff" size="small" /> : null}
-                            <Text style={styles.stripHint} numberOfLines={2} testID="steps-hint">
-                              {stepsBusy
-                                ? "Reading the moves and the beat to find the steps…"
-                                : canAnalyze
-                                  ? "Tap Analyze steps, or Mark step as the video plays"
-                                  : "Mark steps as you go, then tap one here to loop it"}
-                            </Text>
-                          </View>
-                        )}
-                      </View>
+                    <View style={styles.stripRow}>
+                      <PressableScale
+                        onPress={replayStep}
+                        accessibilityLabel={hasSteps ? "Replay step" : "Back 5 seconds"}
+                        testID="replay-step"
+                      >
+                        <View style={styles.scrubberBtn}>
+                          <Icon name={hasSteps ? "prev-step" : "undo"} size={18} color="#fff" />
+                        </View>
+                      </PressableScale>
+                      <PressableScale
+                        onPress={togglePlay}
+                        accessibilityLabel={playing ? "Pause" : "Play"}
+                        testID="scrubber-play"
+                      >
+                        <View style={styles.scrubberBtn}>
+                          <Icon name={playing ? "pause" : "play"} size={22} color="#fff" />
+                        </View>
+                      </PressableScale>
+                      <PressableScale
+                        onPress={nextStep}
+                        accessibilityLabel={hasSteps ? "Next step" : "Forward 5 seconds"}
+                        testID="next-step"
+                      >
+                        <View style={styles.scrubberBtn}>
+                          <Icon name={hasSteps ? "next-step" : "redo"} size={18} color="#fff" />
+                        </View>
+                      </PressableScale>
+                      <Timeline
+                        compact
+                        duration={duration}
+                        clock={clock}
+                        steps={steps}
+                        boundaries={boundaries}
+                        selected={abLoop ? null : range}
+                        abLoop={abLoop}
+                        trimMode={false}
+                        trim={trim}
+                        hasTrim={hasTrim}
+                        beats={showBeats && session.beat ? session.beat.beats : undefined}
+                        onSeek={seek}
+                        onScrubStart={onScrubStart}
+                        onScrubEnd={onScrubEnd}
+                        onBoundariesChange={(b) => {
+                          setBoundaries(b)
+                          persist({ boundaries: b, stepsFrom: "manual" })
+                        }}
+                        onAbLoopChange={(nextAb) => {
+                          setAbLoop(nextAb)
+                          setActiveLoopId(null)
+                        }}
+                        onTrimChange={onTrimChange}
+                        onBoundaryTap={onBoundaryTap}
+                      />
+                      <ClockTime clock={clock} duration={duration} />
                     </View>
-                    <View style={styles.stripDivider} />
-                    <PressableScale
-                      onPress={openReady}
-                      testID="record"
-                      accessibilityLabel="Record and compare"
-                    >
-                      <View style={styles.recordRingSmall}>
-                        <View style={styles.recordCoreSmall} />
-                      </View>
-                    </PressableScale>
+                    <View style={styles.stripRow}>
+                      {hasSteps ? (
+                        <StepLane
+                          bare
+                          steps={steps}
+                          currentStep={stepNow}
+                          range={abLoop ? null : range}
+                          onTap={tapLaneStep}
+                          onLoop={loopSteps}
+                          onHold={stepMenu}
+                        />
+                      ) : (
+                        <View style={styles.stripHintRow}>
+                          {stepsBusy ? <ActivityIndicator color="#fff" size="small" /> : null}
+                          <Text style={styles.stripHint} numberOfLines={2} testID="steps-hint">
+                            {stepsBusy
+                              ? "Reading the moves and the beat to find the steps…"
+                              : canAnalyze
+                                ? "Tap Analyze steps, or Mark step as the video plays"
+                                : "Mark steps as you go, then tap one here to loop it"}
+                          </Text>
+                        </View>
+                      )}
+                      <PressableScale
+                        onPress={openReady}
+                        testID="record"
+                        accessibilityLabel="Record and compare"
+                      >
+                        <View style={styles.recordRingSmall}>
+                          <View style={styles.recordCoreSmall} />
+                        </View>
+                      </PressableScale>
+                    </View>
                   </Glass>
                 </Reanimated.View>
               </>
@@ -2767,15 +2808,15 @@ const styles = StyleSheet.create({
   },
   recPillDot: { backgroundColor: "#FF3B30", borderRadius: 6, height: 12, width: 12 },
   recPillText: { color: "#fff", fontSize: 14, fontVariant: ["tabular-nums"], fontWeight: "800" },
-  recordCoreSmall: { backgroundColor: C.red, borderRadius: 20, height: 40, width: 40 },
+  recordCoreSmall: { backgroundColor: C.red, borderRadius: 17, height: 34, width: 34 },
   recordRingSmall: {
     alignItems: "center",
     borderColor: "#FFFFFF",
-    borderRadius: 27,
+    borderRadius: 23,
     borderWidth: 3,
-    height: 54,
+    height: 46,
     justifyContent: "center",
-    width: 54,
+    width: 46,
   },
   restLayer: { zIndex: 4 },
   roundBtn: {
@@ -2832,6 +2873,22 @@ const styles = StyleSheet.create({
   },
   sideBadgeText: { color: "#FFFFFF", fontSize: 18, fontWeight: "900" },
   sideFrame: { borderRadius: 8 },
+  skipBadge: {
+    alignItems: "center",
+    backgroundColor: "rgba(255,255,255,0.16)",
+    borderRadius: 60,
+    gap: 4,
+    height: 120,
+    justifyContent: "center",
+    marginTop: -60,
+    position: "absolute",
+    top: "50%",
+    width: 120,
+    zIndex: 4,
+  },
+  skipBadgeLeft: { left: 24 },
+  skipBadgeRight: { right: 24 },
+  skipBadgeText: { color: "#fff", fontSize: 15, fontVariant: ["tabular-nums"], fontWeight: "700" },
   stopBtn: {
     alignItems: "center",
     backgroundColor: "rgba(255,255,255,0.2)",
@@ -2844,18 +2901,9 @@ const styles = StyleSheet.create({
   },
   stopSquare: { backgroundColor: "#fff", borderRadius: 4, height: 24, width: 24 },
   stopWrap: { alignSelf: "center", position: "absolute", zIndex: 5 },
-  strip: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 8,
-    paddingLeft: 6,
-    paddingRight: 10,
-    paddingVertical: 6,
-  },
-  stripDivider: { alignSelf: "stretch", backgroundColor: "rgba(255,255,255,0.18)", width: 1 },
+  strip: { gap: 2, paddingHorizontal: 6, paddingVertical: 6 },
   stripHint: { color: "rgba(255,255,255,0.7)", flex: 1, fontSize: 13, paddingHorizontal: 8 },
   stripHintRow: { alignItems: "center", flex: 1, flexDirection: "row", paddingLeft: 6 },
-  stripMain: { flex: 1, gap: 2, minWidth: 0 },
   stripRow: { alignItems: "center", flexDirection: "row", gap: 4 },
   takesCount: { color: C.text, fontWeight: "800" },
   topBar: { alignItems: "center", flexDirection: "row", gap: 2, paddingHorizontal: 4 },

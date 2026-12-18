@@ -6,7 +6,6 @@ import {
   formatTime,
   loopTarget,
   moveBoundary,
-  nextStepRange,
   rangeForSegment,
   stepInfoLabel,
   normalizeSegment,
@@ -240,13 +239,6 @@ describe("learning flow helpers", () => {
     expect(rangeForSegment(steps, { start: 0, end: 8 })).toEqual({ from: 0, to: 3 })
     expect(rangeForSegment(steps, { start: 2.5, end: 4 })).toBeNull()
     expect(rangeForSegment(steps, { start: 2, end: 5 })).toBeNull()
-  })
-
-  it("Next moves one step on, but grows a chain of steps", () => {
-    expect(nextStepRange({ from: 1, to: 1 }, 4)).toEqual({ from: 2, to: 2 })
-    expect(nextStepRange({ from: 0, to: 1 }, 4)).toEqual({ from: 0, to: 2 })
-    expect(nextStepRange({ from: 0, to: 3 }, 4)).toEqual({ from: 0, to: 3 })
-    expect(nextStepRange({ from: 3, to: 3 }, 4)).toEqual({ from: 3, to: 3 })
   })
 
   it("keeps the step line short", () => {
