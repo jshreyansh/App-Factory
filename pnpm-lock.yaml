@@ -342,6 +342,9 @@ importers:
       '@app-factory/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@app-factory/movement-engine':
+        specifier: workspace:*
+        version: link:../../packages/movement-engine
       '@app-factory/paywall':
         specifier: workspace:*
         version: link:../../packages/paywall
@@ -914,6 +917,8 @@ importers:
       react-native-url-polyfill:
         specifier: '*'
         version: 4.0.0(react-native@0.83.2(@babel/core@7.29.20)(@types/react@19.2.18)(react@19.2.0))
+
+  packages/movement-engine: {}
 
   packages/paywall:
     dependencies:

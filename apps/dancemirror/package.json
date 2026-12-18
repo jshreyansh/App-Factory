@@ -32,6 +32,7 @@
   },
   "dependencies": {
     "@app-factory/auth": "workspace:*",
+    "@app-factory/movement-engine": "workspace:*",
     "@app-factory/paywall": "workspace:*",
     "@app-factory/telemetry": "workspace:*",
     "@app-factory/ui": "workspace:*",
