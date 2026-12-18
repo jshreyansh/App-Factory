@@ -108,6 +108,53 @@ export function rangeSegment(steps: Step[], range: StepRange): Segment {
 }
 
 /**
+ * The steps a stretch of video covers exactly (each end within `slack` seconds of a step edge),
+ * so a Drill or Retake of a step comes back as that step, not as a loose A–B loop.
+ */
+export function rangeForSegment(steps: Step[], seg: Segment, slack = 0.12): StepRange | null {
+  const from = steps.findIndex((s) => Math.abs(s.start - seg.start) <= slack)
+  if (from < 0) return null
+  for (let to = from; to < steps.length; to++) {
+    if (Math.abs(steps[to].end - seg.end) <= slack) return { from, to }
+    if (steps[to].end > seg.end + slack) break
+  }
+  return null
+}
+
+/**
+ * The Next button. On one looping step it moves on; on a run of steps it adds the next one, so
+ * a dancer chains 1, then 1–2, then 1–3 without touching the lane.
+ */
+export function nextStepRange(range: StepRange, stepCount: number): StepRange {
+  const last = Math.max(0, stepCount - 1)
+  if (range.to > range.from) return { from: range.from, to: Math.min(last, range.to + 1) }
+  const i = Math.min(last, range.to + 1)
+  return { from: i, to: i }
+}
+
+/** The short line above the strip: "Step 3/10 · Rep 2", or "Steps 1–4/10" while chaining. */
+export function stepInfoLabel(input: {
+  stepCount: number
+  current: number
+  range: StepRange | null
+  loopName?: string | null
+  reps?: number | null
+}): string {
+  const { stepCount, current, range, loopName, reps } = input
+  const parts: string[] = []
+  if (stepCount > 0) {
+    parts.push(
+      range && range.to > range.from
+        ? `Steps ${range.from + 1}–${range.to + 1}/${stepCount}`
+        : `Step ${current + 1}/${stepCount}`,
+    )
+  }
+  if (loopName) parts.push(loopName)
+  if (reps != null) parts.push(`Rep ${reps + 1}`)
+  return parts.join(" · ")
+}
+
+/**
  * Boundaries every `beatsPerStep` beats, anchored at beat `firstBeatIndex` of the grid and
  * continuing backwards and forwards across the whole grid.
  */

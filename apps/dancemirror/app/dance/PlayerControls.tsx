@@ -162,6 +162,7 @@ export function RailButton({
   label,
   active,
   onPress,
+  onLongPress,
   testID,
 }: {
   icon?: IconName
@@ -169,10 +170,18 @@ export function RailButton({
   label: string
   active?: boolean
   onPress: () => void
+  /** A press and hold, e.g. every speed at once. */
+  onLongPress?: () => void
   testID?: string
 }) {
   return (
-    <PressableScale onPress={onPress} testID={testID} accessibilityLabel={label}>
+    <PressableScale
+      onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={350}
+      testID={testID}
+      accessibilityLabel={label}
+    >
       <View style={[styles.railBtn, active && { backgroundColor: "rgba(225,0,45,0.85)" }]}>
         {icon ? <Icon name={icon} size={19} color="#fff" /> : null}
         {text ? (

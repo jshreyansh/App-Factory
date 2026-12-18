@@ -183,3 +183,22 @@ test("bone directions ignore size and position", () => {
   const len = Math.hypot(d.data[4], d.data[5])
   assert.ok(Math.abs(len - 1) < 1e-4)
 })
+
+test("a steady routine keeps one 8-count per step; a busy one is split into 4-counts", () => {
+  const steady: Routine = [
+    { move: "armsUp", beats: 8 },
+    { move: "kick", beats: 8 },
+    { move: "punch", beats: 8 },
+  ]
+  const len = routineLength(steady, BPM) + 0.5
+  const r = analyzeSteps({ track: synthTrack(steady), duration: len, music: synthBeats(steady, BPM) })
+  assert.ok(r.ok)
+  if (!r.ok) return
+  for (const s of moveStarts(steady, BPM).slice(1)) {
+    assert.ok(Math.abs(nearest(r.boundaries, s) - s) <= 0.26, `no cut near ${s}: ${r.boundaries.join(", ")}`)
+  }
+  // No cut in the middle of an 8-count when the move doesn't change there.
+  assert.ok(r.boundaries.length <= 3, `too many cuts: ${r.boundaries.join(", ")}`)
+  const busy = analyzeSteps({ track: synthTrack(ROUTINE), duration: DURATION, music: synthBeats(ROUTINE, BPM) })
+  assert.ok(busy.ok && busy.boundaries.length >= STARTS.length - 1)
+})

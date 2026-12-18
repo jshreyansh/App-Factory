@@ -86,6 +86,16 @@ const INTRO_KEY = "dancemirror.intro_seen.v1"
 const COUNTDOWN_KEY = "dancemirror.countdown_seconds.v1"
 const SKELETON_KEY = "dancemirror.show_skeleton.v1"
 const LIVE_SCORE_KEY = "dancemirror.live_score.v1"
+const LOOP_REST_KEY = "dancemirror.loop_rest.v1"
+
+/** A 5-6-7-8 count-in before each repeat of a looping step. On by default, remembered. */
+export function getLoopRest(): boolean {
+  return load<boolean>(LOOP_REST_KEY) !== false
+}
+
+export function setLoopRest(on: boolean): void {
+  save(LOOP_REST_KEY, on)
+}
 
 const COMPARE_SKELETON_KEY = "dancemirror.compare_skeleton.v1"
 

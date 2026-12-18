@@ -6,6 +6,9 @@ import {
   formatTime,
   loopTarget,
   moveBoundary,
+  nextStepRange,
+  rangeForSegment,
+  stepInfoLabel,
   normalizeSegment,
   rangeSegment,
   removeBoundary,
@@ -225,5 +228,36 @@ describe("review slow-mo sync", () => {
     expect(takePlaybackRate(0.5, 1)).toBe(0.5)
     // Clamps extreme ratios
     expect(takePlaybackRate(1, 0.25)).toBe(4)
+  })
+})
+
+describe("learning flow helpers", () => {
+  const steps = stepsFromBoundaries([2, 4, 6], 8)
+
+  it("maps a Drill or Retake segment back to its steps", () => {
+    expect(rangeForSegment(steps, { start: 2, end: 4 })).toEqual({ from: 1, to: 1 })
+    expect(rangeForSegment(steps, { start: 2.05, end: 6.08 })).toEqual({ from: 1, to: 2 })
+    expect(rangeForSegment(steps, { start: 0, end: 8 })).toEqual({ from: 0, to: 3 })
+    expect(rangeForSegment(steps, { start: 2.5, end: 4 })).toBeNull()
+    expect(rangeForSegment(steps, { start: 2, end: 5 })).toBeNull()
+  })
+
+  it("Next moves one step on, but grows a chain of steps", () => {
+    expect(nextStepRange({ from: 1, to: 1 }, 4)).toEqual({ from: 2, to: 2 })
+    expect(nextStepRange({ from: 0, to: 1 }, 4)).toEqual({ from: 0, to: 2 })
+    expect(nextStepRange({ from: 0, to: 3 }, 4)).toEqual({ from: 0, to: 3 })
+    expect(nextStepRange({ from: 3, to: 3 }, 4)).toEqual({ from: 3, to: 3 })
+  })
+
+  it("keeps the step line short", () => {
+    expect(
+      stepInfoLabel({ stepCount: 16, current: 13, range: { from: 13, to: 13 }, reps: 2 }),
+    ).toBe("Step 14/16 · Rep 3")
+    expect(stepInfoLabel({ stepCount: 10, current: 2, range: { from: 0, to: 3 }, reps: 0 })).toBe(
+      "Steps 1–4/10 · Rep 1",
+    )
+    expect(
+      stepInfoLabel({ stepCount: 0, current: -1, range: null, loopName: "Loop", reps: 1 }),
+    ).toBe("Loop · Rep 2")
   })
 })

@@ -54,6 +54,8 @@ import {
   setShowSkeleton as saveShowSkeleton,
   getLiveScore,
   setLiveScore as saveLiveScore,
+  getLoopRest,
+  setLoopRest as saveLoopRest,
   updateSession,
   COUNT_IN,
   MAX_COUNTDOWN,
@@ -78,7 +80,9 @@ import {
   loopTarget,
   MIN_STEP,
   nearestBeatIndex,
+  nextStepRange,
   normalizeSegment,
+  rangeForSegment,
   rangeSegment,
   removeBoundary,
   removeSavedLoop,
@@ -87,6 +91,7 @@ import {
   setLoopPointA,
   setLoopPointB,
   stepIndexAt,
+  stepInfoLabel,
   stepsFromBoundaries,
   tapStep,
   type Segment,
@@ -147,13 +152,14 @@ export const PracticeScreen: FC<Props> = function PracticeScreen({ navigation, r
   }
   return (
     <Practice
-      key={`${session.id}-${abStart ?? "n"}-${abEnd ?? "n"}-${drillSpeed ?? "n"}`}
+      key={session.id}
       session={session}
       setSession={setSession}
       navigation={navigation}
       initialStep={step}
       retake={retake}
       initialSpeed={drillSpeed}
+      navAb={abStart !== undefined && abEnd !== undefined ? { start: abStart, end: abEnd } : null}
       initialAb={
         abStart !== undefined && abEnd !== undefined && abEnd - abStart >= MIN_STEP
           ? { start: abStart, end: abEnd }
@@ -171,6 +177,7 @@ function Practice({
   initialAb,
   retake,
   initialSpeed,
+  navAb,
 }: {
   session: Session
   setSession: (s: Session) => void
@@ -181,6 +188,8 @@ function Practice({
   retake?: number
   /** Drill this step: start at this speed instead of the session's own. */
   initialSpeed?: number
+  /** The stretch Compare's Drill or Retake sent back, as given (may be the whole video). */
+  navAb?: Segment | null
 }) {
   const insets = useSafeAreaInsets()
   const { width, height } = useWindowDimensions()
@@ -213,10 +222,18 @@ function Practice({
   const [mirrored, setMirrored] = useState(session.mirrored)
   const [looping, setLooping] = useState(true)
   const [boundaries, setBoundaries] = useState<number[]>(session.boundaries)
-  const [range, setRange] = useState<StepRange | null>(
-    initialStep !== undefined ? { from: initialStep, to: initialStep } : null,
+  const initialMatch = useMemo(
+    () =>
+      initialAb
+        ? rangeForSegment(stepsFromBoundaries(session.boundaries, session.duration), initialAb)
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- first render only
+    [],
   )
-  const [abLoop, setAbLoop] = useState<Segment | null>(initialAb)
+  const [range, setRange] = useState<StepRange | null>(
+    initialStep !== undefined ? { from: initialStep, to: initialStep } : initialMatch,
+  )
+  const [abLoop, setAbLoop] = useState<Segment | null>(initialMatch ? null : initialAb)
   const [activeLoopId, setActiveLoopId] = useState<string | null>(null)
   const [savedLoops, setSavedLoops] = useState<SavedLoop[]>(session.loops ?? [])
   const [savingLoop, setSavingLoop] = useState(false)
@@ -240,6 +257,9 @@ function Practice({
   const [liveScore, setLiveScoreState] = useState<boolean>(() => getLiveScore())
   // Whether this recording uses the live-pose camera (decided when the ready card opens).
   const [liveCam, setLiveCam] = useState(false)
+  /** The 5-6-7-8 between repeats of a looping step: the count showing now, or null. */
+  const [restCount, setRestCount] = useState<number | null>(null)
+  const [loopRest, setLoopRestState] = useState<boolean>(() => getLoopRest())
   const [liveNote, setLiveNote] = useState<string | null>(null)
   const [framing, setFraming] = useState<FramingHint>(null)
   const [facing, setFacing] = useState<"front" | "back">("front")
@@ -298,6 +318,18 @@ function Practice({
   loopingRef.current = looping
   const phaseRef = useRef(phase)
   phaseRef.current = phase
+  const loopRestRef = useRef(loopRest)
+  loopRestRef.current = loopRest
+  /** Starts the count-in before the next repeat; the video waits at the step's start. */
+  const restBeforeRepeat = useCallback(
+    (start: number) => {
+      player.pause()
+      player.currentTime = start
+      clock.set(start)
+      setRestCount(4)
+    },
+    [player, clock],
+  )
   const scrubbing = useRef(false)
   const wasPlaying = useRef(false)
 
@@ -382,7 +414,12 @@ function Practice({
       const target = loopTarget(currentTime, seg, loopingRef.current && seg.end < duration + 0.01)
       const wholeVideo = seg.start <= 0.01 && seg.end >= duration - 0.01
       if (target !== null && !(wholeVideo && !loopingRef.current)) {
-        if (currentTime >= seg.end - 0.04 && !wholeVideo) setReps((r) => r + 1)
+        const wrapped = currentTime >= seg.end - 0.04
+        if (wrapped && !wholeVideo) setReps((r) => r + 1)
+        if (wrapped && !wholeVideo && loopRestRef.current && phaseRef.current === "practice") {
+          restBeforeRepeat(target)
+          return
+        }
         player.currentTime = target
       } else if (!loopingRef.current && currentTime >= seg.end - 0.04 && !wholeVideo) {
         player.pause()
@@ -396,7 +433,12 @@ function Practice({
       }
       if (loopingRef.current) {
         const seg = segmentRef.current
-        if (!(seg.start <= 0.01 && seg.end >= durationRef.current - 0.01)) setReps((r) => r + 1)
+        const wholeVideo = seg.start <= 0.01 && seg.end >= durationRef.current - 0.01
+        if (!wholeVideo) setReps((r) => r + 1)
+        if (!wholeVideo && loopRestRef.current && phaseRef.current === "practice") {
+          restBeforeRepeat(seg.start)
+          return
+        }
         player.currentTime = seg.start
         player.play()
       }
@@ -405,7 +447,7 @@ function Practice({
       sub.remove()
       end.remove()
     }
-  }, [player, duration, finishRecording, clock])
+  }, [player, duration, finishRecording, clock, restBeforeRepeat])
 
   // Keep speed in sync.
   useEffect(() => {
@@ -469,12 +511,19 @@ function Practice({
   }
 
   const seek = (t: number) => {
+    setRestCount(null)
     const clamped = Math.max(0, Math.min(duration, t))
     player.currentTime = clamped
     clock.set(clamped)
   }
 
   const togglePlay = () => {
+    if (restCount !== null) {
+      // A tap during the count-in skips it.
+      setRestCount(null)
+      player.play()
+      return
+    }
     if (player.playing) player.pause()
     else {
       const seg = segmentRef.current
@@ -656,6 +705,12 @@ function Practice({
     const options: { text: string; style?: "cancel" | "destructive"; onPress?: () => void }[] = [
       { text: `Loop step ${i + 1}`, onPress: () => loopSteps({ from: i, to: i }) },
     ]
+    if (i > 0) {
+      options.push({
+        text: `Loop steps 1–${i + 1} together`,
+        onPress: () => loopSteps({ from: 0, to: i }),
+      })
+    }
     if (i > 0) {
       options.push({
         text: `Join with step ${i} (remove this mark)`,
@@ -870,11 +925,90 @@ function Practice({
     track("record_ready_opened")
   }
 
-  // Compare's Retake brings the dancer back here with the ready card open.
+  // Compare's Retake brings the dancer back here and, once the camera is up, straight into the
+  // countdown: they're already standing back, so there's nothing to tap.
+  const autoStart = useRef(false)
   useEffect(() => {
-    if (retake) openReady()
+    if (retake) {
+      autoStart.current = true
+      openReady()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- first open only; later ones below
+  }, [])
+
+  // Drill and Retake come back to this same screen (the video stays loaded) with new params:
+  // a stretch that matches whole steps loops as those steps, so Next and the lane keep working.
+  const navKey = `${navAb?.start ?? "n"}-${navAb?.end ?? "n"}-${initialSpeed ?? "n"}-${retake ?? "n"}-${initialStep ?? "n"}`
+  const firstNav = useRef(true)
+  const [readyAgain, setReadyAgain] = useState(0)
+  useEffect(() => {
+    if (firstNav.current) {
+      firstNav.current = false
+      return
+    }
+    setTrimMode(false)
+    if (navAb && navAb.end - navAb.start >= MIN_STEP) {
+      const match = hasSteps ? rangeForSegment(steps, navAb) : null
+      if (match) {
+        clearAbLoop()
+        setRange(match)
+      } else {
+        setRange(null)
+        setActiveLoopId(null)
+        setAbLoop(navAb)
+      }
+      setLooping(true)
+      seek(navAb.start)
+    } else if (initialStep !== undefined) {
+      clearAbLoop()
+      setRange({ from: initialStep, to: initialStep })
+      setLooping(true)
+      seek(steps[initialStep]?.start ?? 0)
+    }
+    if (initialSpeed !== undefined) setSpeed(initialSpeed)
+    if (retake) {
+      autoStart.current = true
+      setReadyAgain((n) => n + 1)
+    } else if (navAb || initialStep !== undefined) {
+      player.play()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [retake])
+  }, [navKey])
+  useEffect(() => {
+    if (readyAgain) openReady()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- after the new loop is in place
+  }, [readyAgain])
+  useEffect(() => {
+    if (phase === "ready" && camReady && autoStart.current) {
+      autoStart.current = false
+      startCountdown()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, camReady])
+
+  // The count-in before a repeat: 5, 6, 7, 8 on the song's beat, then the step plays again.
+  useEffect(() => {
+    if (restCount === null) return
+    if (phase !== "practice") {
+      setRestCount(null)
+      return
+    }
+    if (restCount <= 0) {
+      setRestCount(null)
+      player.play()
+      return
+    }
+    beep(countSound)
+    const bpm = session.beat?.bpm ?? 0
+    const beatMs =
+      bpm >= 60 && bpm <= 200 ? Math.max(350, Math.min(1100, 60000 / (bpm * speed))) : 750
+    const t = setTimeout(() => setRestCount((c) => (c === null ? null : c - 1)), beatMs)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restCount, phase])
+
+  // Leaving the screen stops a count-in, so the video never starts again behind Compare.
+  useEffect(() => navigation.addListener("blur", () => setRestCount(null)), [navigation])
 
   const startCountdown = () => {
     const seg = segmentRef.current
@@ -994,6 +1128,7 @@ function Practice({
 
   /** X: leave the ready card or countdown, or throw the take away mid-recording. */
   const closeRecording = () => {
+    autoStart.current = false
     if (phase === "recording") {
       cancelled.current = true
       finishRecording()
@@ -1017,9 +1152,35 @@ function Practice({
     haptics.select?.()
   }
 
+  /** Tap: one notch faster (0.25 → 0.5 → 0.75 → 1, then back to 0.25), as a dancer speeds up. */
   const cycleSpeed = () => {
-    const order = [1, 0.75, 0.5, 0.25]
-    changeSpeed(order[(order.indexOf(speed) + 1) % order.length] ?? 1)
+    const order = [0.25, 0.5, 0.75, 1]
+    const i = order.indexOf(speed)
+    changeSpeed(order[(i < 0 ? 3 : i + 1) % order.length] ?? 1)
+  }
+
+  /** Hold: every speed at once. */
+  const speedMenu = () => {
+    haptics.select?.()
+    Alert.alert("Speed", undefined, [
+      ...[0.25, 0.5, 0.75, 1].map((s) => ({
+        text: s === speed ? `${s}× (now)` : `${s}×`,
+        onPress: () => changeSpeed(s),
+      })),
+      { text: "Cancel", style: "cancel" as const },
+    ])
+  }
+
+  const toggleLoopRest = () => {
+    const next = !loopRest
+    setLoopRestState(next)
+    saveLoopRest(next)
+    if (!next && restCount !== null) {
+      setRestCount(null)
+      player.play()
+    }
+    track("loop_rest_toggled", { on: next })
+    haptics.select?.()
   }
 
   // ---------- layout D controls ----------
@@ -1028,7 +1189,10 @@ function Practice({
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastTap = useRef(0)
-  const canHide = playing && !trimMode && !stepsOpen && phase === "practice"
+  // While a step loops the dancer is away from the phone, so the controls stay up (a tap still
+  // hides them); they fade on their own only when the whole video plays.
+  const loopingSteps = Boolean(abLoop || (range && boundaries.length > 0))
+  const canHide = playing && !trimMode && !stepsOpen && phase === "practice" && !loopingSteps
   const canHideRef = useRef(canHide)
   canHideRef.current = canHide
 
@@ -1112,6 +1276,14 @@ function Practice({
   const nextStep = () => {
     if (!hasSteps) {
       seek(player.currentTime + 5)
+      return
+    }
+    if (range && !abLoop && range.to > range.from) {
+      const next = nextStepRange(range, steps.length)
+      setRange(next)
+      setLooping(true)
+      haptics.select?.()
+      track("steps_chained", { from: next.from + 1, to: next.to + 1 })
       return
     }
     goToStep(Math.min(steps.length - 1, stepNow + 1))
@@ -1213,19 +1385,19 @@ function Practice({
   // Layout F pieces.
   const lrTop = insets.top + 62
   // Layout F: the line above the strip, e.g. "Step 2 of 5 · Loop 2–3 · Rep 3".
-  const infoParts: string[] = []
-  if (hasSteps) infoParts.push(`Step ${stepNow + 1} of ${steps.length}`)
-  if (abLoop) infoParts.push(activeSavedLoop ? activeSavedLoop.name : "Loop")
-  else if (range && hasSteps)
-    infoParts.push(
-      `Loop ${range.from === range.to ? range.from + 1 : `${range.from + 1}–${range.to + 1}`}`,
-    )
-  if (loopActive) infoParts.push(`Rep ${reps + 1}`)
-  if (stepsBusy || (posesBusy && showSkeleton)) infoParts.push("Reading the moves…")
-  const infoLabel = infoParts.length ? infoParts.join(" · ") : "No steps yet"
+  const infoLabel =
+    stepsBusy || (posesBusy && showSkeleton)
+      ? "Reading the moves…"
+      : stepInfoLabel({
+          stepCount: hasSteps ? steps.length : 0,
+          current: stepNow,
+          range: abLoop ? null : range,
+          loopName: abLoop ? (activeSavedLoop ? activeSavedLoop.name : "Loop") : null,
+          reps: loopActive ? reps : null,
+        }) || "No steps yet"
   let dancingLabel: string | null = null
   if (hasSteps) {
-    dancingLabel = `Step ${stepNow + 1} of ${steps.length}`
+    dancingLabel = `Step ${stepNow + 1}/${steps.length}`
     if (loopActive) dancingLabel += ` · Rep ${reps + 1}`
   } else if (abLoop) dancingLabel = `Looping · Rep ${reps + 1}`
   else if (hasTrim) dancingLabel = "Trimmed"
@@ -1390,6 +1562,16 @@ function Practice({
             </View>
           </Reanimated.View>
 
+          {restCount !== null && restCount > 0 ? (
+            <View
+              style={[StyleSheet.absoluteFill, styles.center, styles.restLayer]}
+              pointerEvents="none"
+              testID="loop-rest"
+            >
+              <CountNumber value={String(9 - restCount)} small />
+            </View>
+          ) : null}
+
           {/* The controls fade and slide in on the UI thread, and stay mounted so it's smooth. */}
           <Reanimated.View
             style={[
@@ -1406,7 +1588,14 @@ function Practice({
             pointerEvents={controlsOn ? "box-none" : "none"}
             onTouchStart={pokeControls}
           >
-            <View style={[StyleSheet.absoluteFill, styles.controlsDim]} pointerEvents="none" />
+            <View
+              style={[
+                StyleSheet.absoluteFill,
+                styles.controlsDim,
+                loopingSteps && styles.controlsDimLight,
+              ]}
+              pointerEvents="none"
+            />
 
             {/* Top: back and takes */}
             <Reanimated.View style={[styles.dTop, slideDown]} pointerEvents="box-none">
@@ -1446,6 +1635,7 @@ function Practice({
                   label={`Speed ${speed}×`}
                   active={speed !== 1}
                   onPress={cycleSpeed}
+                  onLongPress={speedMenu}
                   testID="bottom-speed"
                 />
                 <RailButton
@@ -1521,95 +1711,98 @@ function Practice({
 
                   {/* One glass strip: the scrubber, then the step lane and record. */}
                   <Glass radius={24} style={styles.strip}>
-                    <View style={styles.stripRow}>
-                      <PressableScale
-                        onPress={replayStep}
-                        accessibilityLabel={hasSteps ? "Replay step" : "Back 5 seconds"}
-                        testID="replay-step"
-                      >
-                        <View style={styles.scrubberBtn}>
-                          <Icon name={hasSteps ? "prev-step" : "undo"} size={18} color="#fff" />
-                        </View>
-                      </PressableScale>
-                      <PressableScale
-                        onPress={togglePlay}
-                        accessibilityLabel={playing ? "Pause" : "Play"}
-                        testID="scrubber-play"
-                      >
-                        <View style={styles.scrubberBtn}>
-                          <Icon name={playing ? "pause" : "play"} size={22} color="#fff" />
-                        </View>
-                      </PressableScale>
-                      <PressableScale
-                        onPress={nextStep}
-                        accessibilityLabel={hasSteps ? "Next step" : "Forward 5 seconds"}
-                        testID="next-step"
-                      >
-                        <View style={styles.scrubberBtn}>
-                          <Icon name={hasSteps ? "next-step" : "redo"} size={18} color="#fff" />
-                        </View>
-                      </PressableScale>
-                      <Timeline
-                        compact
-                        duration={duration}
-                        clock={clock}
-                        steps={steps}
-                        boundaries={boundaries}
-                        selected={abLoop ? null : range}
-                        abLoop={abLoop}
-                        trimMode={false}
-                        trim={trim}
-                        hasTrim={hasTrim}
-                        beats={showBeats && session.beat ? session.beat.beats : undefined}
-                        onSeek={seek}
-                        onScrubStart={onScrubStart}
-                        onScrubEnd={onScrubEnd}
-                        onBoundariesChange={(b) => {
-                          setBoundaries(b)
-                          persist({ boundaries: b, stepsFrom: "manual" })
-                        }}
-                        onAbLoopChange={(nextAb) => {
-                          setAbLoop(nextAb)
-                          setActiveLoopId(null)
-                        }}
-                        onTrimChange={onTrimChange}
-                        onBoundaryTap={onBoundaryTap}
-                      />
-                      <ClockTime clock={clock} duration={duration} />
-                    </View>
-                    <View style={styles.stripRow}>
-                      {hasSteps ? (
-                        <StepLane
-                          bare
+                    <View style={styles.stripMain}>
+                      <View style={styles.stripRow}>
+                        <PressableScale
+                          onPress={replayStep}
+                          accessibilityLabel={hasSteps ? "Replay step" : "Back 5 seconds"}
+                          testID="replay-step"
+                        >
+                          <View style={styles.scrubberBtn}>
+                            <Icon name={hasSteps ? "prev-step" : "undo"} size={18} color="#fff" />
+                          </View>
+                        </PressableScale>
+                        <PressableScale
+                          onPress={togglePlay}
+                          accessibilityLabel={playing ? "Pause" : "Play"}
+                          testID="scrubber-play"
+                        >
+                          <View style={styles.scrubberBtn}>
+                            <Icon name={playing ? "pause" : "play"} size={22} color="#fff" />
+                          </View>
+                        </PressableScale>
+                        <PressableScale
+                          onPress={nextStep}
+                          accessibilityLabel={hasSteps ? "Next step" : "Forward 5 seconds"}
+                          testID="next-step"
+                        >
+                          <View style={styles.scrubberBtn}>
+                            <Icon name={hasSteps ? "next-step" : "redo"} size={18} color="#fff" />
+                          </View>
+                        </PressableScale>
+                        <Timeline
+                          compact
+                          duration={duration}
+                          clock={clock}
                           steps={steps}
-                          currentStep={stepNow}
-                          range={abLoop ? null : range}
-                          onTap={tapLaneStep}
-                          onLoop={loopSteps}
-                          onHold={stepMenu}
+                          boundaries={boundaries}
+                          selected={abLoop ? null : range}
+                          abLoop={abLoop}
+                          trimMode={false}
+                          trim={trim}
+                          hasTrim={hasTrim}
+                          beats={showBeats && session.beat ? session.beat.beats : undefined}
+                          onSeek={seek}
+                          onScrubStart={onScrubStart}
+                          onScrubEnd={onScrubEnd}
+                          onBoundariesChange={(b) => {
+                            setBoundaries(b)
+                            persist({ boundaries: b, stepsFrom: "manual" })
+                          }}
+                          onAbLoopChange={(nextAb) => {
+                            setAbLoop(nextAb)
+                            setActiveLoopId(null)
+                          }}
+                          onTrimChange={onTrimChange}
+                          onBoundaryTap={onBoundaryTap}
                         />
-                      ) : (
-                        <View style={styles.stripHintRow}>
-                          {stepsBusy ? <ActivityIndicator color="#fff" size="small" /> : null}
-                          <Text style={styles.stripHint} numberOfLines={2} testID="steps-hint">
-                            {stepsBusy
-                              ? "Reading the moves and the beat to find the steps…"
-                              : canAnalyze
-                                ? "Tap Analyze steps, or Mark step as the video plays"
-                                : "Mark steps as you go, then tap one here to loop it"}
-                          </Text>
-                        </View>
-                      )}
-                      <PressableScale
-                        onPress={openReady}
-                        testID="record"
-                        accessibilityLabel="Record and compare"
-                      >
-                        <View style={styles.recordRingSmall}>
-                          <View style={styles.recordCoreSmall} />
-                        </View>
-                      </PressableScale>
+                        <ClockTime clock={clock} duration={duration} />
+                      </View>
+                      <View style={styles.stripRow}>
+                        {hasSteps ? (
+                          <StepLane
+                            bare
+                            steps={steps}
+                            currentStep={stepNow}
+                            range={abLoop ? null : range}
+                            onTap={tapLaneStep}
+                            onLoop={loopSteps}
+                            onHold={stepMenu}
+                          />
+                        ) : (
+                          <View style={styles.stripHintRow}>
+                            {stepsBusy ? <ActivityIndicator color="#fff" size="small" /> : null}
+                            <Text style={styles.stripHint} numberOfLines={2} testID="steps-hint">
+                              {stepsBusy
+                                ? "Reading the moves and the beat to find the steps…"
+                                : canAnalyze
+                                  ? "Tap Analyze steps, or Mark step as the video plays"
+                                  : "Mark steps as you go, then tap one here to loop it"}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
                     </View>
+                    <View style={styles.stripDivider} />
+                    <PressableScale
+                      onPress={openReady}
+                      testID="record"
+                      accessibilityLabel="Record and compare"
+                    >
+                      <View style={styles.recordRingSmall}>
+                        <View style={styles.recordCoreSmall} />
+                      </View>
+                    </PressableScale>
                   </Glass>
                 </Reanimated.View>
               </>
@@ -1943,6 +2136,12 @@ function Practice({
                   active={looping}
                   onPress={() => setLooping((l) => !l)}
                   testID="tool-loop-top"
+                />
+                <Chip
+                  label={loopRest ? "5-6-7-8 between repeats" : "No count between repeats"}
+                  active={loopRest}
+                  onPress={toggleLoopRest}
+                  testID="tool-loop-rest"
                 />
               </View>
 
@@ -2386,6 +2585,7 @@ const styles = StyleSheet.create({
   chipText: { color: C.text, fontSize: 14, fontWeight: "600" },
   controls: { gap: 10 },
   controlsDim: { backgroundColor: "rgba(0,0,0,0.38)" },
+  controlsDimLight: { backgroundColor: "rgba(0,0,0,0.12)" },
   countDepthFar: {
     color: "rgba(0,0,0,0.6)",
     position: "absolute",
@@ -2567,16 +2767,17 @@ const styles = StyleSheet.create({
   },
   recPillDot: { backgroundColor: "#FF3B30", borderRadius: 6, height: 12, width: 12 },
   recPillText: { color: "#fff", fontSize: 14, fontVariant: ["tabular-nums"], fontWeight: "800" },
-  recordCoreSmall: { backgroundColor: C.red, borderRadius: 17, height: 34, width: 34 },
+  recordCoreSmall: { backgroundColor: C.red, borderRadius: 20, height: 40, width: 40 },
   recordRingSmall: {
     alignItems: "center",
     borderColor: "#FFFFFF",
-    borderRadius: 23,
+    borderRadius: 27,
     borderWidth: 3,
-    height: 46,
+    height: 54,
     justifyContent: "center",
-    width: 46,
+    width: 54,
   },
+  restLayer: { zIndex: 4 },
   roundBtn: {
     alignItems: "center",
     backgroundColor: "rgba(0,0,0,0.6)",
@@ -2643,9 +2844,18 @@ const styles = StyleSheet.create({
   },
   stopSquare: { backgroundColor: "#fff", borderRadius: 4, height: 24, width: 24 },
   stopWrap: { alignSelf: "center", position: "absolute", zIndex: 5 },
-  strip: { gap: 2, paddingHorizontal: 6, paddingVertical: 6 },
+  strip: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 8,
+    paddingLeft: 6,
+    paddingRight: 10,
+    paddingVertical: 6,
+  },
+  stripDivider: { alignSelf: "stretch", backgroundColor: "rgba(255,255,255,0.18)", width: 1 },
   stripHint: { color: "rgba(255,255,255,0.7)", flex: 1, fontSize: 13, paddingHorizontal: 8 },
   stripHintRow: { alignItems: "center", flex: 1, flexDirection: "row", paddingLeft: 6 },
+  stripMain: { flex: 1, gap: 2, minWidth: 0 },
   stripRow: { alignItems: "center", flexDirection: "row", gap: 4 },
   takesCount: { color: C.text, fontWeight: "800" },
   topBar: { alignItems: "center", flexDirection: "row", gap: 2, paddingHorizontal: 4 },

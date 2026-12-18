@@ -34,10 +34,15 @@ export type AnalyzeResult =
     }
   | { ok: false; reason: "too-short" | "no-body" | "no-movement" }
 
-const DENSITY: Record<StepDensity, { target: number; min: number; max: number; gap: number }> = {
-  more: { target: 2, min: 2, max: 4, gap: 0.8 },
-  normal: { target: 4, min: 2, max: 8, gap: 1.4 },
-  fewer: { target: 8, min: 4, max: 8, gap: 2.6 },
+/**
+ * Step lengths in beats. Normal aims for one 8-count per step, as dance classes teach, and splits
+ * an 8-count into two 4-counts only where the moves change strongly in the middle, so a busy,
+ * non-repeating routine gets more steps and a steady one fewer. More and fewer shift the aim.
+ */
+const DENSITY: Record<StepDensity, { target: number; min: number; max: number; gap: number; weight: number }> = {
+  more: { target: 4, min: 2, max: 8, gap: 1.4, weight: 0.9 },
+  normal: { target: 8, min: 4, max: 8, gap: 2.4, weight: 0.3 },
+  fewer: { target: 16, min: 8, max: 16, gap: 4.5, weight: 0.9 },
 }
 
 const MIN_STEP = 0.3
@@ -55,10 +60,11 @@ export function cleanBoundaries(times: number[], duration: number): number[] {
 function pickBeatCuts(values: number[], cfg: (typeof DENSITY)[StepDensity]): number[] {
   const K = values.length
   if (K < 2) return []
-  const lengthCost = (len: number, last: boolean) => {
+  // The first and last steps may be short: the dance rarely starts or ends on a phrase line.
+  const lengthCost = (len: number, edge: boolean) => {
     const over = (len - cfg.target) / cfg.target
-    let c = 0.9 * over * over
-    if (len < cfg.min) c += last ? 0.3 : 5
+    let c = (edge ? cfg.weight / 2 : cfg.weight) * over * over
+    if (len < cfg.min) c += edge ? 0.1 : 5
     if (len > cfg.max) c += 5
     return c
   }
@@ -70,7 +76,7 @@ function pickBeatCuts(values: number[], cfg: (typeof DENSITY)[StepDensity]): num
     for (let i = Math.max(0, j - cfg.max - 2); i < j; i++) {
       if (dp[i] === -Infinity) continue
       const gain = last ? 0 : values[j] - 0.2
-      const v = dp[i] + gain - lengthCost(j - i, last)
+      const v = dp[i] + gain - lengthCost(j - i, last || i === 0)
       if (v > dp[j]) {
         dp[j] = v
         prev[j] = i
@@ -126,12 +132,22 @@ export function analyzeSteps(input: AnalyzeInput): AnalyzeResult {
       if (b >= range.start - half && b <= range.end + half) idx.push(i)
     })
     if (idx.length >= 2) {
-      const values = idx.map((i) => {
+      const raw = idx.map((i) => changeNear(signals.combined, clip.fps, clip.start, grid.beats[i], grid.period))
+      // A move that pulses on every beat changes a little on every beat; only a change that stands
+      // out from the beats around it counts as a new step.
+      const values = idx.map((i, k) => {
+        const near = raw.slice(Math.max(0, k - 4), k + 5).sort((a, b) => a - b)
+        const typical = near[Math.floor(near.length * 0.3)] ?? 0
         const count = countOf(grid, i)
         const onCount = count === 1 || count === 5 ? 0.25 : count % 2 === 1 ? 0.08 : 0
-        return changeNear(signals.combined, clip.fps, clip.start, grid.beats[i], grid.period) + onCount
+        return Math.max(0, raw[k] - typical) + onCount
       })
-      auto = pickBeatCuts(values, cfg).map((k) => grid.beats[idx[k]])
+      // A slow grid (under 80 bpm) is usually the half-time of the dance: count each beat as two.
+      const half2 = grid.period > 0.75
+      const beatCfg = half2
+        ? { ...cfg, target: cfg.target / 2, min: Math.max(1, cfg.min / 2), max: cfg.max / 2 }
+        : cfg
+      auto = pickBeatCuts(values, beatCfg).map((k) => grid.beats[idx[k]])
       // An intro or outro without dancing becomes its own step.
       const first = grid.beats[idx[0]]
       const last = grid.beats[idx[idx.length - 1]]
