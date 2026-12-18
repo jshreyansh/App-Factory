@@ -19,4 +19,7 @@ export const env = {
   sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN || "",
   posthogKey: process.env.EXPO_PUBLIC_POSTHOG_KEY || "",
   posthogHost: process.env.EXPO_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com",
+  // Google ads (packages/ads). Off until the owner sends MirrorStep's AdMob banner unit id.
+  adsEnabled: process.env.EXPO_PUBLIC_ADS_ENABLED === "true",
+  adBannerIos: process.env.EXPO_PUBLIC_AD_BANNER_IOS || "",
 }

@@ -2,6 +2,7 @@
 import { FC, useCallback, useState } from "react"
 import { ActivityIndicator, Alert, StyleSheet, View } from "react-native"
 import { useVideoPlayer } from "expo-video"
+import { AdBanner, useAds } from "@app-factory/ads"
 import { track } from "@app-factory/telemetry"
 import { Icon, PressableScale, Screen, Text } from "@app-factory/ui"
 import { useFocusEffect } from "@react-navigation/native"
@@ -33,6 +34,7 @@ import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 interface Props extends AppStackScreenProps<"Home"> {}
 
 export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
+  const { adsOn } = useAds()
   const [sessions, setSessions] = useState<Session[]>([])
   const [busy, setBusy] = useState(false)
   const { isActive: unlocked } = useUnlocked()
@@ -185,6 +187,7 @@ export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
     <View style={styles.root}>
       <Screen
         scroll
+        footer={adsOn ? <AdBanner placement="home" style={styles.banner} /> : undefined}
         header={
           <View style={styles.header}>
             <View style={styles.brandRow}>
@@ -344,6 +347,7 @@ export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
 const RED = "#E1002D"
 
 const styles = StyleSheet.create({
+  banner: { marginHorizontal: -20 },
   body: { gap: 18, paddingTop: 8 },
   brand: { color: "#fff", fontSize: 20, fontWeight: "800", letterSpacing: -0.3 },
   brandRow: { alignItems: "center", flexDirection: "row", gap: 10 },

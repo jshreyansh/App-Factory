@@ -1,6 +1,7 @@
 import { FC, useRef, useState } from "react"
 import { Alert, Linking, StyleSheet, View } from "react-native"
 import * as Application from "expo-application"
+import { useAds } from "@app-factory/ads"
 import { useAuth } from "@app-factory/auth"
 import { usePaywall } from "@app-factory/paywall"
 import { telemetryStatus } from "@app-factory/telemetry"
@@ -26,6 +27,7 @@ const COUNTDOWNS: readonly CountdownSeconds[] = [3, 5, 10]
 interface Props extends AppStackScreenProps<"Settings"> {}
 
 export const SettingsScreen: FC<Props> = function SettingsScreen({ navigation }) {
+  const { privacyOptionsRequired, openPrivacyOptions } = useAds()
   const { isActive, tester } = useUnlocked()
   const versionTaps = useRef({ count: 0, at: 0 })
   const { restore, configured } = usePaywall()
@@ -204,8 +206,16 @@ export const SettingsScreen: FC<Props> = function SettingsScreen({ navigation })
             title="Privacy policy"
             icon="privacy"
             onPress={() => Linking.openURL(factoryConfig.links.privacy)}
-            divider={false}
+            divider={privacyOptionsRequired}
           />
+          {privacyOptionsRequired ? (
+            <ListRow
+              title="Ad privacy choices"
+              icon="privacy"
+              onPress={() => openPrivacyOptions()}
+              divider={false}
+            />
+          ) : null}
         </ListSection>
 
         <Text

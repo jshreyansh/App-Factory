@@ -14,9 +14,7 @@
   },
   "newArchEnabled": true,
   "jsEngine": "hermes",
-  "assetBundlePatterns": [
-    "**/*"
-  ],
+  "assetBundlePatterns": ["**/*"],
   "android": {
     "icon": "./assets/images/app-icon-android-legacy.png",
     "package": "com.feynest.appfactory.dancemirror",
@@ -36,9 +34,7 @@
       "NSPrivacyAccessedAPITypes": [
         {
           "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
-          "NSPrivacyAccessedAPITypeReasons": [
-            "CA92.1"
-          ]
+          "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]
         }
       ]
     },
@@ -96,12 +92,16 @@
         "photosPermission": "MirrorStep saves your recorded takes to Photos when you ask.",
         "savePhotosPermission": "MirrorStep saves your recorded takes to Photos when you ask.",
         "isAccessMediaLocationEnabled": false,
-        "granularPermissions": [
-          "video"
-        ]
+        "granularPermissions": ["video"]
       }
     ],
-    "expo-screen-orientation"
+    "expo-screen-orientation",
+    [
+      "@app-factory/ads",
+      {
+        "trackingText": "Your choice lets MirrorStep show ads that fit you better. MirrorStep works the same either way, and your videos never leave your phone."
+      }
+    ]
   ],
   "experiments": {
     "tsconfigPaths": true

@@ -2,8 +2,9 @@
  * Everything that makes this app different from the others in the factory.
  * scripts/new-app.mjs fills in the slug and name when you create a new app.
  */
+import type { AdsConfig } from "@app-factory/ads"
 import type { PaywallConfig, PaywallPresentation, PurchaseMode } from "@app-factory/paywall"
-import { captureError, type TelemetryConfig } from "@app-factory/telemetry"
+import { captureError, track, type TelemetryConfig } from "@app-factory/telemetry"
 import type { OtaConfig } from "@app-factory/updates"
 
 import { env } from "./config/env"
@@ -56,6 +57,20 @@ export const factoryConfig = {
     posthogKey: env.posthogKey,
     posthogHost: env.posthogHost,
   } satisfies TelemetryConfig,
+
+  /**
+   * Google ads: a small banner on Home only, never during practice, recording or review
+   * (owner, 2026-12-18). Off until EXPO_PUBLIC_ADS_ENABLED and a real banner unit id are set;
+   * dev builds show Google's test banner. See packages/ads/README.md.
+   */
+  ads: {
+    enabled: env.adsEnabled,
+    units: { banner: { ios: env.adBannerIos } },
+    requestTracking: true,
+    maxAdContentRating: "G",
+    onError: (error: unknown, where: string) => captureError(error, { area: "ads", where }),
+    onEvent: (event, props) => track(event, props),
+  } satisfies AdsConfig,
 
   /** Apple requires these links on paywalls. The privacy page is site/dancemirror, served by GitHub Pages from main. */
   links: {

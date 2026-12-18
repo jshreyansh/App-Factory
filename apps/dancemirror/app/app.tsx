@@ -23,6 +23,7 @@ import { useEffect, useState } from "react"
 import { StatusBar } from "react-native"
 import { useFonts } from "expo-font"
 import * as Linking from "expo-linking"
+import { AdsProvider } from "@app-factory/ads"
 import { AuthProvider, useAuth } from "@app-factory/auth"
 import { PaywallProvider, usePurchasesUser } from "@app-factory/paywall"
 import { initTelemetry, useTelemetryUser } from "@app-factory/telemetry"
@@ -120,13 +121,16 @@ export function App() {
                 <PaywallProvider config={factoryConfig.paywall}>
                   <PurchasesIdentity />
                   <StatusBar barStyle="light-content" />
-                  <ThemeProvider initialContext="dark">
-                    <AppNavigator
-                      linking={linking}
-                      initialState={initialNavigationState}
-                      onStateChange={onNavigationStateChange}
-                    />
-                  </ThemeProvider>
+                  {/* MirrorStep is free with no Pro, so nobody is ads-free. */}
+                  <AdsProvider config={factoryConfig.ads} adsFree={false}>
+                    <ThemeProvider initialContext="dark">
+                      <AppNavigator
+                        linking={linking}
+                        initialState={initialNavigationState}
+                        onStateChange={onNavigationStateChange}
+                      />
+                    </ThemeProvider>
+                  </AdsProvider>
                 </PaywallProvider>
               </AuthProvider>
             </KeyboardProvider>
