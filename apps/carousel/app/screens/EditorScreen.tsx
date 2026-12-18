@@ -49,7 +49,8 @@ import { fontInfo } from "@/carousel/fonts"
 import { useHistory } from "@/carousel/history"
 import { FRAMES, MAX_SLIDES, slideRange, type FrameStyle } from "@/carousel/layout"
 import { isProLook } from "@/carousel/looks"
-import { pickPhotos } from "@/carousel/pickPhotos"
+import { photoLoadsOn } from "@/carousel/photoLoads"
+import { PICK_DETAIL, pickPhotos } from "@/carousel/pickPhotos"
 import { screenshotMode } from "@/carousel/preview"
 import {
   addSticker,
@@ -444,7 +445,12 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
       contentClassName="max-w-[640px] px-0"
       overlay={
         <>
-          {busy ? <BusyOverlay label={busy} /> : null}
+          {busy ? (
+            <BusyOverlay
+              label={busy}
+              detail={busy.startsWith("Adding your photo") ? PICK_DETAIL : undefined}
+            />
+          ) : null}
           <TextEditor
             visible={typing !== null}
             title={typing === "new" ? "Add text" : "Edit text"}
@@ -1325,8 +1331,13 @@ function ExportStage({
   const loaded = useRef(0)
   const slideWidth = EXPORT_WIDTH / PixelRatio.get()
   const expected = useMemo(
-    () => template.elements.filter((e) => e.type === "photo").length * template.slides,
-    [template],
+    () =>
+      photoLoadsOn(
+        template,
+        project,
+        Array.from({ length: template.slides }, (_, i) => i),
+      ),
+    [template, project],
   )
 
   useEffect(() => {
@@ -1399,13 +1410,13 @@ function StoryStage({
 }) {
   const ref = useRef<View>(null)
   const loaded = useRef(0)
-  const photosPerSlide = layout.elements.filter((e) => e.type === "photo").length
+  const expected = photoLoadsOn(layout, project, [0, 1].slice(0, layout.slides))
 
   useEffect(() => {
     let cancelled = false
     async function run() {
       const started = Date.now()
-      while (loaded.current < photosPerSlide * 2 && Date.now() - started < 4000) {
+      while (loaded.current < expected && Date.now() - started < 4000) {
         await new Promise((resolve) => setTimeout(resolve, 50))
       }
       await nextFrame()

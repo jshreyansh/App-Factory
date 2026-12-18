@@ -16,6 +16,11 @@ export const factoryConfig = {
   auth: {
     /** true: users must sign in before using the app. false: sign-in is offered, not forced. */
     required: false,
+    /**
+     * Shows "Continue with email". Off until Supabase has a custom email sender, since the
+     * built-in one only mails the Supabase team (backend/supabase/email-templates/README.md).
+     */
+    email: false,
   },
 
   paywall: {
