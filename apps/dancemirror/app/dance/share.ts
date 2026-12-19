@@ -15,7 +15,10 @@ import MirrorStudio from "../../modules/mirror-studio"
 export const canShareTemplates =
   !!MirrorStudio?.renderShareVideoAsync && !!MirrorStudio?.renderShareImageAsync
 
-/** 1 on build 7; 2 from build 8, which adds whole-video side by side and real progress. */
+/**
+ * 1 on build 7; 2 on build 8 (whole-video side by side, real progress); 3 from build 9, where the
+ * phone only draws basic pieces and every template is a layout in app code (motion-cards).
+ */
 export const shareVersion: number = canShareTemplates
   ? typeof MirrorStudio?.shareVersion === "function"
     ? MirrorStudio.shareVersion()
@@ -96,7 +99,11 @@ export async function renderTemplate(
     options.onProgress?.(1)
     return { uri: take.uri, kind: "video" }
   }
-  if (!MirrorStudio?.renderShareVideoAsync || !MirrorStudio.renderShareImageAsync) {
+  if (
+    !MirrorStudio?.renderShareVideoAsync ||
+    !MirrorStudio.renderShareImageAsync ||
+    shareVersion < 3
+  ) {
     throw new Error("Update MirrorStep to make share videos.")
   }
   const session = getSession(sessionId)

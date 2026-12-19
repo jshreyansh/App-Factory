@@ -59,7 +59,7 @@ public class MirrorStudioModule: Module {
     Events("onShareProgress")
 
     // 2: whole-video side by side and progress events (build 8).
-    Function("shareVersion") { () -> Int in 2 }
+    Function("shareVersion") { () -> Int in 3 }
 
     /// True on a TestFlight install, whose receipt is the sandbox one.
     Function("isTestFlight") { () -> Bool in

@@ -4,7 +4,6 @@ import {
   Alert,
   Animated,
   Easing,
-  Image,
   NativeScrollEvent,
   NativeSyntheticEvent,
   ScrollView,
@@ -13,13 +12,15 @@ import {
   View,
 } from "react-native"
 import { useVideoPlayer, VideoView, type VideoPlayer } from "expo-video"
+import type { Clip, MotionSpec, Scene } from "@app-factory/motion-cards"
 import { track } from "@app-factory/telemetry"
 import { Icon, PressableScale, Text, haptics } from "@app-factory/ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import Svg, { Circle, Path, Text as SvgText } from "react-native-svg"
+import Svg, { Circle } from "react-native-svg"
 
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
+import { MotionScene, type DrawVideo } from "./MotionPreview"
 import { PosterView } from "./PosterView"
 import { getSession, type Session } from "./sessions"
 import {
@@ -39,8 +40,6 @@ import {
   buildShareSpec,
   defaultPicks,
   takeNumber,
-  type Progress,
-  type SceneSpec,
   type TemplateInfo,
 } from "./shareTemplates"
 import { SkeletonOverlay } from "./SkeletonOverlay"
@@ -53,14 +52,6 @@ const GREEN = "#10B981"
 const GREY = "#A1A1AA"
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ICON = require("../../assets/images/app-icon-ios.png")
-
-/** Design frame of a share card, matching the phone renderer. */
-const DESIGN_W = 360
-const DESIGN_H = 640
-/** Whole-video side by side: each pane is half the width and portrait, centred. */
-const FIT_PANE_W = (DESIGN_W - 2) / 2
-const FIT_PANE_H = (FIT_PANE_W * 16) / 9
-const FIT_TOP = (DESIGN_H - FIT_PANE_H) / 2
 
 type Action = "download" | "share" | "instagram"
 type Making = {
@@ -680,7 +671,7 @@ function MakingPanel({
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle)
 
-/** A template's live preview: the video scenes play muted, the cards show as they end. */
+/** A template's live preview: the same layers the phone renders, with the videos playing muted. */
 function TemplatePreview({
   session,
   info,
@@ -696,18 +687,17 @@ function TemplatePreview({
   info: TemplateInfo
   active: boolean
   paused: boolean
-  spec: ReturnType<typeof buildShareSpec>
+  spec: MotionSpec
   width: number
   playerA: VideoPlayer
   playerB: VideoPlayer
   skel: PreviewSkeleton | null
 }) {
-  const u = width / DESIGN_W
   const scenes = spec.scenes
   const [sceneIndex, setSceneIndex] = useState(0)
   const [elapsed, setElapsed] = useState(0)
   const loaded = useRef<[string | null, string | null]>([null, null])
-  const key = JSON.stringify(scenes.map((s) => [s.kind, s.clips?.map((c) => [c.uri, c.start])]))
+  const key = JSON.stringify(scenes.map((s) => [s.duration, s.clips?.map((c) => [c.uri, c.start])]))
   const playing = active && !paused
 
   useEffect(() => {
@@ -715,9 +705,9 @@ function TemplatePreview({
     setElapsed(0)
   }, [key, active])
 
-  const scene: SceneSpec | undefined = scenes[sceneIndex]
+  const scene: Scene | undefined = scenes[sceneIndex]
 
-  // Play this scene's clips, then move on.
+  // Play this scene's clips, step the clock, then move on.
   useEffect(() => {
     if (!playing || !scene) {
       if (active) {
@@ -734,7 +724,7 @@ function TemplatePreview({
       for (let k = 0; k < 2; k++) {
         const p = players[k]
         const c = clips[k]
-        if (!c || (k === 0 && scene.kind === "split" && session.kind === "audio")) {
+        if (!c || isStill(c)) {
           p.pause()
           continue
         }
@@ -753,44 +743,50 @@ function TemplatePreview({
         }
       }
     })()
-    const tick = setInterval(() => setElapsed((Date.now() - started) / 1000), 200)
-    const next = setTimeout(
-      () => {
-        setElapsed(0)
-        setSceneIndex((i) => (i + 1) % Math.max(1, scenes.length))
-      },
-      Math.max(800, (scene.duration - elapsed) * 1000),
-    )
+    let frame = 0
+    let last = 0
+    const step = (now: number) => {
+      if (cancelled) return
+      // About 30 frames a second is smooth enough and keeps the phone cool.
+      if (now - last > 32) {
+        last = now
+        const e = (Date.now() - started) / 1000
+        if (e >= scene.duration) {
+          setElapsed(0)
+          setSceneIndex((i) => (i + 1) % Math.max(1, scenes.length))
+          return
+        }
+        setElapsed(e)
+      }
+      frame = requestAnimationFrame(step)
+    }
+    frame = requestAnimationFrame(step)
     return () => {
       cancelled = true
-      clearInterval(tick)
-      clearTimeout(next)
+      cancelAnimationFrame(frame)
     }
     // elapsed is read only when a scene starts or resumes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, scene, scenes.length, playerA, playerB, session.kind])
+  }, [playing, scene, scenes.length, playerA, playerB])
 
   if (!scene) return <EmptyPreview info={info} />
-  const shown: SceneSpec = active ? scene : (scenes.find((s) => s.kind === "progress") ?? scenes[0])
-  const t = active ? elapsed : 1.2
-
-  if (shown.kind === "progress" && shown.progress)
-    return <ProgressCardView p={shown.progress} u={u} />
-  if (shown.kind === "step" && shown.stepCard) return <StepCardView c={shown.stepCard} u={u} />
-  if (shown.kind === "logo") return <LogoCard u={u} />
-
-  const fit = shown.kind === "split" && !!shown.fit
-  const contentFit = fit || shown.kind === "plain" ? "contain" : "cover"
+  const shown: Scene = active ? scene : (scenes.find((s) => s.cover) ?? scenes[0])
+  const t = active ? elapsed : shown.clips?.length ? 1.2 : shown.duration
 
   /** A clip's video with its skeleton on top, mirrored together when the clip is. */
-  const video = (k: 0 | 1) => {
-    const clip = shown.clips?.[k]
-    if (!active || !clip || (k === 0 && shown.kind === "split" && session.kind === "audio")) {
-      return null
+  const video: DrawVideo = (layer, clip, fit) => {
+    if (!clip) return null
+    if (isStill(clip)) {
+      return (
+        <PosterView title={clip.posterTitle ?? session.title} posterUri={clip.posterUri} compact />
+      )
     }
-    const player = k === 0 ? playerA : playerB
-    const poses = clip.uri === session.videoUri ? skel?.reference : skel?.takes[clip.uri]?.poses
-    const limbs = clip.uri === session.videoUri ? null : skel?.takes[clip.uri]?.limbs
+    if (!active) return null
+    const player = layer.clip === 0 ? playerA : playerB
+    const ref = clip.uri === session.videoUri
+    const poses = ref ? skel?.reference : skel?.takes[clip.uri]?.poses
+    const limbs = ref ? null : skel?.takes[clip.uri]?.limbs
+    const showSkeleton = spec.skeleton !== "off" && layer.skeleton !== false
     return (
       <View
         style={[StyleSheet.absoluteFill, clip.mirrored ? { transform: [{ scaleX: -1 }] } : null]}
@@ -798,252 +794,28 @@ function TemplatePreview({
         <VideoView
           player={player}
           style={StyleSheet.absoluteFill}
-          contentFit={contentFit}
+          contentFit={fit}
           nativeControls={false}
           allowsPictureInPicture={false}
         />
-        {poses ? (
+        {showSkeleton && poses ? (
           <SkeletonOverlay
             track={poses}
             getTime={() => player.currentTime}
-            fit={contentFit}
-            limbs={limbs}
+            fit={fit}
+            limbs={spec.skeleton === "colors" ? limbs : null}
           />
         ) : null}
       </View>
     )
   }
 
-  if (shown.kind === "plain") {
-    return <View style={{ flex: 1, backgroundColor: "#000" }}>{video(0)}</View>
-  }
+  return <MotionScene scene={shown} t={t} width={width} icon={ICON} video={video} />
+}
 
-  if (shown.kind === "split") {
-    const step = shown.steps?.filter((s) => s.at <= t).pop()
-    const clock = `0:${String(Math.floor(t) % 60).padStart(2, "0")}`
-    const caption = step?.label ?? (shown.caption ? `${shown.caption} · ${clock}` : null)
-    const labelTop = fit ? FIT_TOP - 40 : 60
-    const captionBottom = fit ? DESIGN_H - (FIT_TOP + FIT_PANE_H) - 42 : 40
-    const left = (
-      <View style={styles.pane}>
-        {session.kind === "audio" ? (
-          <PosterView title={session.title} posterUri={session.posterUri} compact />
-        ) : (
-          video(0)
-        )}
-      </View>
-    )
-    const right = <View style={styles.pane}>{video(1)}</View>
-    return (
-      <View style={{ flex: 1, backgroundColor: fit ? "#111113" : "#fff" }}>
-        {fit ? (
-          <View
-            style={{
-              position: "absolute",
-              top: FIT_TOP * u,
-              left: 0,
-              right: 0,
-              height: FIT_PANE_H * u,
-              flexDirection: "row",
-              gap: 2 * u,
-              backgroundColor: "#fff",
-            }}
-          >
-            {left}
-            {right}
-          </View>
-        ) : (
-          <View style={{ flex: 1, flexDirection: "row", gap: 2 * u }}>
-            {left}
-            {right}
-          </View>
-        )}
-        <View style={StyleSheet.absoluteFill} pointerEvents="none">
-          <Mark u={u} right={14} top={14} />
-          {shown.leftLabel ? (
-            <Pill u={u} text={shown.leftLabel} style={{ left: 12 * u, top: labelTop * u }} />
-          ) : null}
-          {shown.rightLabel ? (
-            <Pill u={u} text={shown.rightLabel} red style={{ right: 12 * u, top: labelTop * u }} />
-          ) : null}
-          {caption ? (
-            <View
-              style={{
-                position: "absolute",
-                left: 0,
-                right: 0,
-                bottom: captionBottom * u,
-                alignItems: "center",
-              }}
-            >
-              <Pill u={u} text={caption} style={{ position: "relative" }} />
-            </View>
-          ) : null}
-        </View>
-      </View>
-    )
-  }
-
-  if (shown.kind === "journey") {
-    const count = shown.storyCount ?? 1
-    const at = shown.storyIndex ?? 0
-    const f = Math.min(1, t / Math.max(0.1, shown.duration))
-    return (
-      <View style={{ flex: 1 }}>
-        {video(0)}
-        <View style={StyleSheet.absoluteFill} pointerEvents="none">
-          <View
-            style={{
-              position: "absolute",
-              top: 12 * u,
-              left: 12 * u,
-              right: 12 * u,
-              flexDirection: "row",
-              gap: 4 * u,
-            }}
-          >
-            {Array.from({ length: count }, (_, i) => (
-              <View
-                key={i}
-                style={{
-                  flex: 1,
-                  height: 3 * u,
-                  borderRadius: 2,
-                  backgroundColor: "rgba(255,255,255,0.3)",
-                }}
-              >
-                <View
-                  style={{
-                    width: `${(i < at ? 1 : i === at ? f : 0) * 100}%`,
-                    height: 3 * u,
-                    borderRadius: 2,
-                    backgroundColor: "#fff",
-                  }}
-                />
-              </View>
-            ))}
-          </View>
-          <Mark u={u} right={14} top={28} />
-          <View
-            style={{
-              position: "absolute",
-              top: 30 * u,
-              left: 14 * u,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 8 * u,
-            }}
-          >
-            <Text
-              style={{
-                color: "#fff",
-                fontSize: 26 * u,
-                lineHeight: Math.round(32 * u),
-                fontWeight: "800",
-              }}
-            >
-              {shown.heading}
-              <Text
-                style={{
-                  color: "#d4d4d8",
-                  fontSize: 15 * u,
-                  lineHeight: Math.round(32 * u),
-                  fontWeight: "600",
-                }}
-              >
-                {" "}
-                {shown.headingSub}
-              </Text>
-            </Text>
-            {shown.best ? (
-              <View
-                style={{
-                  backgroundColor: RED,
-                  borderRadius: 10 * u,
-                  paddingHorizontal: 8 * u,
-                  paddingVertical: 3 * u,
-                }}
-              >
-                <Text
-                  style={{
-                    color: "#fff",
-                    fontSize: 13 * u,
-                    lineHeight: Math.round(16 * u),
-                    fontWeight: "700",
-                  }}
-                >
-                  Best
-                </Text>
-              </View>
-            ) : null}
-          </View>
-          {shown.progress ? (
-            <View
-              style={[
-                styles.glass,
-                {
-                  left: 12 * u,
-                  right: 12 * u,
-                  bottom: 16 * u,
-                  height: 104 * u,
-                  borderRadius: 18 * u,
-                },
-              ]}
-            >
-              <Curve
-                p={shown.progress}
-                upto={shown.progress.upto}
-                width={(DESIGN_W - 32) * u}
-                height={94 * u}
-                mini
-              />
-            </View>
-          ) : null}
-        </View>
-      </View>
-    )
-  }
-
-  // Best take / step learned: one take, full screen.
-  const step = shown.steps?.filter((s) => s.at <= t).pop()
-  const f = Math.min(1, t / Math.max(0.1, shown.duration))
-  return (
-    <View style={{ flex: 1 }}>
-      {video(0)}
-      <View style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Mark u={u} right={14} top={14} />
-        {shown.title ? (
-          <Pill u={u} text={shown.title} style={{ left: 14 * u, top: 18 * u }} />
-        ) : null}
-        {step ? (
-          <Pill u={u} text={step.label} red style={{ left: 14 * u, bottom: 30 * u }} />
-        ) : null}
-        {shown.badge ? (
-          <Pill u={u} text={shown.badge} style={{ right: 14 * u, bottom: 30 * u }} />
-        ) : null}
-        <View
-          style={{
-            position: "absolute",
-            left: 14 * u,
-            right: 14 * u,
-            bottom: 14 * u,
-            height: 3 * u,
-            borderRadius: 2,
-            backgroundColor: "rgba(255,255,255,0.25)",
-          }}
-        >
-          <View
-            style={{
-              width: `${f * 100}%`,
-              height: 3 * u,
-              borderRadius: 2,
-              backgroundColor: "#fff",
-            }}
-          />
-        </View>
-      </View>
-    </View>
-  )
+/** A clip that shows a still, like a song's cover, in place of video. */
+function isStill(c: Clip): boolean {
+  return !!c.posterUri || !!c.posterTitle
 }
 
 function EmptyPreview({ info }: { info: TemplateInfo }) {
@@ -1051,403 +823,6 @@ function EmptyPreview({ info }: { info: TemplateInfo }) {
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 20 }}>
       <Text style={styles.name}>{info.name}</Text>
       <Text style={[styles.muted, { textAlign: "center" }]}>{info.blurb}</Text>
-    </View>
-  )
-}
-
-function Pill({ u, text, red, style }: { u: number; text: string; red?: boolean; style?: object }) {
-  return (
-    <View
-      style={[
-        {
-          position: "absolute",
-          paddingHorizontal: 12 * u,
-          paddingVertical: 6 * u,
-          borderRadius: 14 * u,
-          backgroundColor: red ? RED : "rgba(0,0,0,0.5)",
-        },
-        style,
-      ]}
-    >
-      <Text
-        style={{
-          color: "#fff",
-          fontSize: 13 * u,
-          lineHeight: Math.round(13 * u * 1.22),
-          fontWeight: "700",
-        }}
-        numberOfLines={1}
-      >
-        {text}
-      </Text>
-    </View>
-  )
-}
-
-function Mark({ u, right, top }: { u: number; right: number; top: number }) {
-  return (
-    <View
-      style={{
-        position: "absolute",
-        right: right * u,
-        top: top * u,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 6 * u,
-        paddingLeft: 4 * u,
-        paddingRight: 9 * u,
-        paddingVertical: 4 * u,
-        borderRadius: 15 * u,
-        backgroundColor: "rgba(0,0,0,0.42)",
-      }}
-    >
-      <Image source={ICON} style={{ width: 22 * u, height: 22 * u, borderRadius: 5 * u }} />
-      <Text
-        style={{
-          color: "#fff",
-          fontSize: 11 * u,
-          lineHeight: Math.round(11 * u * 1.22),
-          fontWeight: "700",
-        }}
-      >
-        MirrorStep
-      </Text>
-    </View>
-  )
-}
-
-/** The take-by-take line, drawn in when it appears. */
-function Curve({
-  p,
-  upto,
-  width,
-  height,
-  mini,
-}: {
-  p: Progress
-  upto?: number
-  width: number
-  height: number
-  mini?: boolean
-}) {
-  const draw = useRef(new Animated.Value(0)).current
-  useEffect(() => {
-    draw.setValue(0)
-    Animated.timing(draw, {
-      toValue: 1,
-      duration: 1400,
-      delay: 250,
-      easing: Easing.inOut(Easing.cubic),
-      useNativeDriver: false,
-    }).start()
-  }, [draw, p, upto])
-  const points = p.points
-  const shown = points.filter((x) => upto === undefined || x.take <= upto)
-  const scores = points.map((x) => x.score)
-  const lo = Math.min(...scores)
-  const hi = Math.max(...scores)
-  const top = mini ? 10 : height * 0.15
-  const bottom = height - (mini ? 26 : height * 0.25)
-  const x0 = 14
-  const x1 = width - 14
-  const pos = (i: number, s: number) => ({
-    x: points.length === 1 ? (x0 + x1) / 2 : x0 + ((x1 - x0) * i) / (points.length - 1),
-    y: top + (bottom - top) * (hi - lo < 0.5 ? 0.5 : (hi - s) / (hi - lo)),
-  })
-  const pts = shown.map((x, i) => pos(i, x.score))
-  const d = pts.map((q, i) => `${i ? "L" : "M"}${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(" ")
-  let length = 0
-  for (let i = 1; i < pts.length; i++)
-    length += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)
-  length = Math.max(1, Math.ceil(length))
-  const dash = draw.interpolate({ inputRange: [0, 1], outputRange: [length, 0] })
-  const labelSize = mini ? 10 : 12
-  return (
-    <Svg width={width} height={height}>
-      {pts.length > 1 ? (
-        <AnimatedPath
-          d={d}
-          strokeDasharray={`${length} ${length}`}
-          strokeDashoffset={dash}
-          stroke="#fff"
-          strokeWidth={mini ? 3 : 4}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          fill="none"
-        />
-      ) : null}
-      {pts.map((q, i) => {
-        const isBest = shown[i].take === p.bestTake
-        return (
-          <Circle
-            key={i}
-            cx={q.x}
-            cy={q.y}
-            r={isBest ? (mini ? 6 : 7) : mini ? 4 : 5}
-            fill={isBest ? RED : "#fff"}
-            stroke="#1a1a1d"
-            strokeWidth={2}
-          />
-        )
-      })}
-      {points.map((x, i) => (
-        <SvgText
-          key={`l${i}`}
-          x={pos(i, x.score).x}
-          y={height - (mini ? 4 : 2)}
-          fill={GREY}
-          fontSize={labelSize}
-          fontWeight="600"
-          textAnchor="middle"
-        >
-          T{x.take}
-        </SvgText>
-      ))}
-    </Svg>
-  )
-}
-
-const AnimatedPath = Animated.createAnimatedComponent(Path)
-
-function CardFooter({ u }: { u: number }) {
-  return (
-    <View
-      style={{
-        position: "absolute",
-        left: 26 * u,
-        bottom: 28 * u,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 10 * u,
-      }}
-    >
-      <Image source={ICON} style={{ width: 34 * u, height: 34 * u, borderRadius: 9 * u }} />
-      <View>
-        <Text
-          style={{
-            color: "#fff",
-            fontSize: 15 * u,
-            lineHeight: Math.round(15 * u * 1.22),
-            fontWeight: "800",
-          }}
-        >
-          MirrorStep
-        </Text>
-        <Text style={{ color: GREY, fontSize: 12 * u, lineHeight: Math.round(12 * u * 1.22) }}>
-          Practised with MirrorStep
-        </Text>
-      </View>
-    </View>
-  )
-}
-
-function FromTo({ from, to, size }: { from: number; to: number; size: number }) {
-  if (to <= from)
-    return (
-      <Text
-        style={{
-          color: RED,
-          fontSize: size,
-          lineHeight: Math.round(size * 1.22),
-          fontWeight: "800",
-        }}
-      >
-        {to}
-      </Text>
-    )
-  return (
-    <Text
-      style={{
-        color: "#fff",
-        fontSize: size,
-        lineHeight: Math.round(size * 1.22),
-        fontWeight: "800",
-        letterSpacing: -1,
-      }}
-    >
-      {from}{" "}
-      <Text
-        style={{
-          color: GREY,
-          fontSize: size * 0.62,
-          lineHeight: Math.round(size * 0.62 * 1.22),
-          fontWeight: "600",
-        }}
-      >
-        to
-      </Text>{" "}
-      <Text style={{ color: RED }}>{to}</Text>
-    </Text>
-  )
-}
-
-function ProgressCardView({ p, u }: { p: Progress; u: number }) {
-  return (
-    <View
-      style={{ flex: 1, backgroundColor: "#111113", paddingTop: 64 * u, paddingHorizontal: 26 * u }}
-    >
-      <Text
-        style={{
-          color: GREY,
-          fontSize: 12 * u,
-          lineHeight: Math.round(12 * u * 1.22),
-          fontWeight: "700",
-          letterSpacing: 0.72 * u,
-        }}
-      >
-        {p.label.toUpperCase()}
-      </Text>
-      <View style={{ marginTop: 10 * u, marginLeft: -2 * u }}>
-        <FromTo from={p.from} to={p.to} size={64 * u} />
-      </View>
-      <Text
-        style={{
-          color: "#fff",
-          fontSize: 22 * u,
-          lineHeight: Math.round(22 * u * 1.22),
-          fontWeight: "700",
-        }}
-      >
-        {p.subline}
-      </Text>
-      <View style={{ marginTop: 26 * u }}>
-        <Curve p={p} width={308 * u} height={210 * u} />
-      </View>
-      <Text style={{ color: GREY, fontSize: 14 * u, lineHeight: 19 * u, marginTop: 14 * u }}>
-        {p.note}
-      </Text>
-      <CardFooter u={u} />
-    </View>
-  )
-}
-
-function StepCardView({ c, u }: { c: NonNullable<SceneSpec["stepCard"]>; u: number }) {
-  const count = Math.min(8, c.count)
-  const size = (count > 6 ? 34 : 42) * u
-  return (
-    <View
-      style={{ flex: 1, backgroundColor: "#111113", paddingTop: 64 * u, paddingHorizontal: 26 * u }}
-    >
-      <Text
-        style={{
-          color: GREY,
-          fontSize: 12 * u,
-          lineHeight: Math.round(12 * u * 1.22),
-          fontWeight: "700",
-          letterSpacing: 0.72 * u,
-        }}
-      >
-        {c.label.toUpperCase()}
-      </Text>
-      <Text
-        style={{
-          color: "#fff",
-          fontSize: 52 * u,
-          lineHeight: Math.round(52 * u * 1.22),
-          fontWeight: "800",
-          marginTop: 10 * u,
-        }}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-      >
-        {c.title}
-      </Text>
-      <Text
-        style={{
-          color: RED,
-          fontSize: 52 * u,
-          lineHeight: Math.round(52 * u * 1.22),
-          fontWeight: "800",
-        }}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-      >
-        {c.accent}
-      </Text>
-      {count > 0 ? (
-        <View
-          style={{ flexDirection: "row", justifyContent: "center", gap: 10 * u, marginTop: 30 * u }}
-        >
-          {Array.from({ length: count }, (_, i) => {
-            const on = c.learned.includes(i)
-            return (
-              <View
-                key={i}
-                style={{
-                  width: size,
-                  height: size,
-                  borderRadius: size / 2,
-                  backgroundColor: on ? RED : "#2e2e33",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                {on ? (
-                  <Icon name="check" size={16 * u} color="#fff" />
-                ) : (
-                  <Text
-                    style={{
-                      color: GREY,
-                      fontSize: 15 * u,
-                      lineHeight: Math.round(15 * u * 1.22),
-                      fontWeight: "700",
-                    }}
-                  >
-                    {i + 1}
-                  </Text>
-                )}
-              </View>
-            )
-          })}
-        </View>
-      ) : null}
-      <Text
-        style={{
-          color: GREY,
-          fontSize: 15 * u,
-          lineHeight: Math.round(15 * u * 1.22),
-          marginTop: 22 * u,
-        }}
-      >
-        {c.note}
-      </Text>
-      <CardFooter u={u} />
-    </View>
-  )
-}
-
-function LogoCard({ u }: { u: number }) {
-  return (
-    <View
-      style={{
-        flex: 1,
-        backgroundColor: "#000",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 14 * u,
-      }}
-    >
-      <Image source={ICON} style={{ width: 150 * u, height: 150 * u, borderRadius: 34 * u }} />
-      <Text
-        style={{
-          color: "#fff",
-          fontSize: 32 * u,
-          lineHeight: Math.round(32 * u * 1.22),
-          fontWeight: "800",
-        }}
-      >
-        MirrorStep
-      </Text>
-      <Text
-        style={{
-          color: GREY,
-          fontSize: 16 * u,
-          lineHeight: Math.round(16 * u * 1.22),
-          marginTop: -8 * u,
-        }}
-      >
-        Dance Practice
-      </Text>
     </View>
   )
 }
@@ -1482,14 +857,6 @@ const styles = StyleSheet.create({
     position: "absolute",
     right: 0,
   },
-  glass: {
-    backgroundColor: "rgba(20,20,24,0.6)",
-    borderColor: "rgba(255,255,255,0.16)",
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 4,
-    paddingTop: 6,
-    position: "absolute",
-  },
   info: { alignItems: "center", gap: 2, marginTop: 14, paddingHorizontal: 24 },
   knob: { backgroundColor: "#fff", borderRadius: 6, height: 12, width: 12 },
   knobOn: { backgroundColor: "#fff", transform: [{ translateX: 10 }] },
@@ -1512,7 +879,6 @@ const styles = StyleSheet.create({
   muted: { color: GREY, fontSize: 13, lineHeight: Math.round(13 * 1.22) },
   mutedSmall: { color: GREY, fontSize: 12, lineHeight: 16 },
   name: { color: "#fff", fontSize: 20, fontWeight: "800", lineHeight: Math.round(20 * 1.22) },
-  pane: { backgroundColor: "#2a2a30", flex: 1, overflow: "hidden" },
   pct: {
     color: "#fff",
     fontSize: 18,

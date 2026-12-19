@@ -2,7 +2,7 @@ import type { Session, Take } from "./sessions"
 import {
   availableTemplates,
   bestTake,
-  buildShareSpec,
+  buildShareContent,
   dayLabel,
   defaultPicks,
   journeyTakes,
@@ -135,7 +135,7 @@ describe("render specs", () => {
   const s = session([take("a", 52), take("b", 70), take("c", 89)])
 
   it("keeps My take to the take itself", () => {
-    const spec = buildShareSpec({
+    const spec = buildShareContent({
       session: s,
       template: "mine",
       picks: ["b"],
@@ -148,7 +148,7 @@ describe("render specs", () => {
   })
 
   it("asks for whole videos side by side when fit is on", () => {
-    const on = buildShareSpec({
+    const on = buildShareContent({
       session: s,
       template: "sideBySide",
       picks: ["c"],
@@ -156,7 +156,7 @@ describe("render specs", () => {
       fit: true,
       now: NOW,
     })
-    const off = buildShareSpec({
+    const off = buildShareContent({
       session: s,
       template: "sideBySide",
       picks: ["c"],
@@ -169,7 +169,7 @@ describe("render specs", () => {
 
   it("ends every video with the logo", () => {
     for (const id of ["best", "sideBySide", "beforeAfter", "journey", "step"] as const) {
-      const spec = buildShareSpec({
+      const spec = buildShareContent({
         session: s,
         template: id,
         picks: defaultPicks(s, id),
@@ -183,7 +183,7 @@ describe("render specs", () => {
   })
 
   it("makes the progress template a single picture card", () => {
-    const spec = buildShareSpec({
+    const spec = buildShareContent({
       session: s,
       template: "progress",
       picks: [],
@@ -195,7 +195,7 @@ describe("render specs", () => {
   })
 
   it("plays the reference mirrored beside the take", () => {
-    const spec = buildShareSpec({
+    const spec = buildShareContent({
       session: s,
       template: "sideBySide",
       picks: ["c"],
@@ -210,7 +210,7 @@ describe("render specs", () => {
   })
 
   it("lines up before and after on the same moment", () => {
-    const spec = buildShareSpec({
+    const spec = buildShareContent({
       session: s,
       template: "beforeAfter",
       picks: ["a", "c"],
@@ -227,7 +227,7 @@ describe("render specs", () => {
   it("trims poses to the part of the take that's shown", () => {
     const times = Array.from({ length: 200 }, (_, i) => i * 0.1)
     const frames = times.map(() => Array.from({ length: 38 }, () => 0.5))
-    const spec = buildShareSpec({
+    const spec = buildShareContent({
       session: s,
       template: "best",
       picks: ["c"],

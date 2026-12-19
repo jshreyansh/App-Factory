@@ -2,7 +2,10 @@
  * Share templates: what each one shows and the spec the phone renders it from. Pure, so it can be
  * tested; the poses, bands and icon are gathered by share.ts.
  */
+import type { Clip, MotionSpec } from "@app-factory/motion-cards"
+
 import type { Session, Take } from "./sessions"
+import { layoutScene } from "./shareLayouts"
 import { stepsFromBoundaries } from "./steps"
 
 /** Keeps long video titles to one line on the video. */
@@ -248,18 +251,10 @@ export function progressData(session: Session, now: number = Date.now()): Progre
 
 // MARK: - Render spec
 
-export type ClipSpec = {
-  uri: string
-  start: number
-  rate: number
-  mirrored?: boolean
-  poses?: { times: number[]; frames: number[][] }
-  bands?: { times: number[]; bands: string[] }
-  posterUri?: string
-  posterTitle?: string
-}
+export type ClipSpec = Clip
 
-export type SceneSpec = {
+/** What a scene shows. shareLayouts.ts turns it into layers. */
+export type SceneContent = {
   /** "plain" is a take on its own, shown in the preview only; "My take" saves the file itself. */
   kind: "best" | "split" | "journey" | "progress" | "step" | "logo" | "plain"
   /** Split scenes: both videos whole, side by side, instead of filling the frame (build 8). */
@@ -296,11 +291,11 @@ export type SceneSpec = {
   }
 }
 
-export type ShareSpec = {
+export type ShareContent = {
   iconUri?: string
   audioUri?: string
   skeleton: SkeletonMode
-  scenes: SceneSpec[]
+  scenes: SceneContent[]
 }
 
 type Track = { times: number[]; frames: number[][] }
@@ -402,7 +397,7 @@ function takeClip(
   }
 }
 
-function logo(audioStart: number | undefined): SceneSpec {
+function logo(audioStart: number | undefined): SceneContent {
   return { kind: "logo", duration: LOGO_CARD, audioStart, audioRate: 1 }
 }
 
@@ -432,7 +427,7 @@ export function journeyTakes(session: Session, max = 6): Take[] {
   return [...keep].sort((a, b) => a - b).map((idx) => takes[idx])
 }
 
-export function buildShareSpec(input: SpecInput): ShareSpec {
+export function buildShareContent(input: SpecInput): ShareContent {
   const { session, template } = input
   const now = input.now ?? Date.now()
   const takes = session.takes
@@ -440,7 +435,7 @@ export function buildShareSpec(input: SpecInput): ShareSpec {
   const progress = progressData(session, now)
   const best = bestTake(session)
   const isMusic = session.kind === "audio"
-  const base: ShareSpec = {
+  const base: ShareContent = {
     iconUri: input.iconUri,
     audioUri: session.videoUri,
     skeleton: input.skeleton,
@@ -645,6 +640,18 @@ export function buildShareSpec(input: SpecInput): ShareSpec {
   }
   scenes.push(logo(audio))
   return base
+}
+
+/** The spec the phone renders: each scene's content laid out by shareLayouts.ts. */
+export function buildShareSpec(input: SpecInput): MotionSpec {
+  const content = buildShareContent(input)
+  return {
+    version: 3,
+    iconUri: content.iconUri,
+    audioUri: content.audioUri,
+    skeleton: content.skeleton,
+    scenes: content.scenes.map(layoutScene),
+  }
 }
 
 /** What "Step learned" says about a take: which steps it covers. */
