@@ -129,6 +129,25 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
     })
   }, [session, template, currentPicks, skeletonMode, fit])
 
+  // The other cards show a still cover; work their specs out once, not on every redraw.
+  const coverSpecs = useMemo(() => {
+    const out = new Map<string, MotionSpec>()
+    if (!session) return out
+    for (const t of templates) {
+      out.set(
+        t.id,
+        buildShareSpec({
+          session,
+          template: t.id,
+          picks: picks[t.id] ?? defaultPicks(session, t.id, takeId),
+          skeleton: "off",
+          fit: !!t.layouts && canFitSideBySide && wholeVideos,
+        }),
+      )
+    }
+    return out
+  }, [session, templates, picks, takeId, wholeVideos])
+
   const playerA = useVideoPlayer(null, (p) => {
     p.muted = true
   })
@@ -136,6 +155,9 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
     p.muted = true
   })
   useStopOnLeave([playerA, playerB])
+  // Which clip each shared player holds. Kept here, not per card, because every card uses the
+  // same two players: a card coming back must not trust what it loaded before.
+  const loaded = useRef<[string | null, string | null]>([null, null])
 
   // Share videos made here are kept only while the screen is open; Photos has the saved copy.
   useEffect(() => {
@@ -180,10 +202,11 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
 
   const scrollTo = useCallback(
     (i: number) => {
-      scroller.current?.scrollTo({ x: i * (cardW + gap), animated: true })
-      setIndex(i)
+      const next = Math.max(0, Math.min(templates.length - 1, i))
+      scroller.current?.scrollTo({ x: next * (cardW + gap), animated: true })
+      setIndex(next)
     },
-    [cardW],
+    [cardW, templates.length],
   )
 
   function onScrollEnd(e: NativeSyntheticEvent<NativeScrollEvent>) {
@@ -423,20 +446,11 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
                       info={t}
                       active={i === index}
                       paused={busy}
-                      spec={
-                        i === index
-                          ? spec
-                          : buildShareSpec({
-                              session,
-                              template: t.id,
-                              picks: picks[t.id] ?? defaultPicks(session, t.id, takeId),
-                              skeleton: "off",
-                              fit: t.layouts && canFitSideBySide && wholeVideos,
-                            })
-                      }
+                      spec={i === index && spec ? spec : (coverSpecs.get(t.id) ?? spec!)}
                       width={cardW}
                       playerA={playerA}
                       playerB={playerB}
+                      loaded={loaded}
                       skel={i === index ? skel : null}
                     />
                   </PreviewBoundary>
@@ -447,18 +461,46 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
           </ScrollView>
         </View>
 
-        <View style={styles.info}>
-          <Text style={styles.name} maxFontSizeMultiplier={1.25}>
-            {template.name}
-          </Text>
-          <Text
-            style={[styles.muted, { textAlign: "center" }]}
-            numberOfLines={2}
-            maxFontSizeMultiplier={1.25}
+        <View style={styles.nav}>
+          <PressableScale
+            onPress={() => scrollTo(index - 1)}
+            haptic="select"
+            disabled={busy || index === 0}
+            accessibilityLabel="Previous template"
+            testID="share-prev"
           >
-            {template.blurb} · {meta}
-          </Text>
+            <View style={[styles.arrow, index === 0 && styles.arrowOff]}>
+              <Icon name="back" size={18} color="#fff" />
+            </View>
+          </PressableScale>
+          <View style={styles.info}>
+            <Text style={styles.name} numberOfLines={1} maxFontSizeMultiplier={1.25}>
+              {template.name}
+            </Text>
+            <Text style={styles.count} maxFontSizeMultiplier={1.2} testID="share-count">
+              {index + 1} of {templates.length}
+            </Text>
+          </View>
+          <PressableScale
+            onPress={() => scrollTo(index + 1)}
+            haptic="select"
+            disabled={busy || index >= templates.length - 1}
+            accessibilityLabel="Next template"
+            testID="share-next"
+          >
+            <View style={[styles.arrow, index >= templates.length - 1 && styles.arrowOff]}>
+              <Icon name="chevron-right" size={18} color="#fff" />
+            </View>
+          </PressableScale>
         </View>
+        <View style={styles.dots}>
+          {templates.map((t, i) => (
+            <View key={t.id} style={[styles.dot, i === index && styles.dotOn]} />
+          ))}
+        </View>
+        <Text style={[styles.muted, styles.blurb]} numberOfLines={2} maxFontSizeMultiplier={1.25}>
+          {template.blurb} · {meta}
+        </Text>
 
         {template.skeleton || showLayout ? (
           <View style={styles.settings}>
@@ -502,26 +544,6 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
             ) : null}
           </View>
         ) : null}
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.tabs}
-          style={styles.noShrink}
-        >
-          {templates.map((t, i) => (
-            <PressableScale key={t.id} onPress={() => scrollTo(i)} haptic="select" disabled={busy}>
-              <View style={[styles.tab, i === index && styles.tabOn]}>
-                <Text
-                  style={[styles.tabText, i === index && { color: "#111" }]}
-                  maxFontSizeMultiplier={1.2}
-                >
-                  {t.name}
-                </Text>
-              </View>
-            </PressableScale>
-          ))}
-        </ScrollView>
 
         <View style={styles.pickArea}>
           {template.picks > 0 ? (
@@ -794,6 +816,7 @@ function TemplatePreview({
   width,
   playerA,
   playerB,
+  loaded,
   skel,
 }: {
   session: Session
@@ -804,12 +827,12 @@ function TemplatePreview({
   width: number
   playerA: VideoPlayer
   playerB: VideoPlayer
+  loaded: { current: [string | null, string | null] }
   skel: PreviewSkeleton | null
 }) {
   const scenes = spec.scenes
   const [sceneIndex, setSceneIndex] = useState(0)
   const [elapsed, setElapsed] = useState(0)
-  const loaded = useRef<[string | null, string | null]>([null, null])
   const key = JSON.stringify(scenes.map((s) => [s.duration, s.clips?.map((c) => [c.uri, c.start])]))
   const playing = active && !paused
 
@@ -914,7 +937,7 @@ function TemplatePreview({
         {showSkeleton && poses ? (
           <SkeletonOverlay
             track={poses}
-            getTime={() => player.currentTime}
+            getTime={() => readTime(player)}
             fit={fit}
             limbs={spec.skeleton === "colors" ? limbs : null}
           />
@@ -924,6 +947,15 @@ function TemplatePreview({
   }
 
   return <MotionScene scene={shown} t={t} width={width} icon={ICON} video={video} />
+}
+
+/** A player that was just released throws when read; treat that as no time yet. */
+function readTime(p: VideoPlayer): number {
+  try {
+    return p.currentTime
+  } catch {
+    return Number.NaN
+  }
 }
 
 /** A clip that shows a still, like a song's cover, in place of video. */
@@ -941,6 +973,18 @@ function EmptyPreview({ info }: { info: TemplateInfo }) {
 }
 
 const styles = StyleSheet.create({
+  arrow: {
+    alignItems: "center",
+    backgroundColor: "rgba(40,40,46,0.96)",
+    borderColor: "rgba(255,255,255,0.14)",
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    height: 44,
+    justifyContent: "center",
+    width: 44,
+  },
+  arrowOff: { opacity: 0.3 },
+  blurb: { marginTop: 8, paddingHorizontal: 32, textAlign: "center" },
   busyTitle: { color: "#fff", fontSize: 17, fontWeight: "700", lineHeight: Math.round(17 * 1.22) },
   cardStage: { alignItems: "center", flex: 1, justifyContent: "center" },
   chip: {
@@ -956,7 +1000,11 @@ const styles = StyleSheet.create({
   },
   chipOn: { backgroundColor: "#fff", borderColor: "#fff" },
   chipText: { color: "#fff", fontSize: 13, fontWeight: "600", lineHeight: Math.round(13 * 1.22) },
-  info: { alignItems: "center", gap: 2, marginTop: 12, paddingHorizontal: 24 },
+  count: { color: GREY, fontSize: 12, fontWeight: "600", lineHeight: Math.round(12 * 1.22) },
+  dot: { backgroundColor: "rgba(255,255,255,0.25)", borderRadius: 3, height: 6, width: 6 },
+  dotOn: { backgroundColor: "#fff", width: 16 },
+  dots: { flexDirection: "row", gap: 5, justifyContent: "center", marginTop: 10 },
+  info: { alignItems: "center", flex: 1, gap: 2 },
   knob: { backgroundColor: "#fff", borderRadius: 6, height: 12, width: 12 },
   knobOn: { backgroundColor: "#fff", transform: [{ translateX: 10 }] },
   makingSheet: {
@@ -978,6 +1026,13 @@ const styles = StyleSheet.create({
   muted: { color: GREY, fontSize: 13, lineHeight: Math.round(13 * 1.22) },
   mutedSmall: { color: GREY, fontSize: 12, lineHeight: 16 },
   name: { color: "#fff", fontSize: 20, fontWeight: "800", lineHeight: Math.round(20 * 1.22) },
+  nav: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 12,
+    marginTop: 12,
+    paddingHorizontal: 20,
+  },
   noShrink: { flexGrow: 0, flexShrink: 0 },
   pct: {
     color: "#fff",
@@ -1033,16 +1088,6 @@ const styles = StyleSheet.create({
     width: 28,
   },
   switchOn: { backgroundColor: RED },
-  tab: {
-    backgroundColor: "#2e2e33",
-    borderRadius: 16,
-    height: 32,
-    justifyContent: "center",
-    paddingHorizontal: 14,
-  },
-  tabOn: { backgroundColor: "#fff" },
-  tabText: { color: "#fff", fontSize: 13, fontWeight: "600", lineHeight: Math.round(13 * 1.22) },
-  tabs: { gap: 8, paddingHorizontal: 20, paddingVertical: 12 },
   tag: {
     backgroundColor: RED,
     borderRadius: 8,

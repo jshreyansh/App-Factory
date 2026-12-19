@@ -91,23 +91,37 @@ describe("share screen", () => {
     let toggled = 0
     const ui = render(<ShareScreen navigation={nav} route={route} />)
     expect(ui.getByText("Add skeleton")).toBeTruthy()
-    for (const name of ["Before and after", "Side by side", "Best take", "Progress", "Journey"]) {
-      const tab = ui.queryAllByText(name)
-      if (!tab.length) continue
-      fireEvent.press(tab[tab.length - 1])
+    // Walk every template with the arrows, the way the screen is used now.
+    const count = () => String(ui.getByTestId("share-count").props.children.join(""))
+    const total = Number(count().split(" of ")[1])
+    // It opens on the template that suits the practice; go back to the first one.
+    while (!count().startsWith("1 of")) fireEvent.press(ui.getByTestId("share-prev"))
+    fireEvent.press(ui.getByTestId("share-prev"))
+    expect(count()).toBe(`1 of ${total}`)
+    for (let n = 1; n <= total; n++) {
       await act(async () => {
         await new Promise((r) => setTimeout(r, 50))
       })
       const chip = ui.queryByTestId("share-layout")
-      if (!chip) continue
-      toggled++
-      for (let i = 0; i < 3; i++) {
-        fireEvent.press(chip)
-        await act(async () => {
-          await new Promise((r) => setTimeout(r, 300))
-        })
+      if (chip) {
+        toggled++
+        for (let i = 0; i < 3; i++) {
+          fireEvent.press(chip)
+          await act(async () => {
+            await new Promise((r) => setTimeout(r, 300))
+          })
+        }
+      }
+      if (n < total) {
+        fireEvent.press(ui.getByTestId("share-next"))
+        expect(count()).toBe(`${n + 1} of ${total}`)
       }
     }
+    // The last one stays put, and the back arrow goes back one.
+    fireEvent.press(ui.getByTestId("share-next"))
+    expect(count()).toBe(`${total} of ${total}`)
+    fireEvent.press(ui.getByTestId("share-prev"))
+    expect(count()).toBe(`${total - 1} of ${total}`)
     expect(toggled).toBe(2)
     expect(ui.getByTestId("share-download")).toBeTruthy()
   })

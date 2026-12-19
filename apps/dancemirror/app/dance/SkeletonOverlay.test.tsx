@@ -21,4 +21,20 @@ describe("skeleton overlay", () => {
     expect(read.mock.calls.length).toBeGreaterThan(10)
     jest.useRealTimers()
   })
+
+  it("skips a frame when the player can't be read instead of throwing from its timer", () => {
+    jest.useFakeTimers()
+    const track = { width: 9, height: 16, times: [0], frames: [[]] } as unknown as PoseTrack
+    const read = jest.fn(() => {
+      throw new Error("NativeSharedObjectNotFoundException")
+    })
+    render(<SkeletonOverlay track={track} getTime={read} />)
+    expect(() =>
+      act(() => {
+        jest.advanceTimersByTime(500)
+      }),
+    ).not.toThrow()
+    expect(read.mock.calls.length).toBeGreaterThan(5)
+    jest.useRealTimers()
+  })
 })

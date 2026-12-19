@@ -45,7 +45,14 @@ export const SkeletonOverlay = memo(function SkeletonOverlay({
   useEffect(() => {
     if (!track) return undefined
     const tick = () => {
-      const t = timeRef.current()
+      // A player that was just released throws when read. An error thrown from a timer closes
+      // the whole app, so a bad read only skips this frame.
+      let t = Number.NaN
+      try {
+        t = timeRef.current()
+      } catch {
+        return
+      }
       if (Number.isFinite(t)) setTime((prev) => (Math.abs(prev - t) > 0.02 ? t : prev))
     }
     tick()
