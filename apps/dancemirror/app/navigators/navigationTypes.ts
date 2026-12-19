@@ -19,6 +19,7 @@ export type AppStackParamList = {
     speed?: number
   }
   Review: { sessionId: string; takeId?: string }
+  Share: { sessionId: string; takeId?: string }
   Settings: undefined
 }
 

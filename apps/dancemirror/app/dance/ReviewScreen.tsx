@@ -33,6 +33,7 @@ import {
   type Session,
   type Take,
 } from "./sessions"
+import { canShareTemplates } from "./share"
 import { ensureReferencePoses, ensureTakePoses, studioAvailable, type PoseTrack } from "./skeleton"
 import { BAND_COLORS, SkeletonOverlay } from "./SkeletonOverlay"
 import { takePlaybackRate, takeSyncTime } from "./steps"
@@ -410,6 +411,13 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
   /** The green share button: side by side for everyone (marked when free), the take alone with Pro. */
   function share() {
     if (!take) return
+    if (canShareTemplates) {
+      ref.pause()
+      mine.pause()
+      track("share_opened", { takes: session?.takes.length ?? 0 })
+      navigation.navigate("Share", { sessionId, takeId: take.id })
+      return
+    }
     if (canExportSideBySide) {
       Alert.alert("Export", unlocked ? undefined : "Free videos carry a small MirrorStep mark.", [
         {

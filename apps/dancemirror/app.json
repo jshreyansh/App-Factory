@@ -43,7 +43,10 @@
       ]
     },
     "infoPlist": {
-      "ITSAppUsesNonExemptEncryption": false
+      "ITSAppUsesNonExemptEncryption": false,
+      "LSApplicationQueriesSchemes": [
+        "instagram"
+      ]
     }
   },
   "web": {
@@ -93,8 +96,8 @@
     [
       "expo-media-library",
       {
-        "photosPermission": "MirrorStep saves your recorded takes to Photos when you ask.",
-        "savePhotosPermission": "MirrorStep saves your recorded takes to Photos when you ask.",
+        "photosPermission": "MirrorStep saves your takes and share videos to Photos when you ask.",
+        "savePhotosPermission": "MirrorStep saves your takes and share videos to Photos when you ask.",
         "isAccessMediaLocationEnabled": false,
         "granularPermissions": [
           "video"

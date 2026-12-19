@@ -51,6 +51,9 @@ declare class MirrorStudioModule extends NativeModule {
   exportSideBySideAsync(options: SideBySideOptions): Promise<{ uri: string }>
   /** Build 4 and later. */
   liveScoreAdvice?: () => LiveScoreAdvice
+  /** Share templates, from a JSON spec (build 7 and later). */
+  renderShareVideoAsync?: (spec: string) => Promise<{ uri: string }>
+  renderShareImageAsync?: (spec: string) => Promise<{ uri: string }>
 }
 
 /** Null on builds made before this module existed (build 2 and earlier), and off iOS. */

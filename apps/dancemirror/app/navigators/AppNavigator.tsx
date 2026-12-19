@@ -10,6 +10,7 @@ import Config from "@/config"
 import { PracticeScreen } from "@/dance/PracticeScreen"
 import { ReviewScreen } from "@/dance/ReviewScreen"
 import { hasSeenIntro } from "@/dance/sessions"
+import { ShareScreen } from "@/dance/ShareScreen"
 import { factoryConfig } from "@/factory.config"
 import { ErrorBoundary } from "@/screens/ErrorScreen/ErrorBoundary"
 import { HomeScreen } from "@/screens/HomeScreen"
@@ -79,6 +80,11 @@ const AppStack = () => {
       <Stack.Screen
         name="Review"
         component={ReviewScreen}
+        options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }}
+      />
+      <Stack.Screen
+        name="Share"
+        component={ShareScreen}
         options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }}
       />
       <Stack.Screen name="Settings" component={SettingsScreen} />

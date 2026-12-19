@@ -127,6 +127,25 @@ public class MirrorStudioModule: Module {
     }
 
     /// Stitches the reference and a take side by side into one mp4 with the reference sound.
+    /// Share templates (build 7 and later): a JSON spec in, an mp4 or a PNG in Caches out.
+    AsyncFunction("renderShareVideoAsync") { (spec: String, promise: Promise) in
+      ShareRenderer.renderVideo(json: spec) { result in
+        switch result {
+        case .success(let url): promise.resolve(["uri": url.absoluteString])
+        case .failure(let error): promise.reject(MirrorStudioException(error.localizedDescription))
+        }
+      }
+    }
+
+    AsyncFunction("renderShareImageAsync") { (spec: String, promise: Promise) in
+      ShareRenderer.renderImage(json: spec) { result in
+        switch result {
+        case .success(let url): promise.resolve(["uri": url.absoluteString])
+        case .failure(let error): promise.reject(MirrorStudioException(error.localizedDescription))
+        }
+      }
+    }
+
     AsyncFunction("exportSideBySideAsync") { (options: SideBySideOptions, promise: Promise) in
       SideBySideExporter.export(options: options) { result in
         switch result {
