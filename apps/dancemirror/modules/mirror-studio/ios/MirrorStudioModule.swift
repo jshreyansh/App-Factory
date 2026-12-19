@@ -55,6 +55,12 @@ public class MirrorStudioModule: Module {
   public func definition() -> ModuleDefinition {
     Name("MirrorStudio")
 
+    // Share video progress, 0 to 1, while renderShareVideoAsync runs.
+    Events("onShareProgress")
+
+    // 2: whole-video side by side and progress events (build 8).
+    Function("shareVersion") { () -> Int in 2 }
+
     /// True on a TestFlight install, whose receipt is the sandbox one.
     Function("isTestFlight") { () -> Bool in
       Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
@@ -129,7 +135,9 @@ public class MirrorStudioModule: Module {
     /// Stitches the reference and a take side by side into one mp4 with the reference sound.
     /// Share templates (build 7 and later): a JSON spec in, an mp4 or a PNG in Caches out.
     AsyncFunction("renderShareVideoAsync") { (spec: String, promise: Promise) in
-      ShareRenderer.renderVideo(json: spec) { result in
+      ShareRenderer.renderVideo(json: spec, progress: { [weak self] value in
+        self?.sendEvent("onShareProgress", ["progress": value])
+      }) { result in
         switch result {
         case .success(let url): promise.resolve(["uri": url.absoluteString])
         case .failure(let error): promise.reject(MirrorStudioException(error.localizedDescription))

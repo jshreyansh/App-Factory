@@ -46,6 +46,8 @@ struct ShareScene: Decodable {
   var endPanelAt: Double?
   var panelTitle: String?
   var stepCard: ShareStepCard?
+  /// Split scenes: both pictures whole, portrait and side by side, instead of filling the frame.
+  var fit: Bool?
 }
 
 struct ShareClip: Decodable {
@@ -111,11 +113,13 @@ enum ShareRenderer {
   static let size = CGSize(width: 1080, height: 1920)
   static let fps: Int32 = 30
 
-  static func renderVideo(json: String, done: @escaping (Result<URL, Error>) -> Void) {
+  static func renderVideo(
+    json: String, progress: ((Double) -> Void)? = nil, done: @escaping (Result<URL, Error>) -> Void
+  ) {
     DispatchQueue.global(qos: .userInitiated).async {
       do {
         let spec = try JSONDecoder().decode(ShareSpec.self, from: Data(json.utf8))
-        try run(spec: spec, done: done)
+        try run(spec: spec, progress: progress, done: done)
       } catch {
         done(.failure(error))
       }
@@ -157,7 +161,9 @@ enum ShareRenderer {
     CMTime(value: CMTimeValue(max(1, (seconds * Double(fps)).rounded(.down))), timescale: fps)
   }
 
-  private static func run(spec: ShareSpec, done: @escaping (Result<URL, Error>) -> Void) throws {
+  private static func run(
+    spec: ShareSpec, progress: ((Double) -> Void)?, done: @escaping (Result<URL, Error>) -> Void
+  ) throws {
     let filler = try fillerAsset()
     guard let fillerVideo = filler.tracks(withMediaType: .video).first else {
       throw MirrorStudioException("The video couldn't start.")
@@ -294,7 +300,24 @@ enum ShareRenderer {
     session.videoComposition = video
     session.audioTimePitchAlgorithm = .spectral
     session.shouldOptimizeForNetworkUse = true
+    // Reports how far along the export is, a few times a second.
+    var timer: DispatchSourceTimer?
+    if let progress {
+      let t = DispatchSource.makeTimerSource(queue: DispatchQueue.main)
+      t.schedule(deadline: .now() + 0.1, repeating: 0.15)
+      var last: Float = -1
+      t.setEventHandler {
+        let p = session.progress
+        if p - last >= 0.01 {
+          last = p
+          progress(Double(p))
+        }
+      }
+      t.resume()
+      timer = t
+    }
     session.exportAsynchronously {
+      timer?.cancel()
       switch session.status {
       case .completed:
         done(.success(out))
@@ -521,8 +544,10 @@ final class ShareCompositor: NSObject, AVVideoCompositing {
     let s = width / ShareArt.W
 
     // 1. Pictures, through Core Image (bottom-left origin).
-    var canvas = CIImage(color: CIColor(red: 0, green: 0, blue: 0)).cropped(
-      to: CGRect(x: 0, y: 0, width: width, height: height))
+    let fitSplit = scene.kind == "split" && scene.fit == true
+    // Whole videos side by side sit on the card colour; everything else is filled edge to edge.
+    let base = fitSplit ? CIColor(red: 0.067, green: 0.067, blue: 0.075) : CIColor(red: 0, green: 0, blue: 0)
+    var canvas = CIImage(color: base).cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
     var skeletons: [(pose: [Double], rect: CGRect, box: CGRect, clip: ShareRuntimeClip)] = []
     let boxes = ShareArt.clipBoxes(scene, t: local, width: width, height: height)
     for (index, clip) in instruction.clips.enumerated() where index < boxes.count {
@@ -545,9 +570,12 @@ final class ShareCompositor: NSObject, AVVideoCompositing {
       }
       let src = picture.extent.size
       guard src.width > 0, src.height > 0 else { continue }
-      let rect = ShareArt.layout(
-        src: src, box: box.frame, focus: clip.poster == nil ? clip.focus : CGPoint(x: 0.5, y: 0.5),
-        extent: clip.poster == nil ? clip.extent : CGSize(width: 1, height: 1), zoom: box.zoom)
+      let rect =
+        fitSplit
+        ? ShareArt.whole(src: src, box: box.frame)
+        : ShareArt.layout(
+          src: src, box: box.frame, focus: clip.poster == nil ? clip.focus : CGPoint(x: 0.5, y: 0.5),
+          extent: clip.poster == nil ? clip.extent : CGSize(width: 1, height: 1), zoom: box.zoom)
       let visibleCI = ShareArt.ci(box.visible, height: height)
       if !rect.contains(box.frame.insetBy(dx: 1, dy: 1)) {
         // Soft, dark copy of the picture behind it where it doesn't reach the edges.
@@ -657,14 +685,17 @@ enum ShareArt {
     case "split":
       let gap = round(width / W * 2)
       let paneW = (width - gap) / 2
-      var left = CGRect(x: 0, y: 0, width: paneW, height: height)
-      var right = CGRect(x: paneW + gap, y: 0, width: paneW, height: height)
+      // Whole videos: each pane portrait, centred on the card.
+      let paneH = scene.fit == true ? round(paneW * 16 / 9) : height
+      let top = scene.fit == true ? round((height - paneH) / 2) : 0
+      var left = CGRect(x: 0, y: top, width: paneW, height: paneH)
+      var right = CGRect(x: paneW + gap, y: top, width: paneW, height: paneH)
       var leftVisible = left
       var rightVisible = right
       if scene.intro == "open" {
         let e = CGFloat(out3(span(t, 0.05, 0.75)))
-        leftVisible = CGRect(x: paneW * (1 - e), y: 0, width: paneW * e, height: height)
-        rightVisible = CGRect(x: right.minX, y: 0, width: paneW * e, height: height)
+        leftVisible = CGRect(x: paneW * (1 - e), y: top, width: paneW * e, height: paneH)
+        rightVisible = CGRect(x: right.minX, y: top, width: paneW * e, height: paneH)
       } else if scene.intro == "slide" {
         let e = CGFloat(out3(span(t, 0, 0.7)))
         left = left.offsetBy(dx: -paneW * (1 - e), dy: 0)
@@ -680,6 +711,20 @@ enum ShareArt {
       let z = 1 + 0.06 * (1 - out3(span(t, 0, 1.1)))
       return [ClipBox(frame: full, visible: full, zoom: CGFloat(z))]
     }
+  }
+
+  /// The whole picture inside its box, centred, nothing cut off.
+  static func whole(src: CGSize, box: CGRect) -> CGRect {
+    let scale = min(box.width / src.width, box.height / src.height)
+    let w = src.width * scale
+    let h = src.height * scale
+    return CGRect(x: box.midX - w / 2, y: box.midY - h / 2, width: w, height: h)
+  }
+
+  /// Design-point frame of the panes when a split shows whole videos.
+  static var fitPane: (top: CGFloat, height: CGFloat) {
+    let paneH = (W - 2) / 2 * 16 / 9
+    return ((H - paneH) / 2, paneH)
   }
 
   /// Fits a picture to its box: fills it, unless that would cut the dancer off, then shows more.
@@ -972,20 +1017,23 @@ enum ShareArt {
 
   /// Two pictures side by side: labels, a caption, then a closing panel.
   static func drawSplit(_ scene: ShareScene, t: Double, duration: Double, icon: UIImage?, ctx: CGContext) {
-    shade(ctx)
+    let fit = scene.fit == true
+    let pane = fit ? fitPane : (top: CGFloat(0), height: H)
+    if !fit { shade(ctx) }
     // White divider, growing from the middle when the split opens.
     let grow = scene.intro == "open" ? out3(span(t, 0, 0.5)) : scene.intro == "slide" ? out3(span(t, 0.3, 0.8)) : 1
-    let dh = H * CGFloat(grow)
+    let dh = pane.height * CGFloat(grow)
     UIColor.white.setFill()
-    UIRectFill(CGRect(x: W / 2 - 1, y: (H - dh) / 2, width: 2, height: dh))
+    UIRectFill(CGRect(x: W / 2 - 1, y: pane.top + (pane.height - dh) / 2, width: 2, height: dh))
 
     mark(right: 14, top: 14, icon: icon)
     let le = out3(span(t, 0.35, 0.8))
+    let labelY = fit ? pane.top - 40 : 60
     if let l = scene.leftLabel {
-      pill(l, x: 12 - CGFloat(50 * (1 - le)), y: 60, fill: UIColor.black.withAlphaComponent(0.5), alpha: CGFloat(le), ctx: ctx)
+      pill(l, x: 12 - CGFloat(50 * (1 - le)), y: labelY, fill: UIColor.black.withAlphaComponent(0.5), alpha: CGFloat(le), ctx: ctx)
     }
     if let r = scene.rightLabel {
-      pill(r, x: W - 12 + CGFloat(50 * (1 - le)), y: 60, fill: red, alignRight: true, alpha: CGFloat(le), ctx: ctx)
+      pill(r, x: W - 12 + CGFloat(50 * (1 - le)), y: labelY, fill: red, alignRight: true, alpha: CGFloat(le), ctx: ctx)
     }
 
     let panelAt = scene.endPanelAt ?? .infinity
@@ -1001,7 +1049,8 @@ enum ShareArt {
       if let label {
         let tt = text(label, 13, .bold, .white, digits: true)
         let w = tt.size().width + 24
-        pill(label, x: (W - w) / 2, y: H - 40 - 28, fill: UIColor.black.withAlphaComponent(0.55), alpha: CGFloat(captionAlpha), ctx: ctx)
+        let captionY = fit ? pane.top + pane.height + 14 : H - 40 - 28
+        pill(label, x: (W - w) / 2, y: captionY, fill: UIColor.black.withAlphaComponent(0.55), alpha: CGFloat(captionAlpha), ctx: ctx)
       }
     }
 
