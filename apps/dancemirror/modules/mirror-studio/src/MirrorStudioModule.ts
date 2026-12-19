@@ -44,7 +44,12 @@ export type LiveScoreAdvice = {
   memoryGB: number
 }
 
-declare class MirrorStudioModule extends NativeModule {
+type MirrorStudioEvents = {
+  /** Share video progress, 0 to 1 (build 8 and later). */
+  onShareProgress: (event: { progress: number }) => void
+}
+
+declare class MirrorStudioModule extends NativeModule<MirrorStudioEvents> {
   isTestFlight(): boolean
   readMediaInfoAsync(uri: string): Promise<MediaInfo>
   detectPosesAsync(uri: string, fps: number): Promise<PoseTrack>
@@ -54,6 +59,8 @@ declare class MirrorStudioModule extends NativeModule {
   /** Share templates, from a JSON spec (build 7 and later). */
   renderShareVideoAsync?: (spec: string) => Promise<{ uri: string }>
   renderShareImageAsync?: (spec: string) => Promise<{ uri: string }>
+  /** 2 from build 8: whole-video side by side and onShareProgress. Missing on build 7. */
+  shareVersion?: () => number
 }
 
 /** Null on builds made before this module existed (build 2 and earlier), and off iOS. */

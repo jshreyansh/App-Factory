@@ -2,17 +2,31 @@
 import { Linking, Share } from "react-native"
 import { Asset } from "expo-asset"
 import * as MediaLibrary from "expo-media-library"
+import type { LimbColours } from "@app-factory/movement-engine"
 
 import { boneBandsFromLimbs } from "./exportVideo"
 import { getSession, type Session } from "./sessions"
 import { buildShareSpec, templateInfo, type SkeletonMode, type TemplateId } from "./shareTemplates"
-import { ensureReferencePoses, ensureTakePoses, readPoses } from "./skeleton"
+import { ensureReferencePoses, ensureTakePoses, readPoses, type PoseTrack } from "./skeleton"
 import { readTakeScore } from "./takeScoring"
 import MirrorStudio from "../../modules/mirror-studio"
 
 /** True on builds whose phone code can draw the templates. */
 export const canShareTemplates =
   !!MirrorStudio?.renderShareVideoAsync && !!MirrorStudio?.renderShareImageAsync
+
+/** 1 on build 7; 2 from build 8, which adds whole-video side by side and real progress. */
+export const shareVersion: number = canShareTemplates
+  ? typeof MirrorStudio?.shareVersion === "function"
+    ? MirrorStudio.shareVersion()
+    : 1
+  : 0
+
+/** Side by side with both videos whole needs build 8's renderer. */
+export const canFitSideBySide = shareVersion >= 2
+
+/** True when the renderer reports how far along it is. */
+export const hasRealProgress = shareVersion >= 2
 
 let iconUri: string | undefined
 
@@ -36,6 +50,36 @@ function takesFor(session: Session, template: TemplateId, picks: string[]): stri
   return picks
 }
 
+export type PreviewSkeleton = {
+  reference: PoseTrack | null
+  /** By the take's file. */
+  takes: Record<string, { poses: PoseTrack | null; limbs: LimbColours | null }>
+}
+
+/** Poses for the preview's skeleton, worked out the same way the export does. */
+export async function previewSkeleton(
+  sessionId: string,
+  template: TemplateId,
+  picks: string[],
+): Promise<PreviewSkeleton> {
+  const session = getSession(sessionId)
+  const out: PreviewSkeleton = { reference: null, takes: {} }
+  if (!session) return out
+  const ids = takesFor(session, template, picks)
+  await Promise.all(
+    ids.map(async (id) => {
+      const take = session.takes.find((t) => t.id === id)
+      if (!take) return
+      const poses = await ensureTakePoses(sessionId, id).catch(() => null)
+      out.takes[take.uri] = { poses, limbs: readTakeScore(take)?.limbs ?? null }
+    }),
+  )
+  if (template === "sideBySide" && session.kind !== "audio") {
+    out.reference = await ensureReferencePoses(sessionId).catch(() => null)
+  }
+  return out
+}
+
 export type Rendered = { uri: string; kind: "image" | "video" }
 
 export async function renderTemplate(
@@ -43,7 +87,15 @@ export async function renderTemplate(
   template: TemplateId,
   picks: string[],
   skeleton: SkeletonMode,
+  options: { fit?: boolean; onProgress?: (fraction: number) => void } = {},
 ): Promise<Rendered> {
+  const session0 = getSession(sessionId)
+  if (template === "mine") {
+    const take = session0?.takes.find((t) => t.id === picks[0]) ?? session0?.takes.at(-1)
+    if (!take) throw new Error("This take is gone.")
+    options.onProgress?.(1)
+    return { uri: take.uri, kind: "video" }
+  }
   if (!MirrorStudio?.renderShareVideoAsync || !MirrorStudio.renderShareImageAsync) {
     throw new Error("Update MirrorStep to make share videos.")
   }
@@ -81,14 +133,24 @@ export async function renderTemplate(
     referencePoses,
     takePoses,
     takeBands,
+    fit: options.fit && canFitSideBySide,
   })
   if (spec.scenes.length === 0) throw new Error("There's nothing to put in this one yet.")
   const json = JSON.stringify(spec)
-  const { uri } =
-    info.kind === "image"
-      ? await MirrorStudio.renderShareImageAsync(json)
-      : await MirrorStudio.renderShareVideoAsync(json)
-  return { uri, kind: info.kind }
+  const listener =
+    hasRealProgress && options.onProgress && info.kind === "video"
+      ? MirrorStudio.addListener("onShareProgress", (e) => options.onProgress?.(e.progress))
+      : null
+  try {
+    const { uri } =
+      info.kind === "image"
+        ? await MirrorStudio.renderShareImageAsync(json)
+        : await MirrorStudio.renderShareVideoAsync(json)
+    options.onProgress?.(1)
+    return { uri, kind: info.kind }
+  } finally {
+    listener?.remove()
+  }
 }
 
 /** Saves to Photos. Returns the new item's id, for opening it in Instagram. */

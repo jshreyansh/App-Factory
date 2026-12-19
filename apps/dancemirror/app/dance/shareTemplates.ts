@@ -11,7 +11,8 @@ export function shortTitle(title: string, max = 26): string {
   return t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}…`
 }
 
-export type TemplateId = "progress" | "beforeAfter" | "best" | "sideBySide" | "journey" | "step"
+export type TemplateId =
+  "progress" | "beforeAfter" | "best" | "sideBySide" | "journey" | "step" | "mine"
 export type SkeletonMode = "off" | "plain" | "colors"
 
 export type TemplateInfo = {
@@ -21,6 +22,10 @@ export type TemplateInfo = {
   /** How many takes the template asks you to pick. */
   picks: 0 | 1 | 2
   blurb: string
+  /** Shows the skeleton switch. */
+  skeleton: boolean
+  /** Two videos side by side: offers full videos or zoomed in. */
+  layouts: boolean
 }
 
 const INFO: Record<TemplateId, TemplateInfo> = {
@@ -30,6 +35,8 @@ const INFO: Record<TemplateId, TemplateInfo> = {
     kind: "image",
     picks: 0,
     blurb: "Your score from first take to best, as a picture",
+    skeleton: false,
+    layouts: false,
   },
   beforeAfter: {
     id: "beforeAfter",
@@ -37,6 +44,8 @@ const INFO: Record<TemplateId, TemplateInfo> = {
     kind: "video",
     picks: 2,
     blurb: "Your first and best take at the same moment",
+    skeleton: true,
+    layouts: true,
   },
   best: {
     id: "best",
@@ -44,6 +53,8 @@ const INFO: Record<TemplateId, TemplateInfo> = {
     kind: "video",
     picks: 1,
     blurb: "One take with the steps, then your progress",
+    skeleton: true,
+    layouts: false,
   },
   sideBySide: {
     id: "sideBySide",
@@ -51,6 +62,8 @@ const INFO: Record<TemplateId, TemplateInfo> = {
     kind: "video",
     picks: 1,
     blurb: "The video and your take together",
+    skeleton: true,
+    layouts: true,
   },
   journey: {
     id: "journey",
@@ -58,6 +71,8 @@ const INFO: Record<TemplateId, TemplateInfo> = {
     kind: "video",
     picks: 0,
     blurb: "A few seconds of every take, getting better",
+    skeleton: true,
+    layouts: false,
   },
   step: {
     id: "step",
@@ -65,6 +80,17 @@ const INFO: Record<TemplateId, TemplateInfo> = {
     kind: "video",
     picks: 1,
     blurb: "Your take, then the step you learned",
+    skeleton: true,
+    layouts: false,
+  },
+  mine: {
+    id: "mine",
+    name: "My take",
+    kind: "video",
+    picks: 1,
+    blurb: "Just your take, as you recorded it",
+    skeleton: false,
+    layouts: false,
   },
 }
 
@@ -84,11 +110,12 @@ export function scoredTakes(session: Session): Take[] {
 export function availableTemplates(session: Session): TemplateInfo[] {
   const n = session.takes.length
   if (n === 0) return []
-  if (n === 1) return [INFO.step, INFO.best, INFO.sideBySide]
+  if (n === 1) return [INFO.step, INFO.best, INFO.sideBySide, INFO.mine]
   const list: TemplateInfo[] = []
   if (scoredTakes(session).length >= 2) list.push(INFO.progress)
   list.push(INFO.beforeAfter, INFO.best, INFO.sideBySide)
   if (n >= 3) list.push(INFO.journey)
+  list.push(INFO.mine)
   return list
 }
 
@@ -118,7 +145,7 @@ export function defaultPicks(session: Session, id: TemplateId, current?: string)
     const after = best && best.id !== first.id ? best : takes[takes.length - 1]
     return after.id === first.id ? [first.id] : [first.id, after.id]
   }
-  if (id === "sideBySide" || id === "step") {
+  if (id === "sideBySide" || id === "step" || id === "mine") {
     const pick = takes.find((t) => t.id === current) ?? best
     return pick ? [pick.id] : []
   }
@@ -233,7 +260,10 @@ export type ClipSpec = {
 }
 
 export type SceneSpec = {
-  kind: "best" | "split" | "journey" | "progress" | "step" | "logo"
+  /** "plain" is a take on its own, shown in the preview only; "My take" saves the file itself. */
+  kind: "best" | "split" | "journey" | "progress" | "step" | "logo" | "plain"
+  /** Split scenes: both videos whole, side by side, instead of filling the frame (build 8). */
+  fit?: boolean
   duration: number
   clips?: ClipSpec[]
   audioStart?: number
@@ -286,6 +316,8 @@ export type SpecInput = {
   referencePoses?: Track | null
   takePoses?: Record<string, Track | null | undefined>
   takeBands?: Record<string, Bands | null | undefined>
+  /** Side by side and before and after: whole videos (true) or zoomed in to fill. */
+  fit?: boolean
   now?: number
 }
 
@@ -421,6 +453,17 @@ export function buildShareSpec(input: SpecInput): ShareSpec {
     return base
   }
 
+  if (template === "mine") {
+    const t = byId(input.picks[0]) ?? takes[takes.length - 1]
+    if (!t) return base
+    scenes.push({
+      kind: "plain",
+      duration: takeLength(t),
+      clips: [{ uri: t.uri, start: 0, rate: 1 }],
+    })
+    return base
+  }
+
   if (template === "best" || template === "step") {
     const t = byId(input.picks[0]) ?? best
     if (!t) return base
@@ -484,6 +527,7 @@ export function buildShareSpec(input: SpecInput): ShareSpec {
     const withCurve = progress && progress.points.some((p) => p.take <= n)
     scenes.push({
       kind: "split",
+      fit: input.fit || undefined,
       duration: len,
       clips: [reference, takeClip(input, t, 0, 1, len)],
       audioStart: t.segmentStart,
@@ -531,6 +575,7 @@ export function buildShareSpec(input: SpecInput): ShareSpec {
     const isBest = best && second.id === best.id && takes.length > 1
     scenes.push({
       kind: "split",
+      fit: input.fit || undefined,
       duration: len,
       clips,
       audioStart,

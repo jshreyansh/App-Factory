@@ -46,7 +46,7 @@ function session(takes: Take[], extra: Partial<Session> = {}): Session {
 describe("which templates a session gets", () => {
   it("offers one take its own templates", () => {
     const ids = availableTemplates(session([take("a", 60)])).map((t) => t.id)
-    expect(ids).toEqual(["step", "best", "sideBySide"])
+    expect(ids).toEqual(["step", "best", "sideBySide", "mine"])
   })
 
   it("adds progress, before and after, and journey as takes pile up", () => {
@@ -133,6 +133,39 @@ describe("journey", () => {
 
 describe("render specs", () => {
   const s = session([take("a", 52), take("b", 70), take("c", 89)])
+
+  it("keeps My take to the take itself", () => {
+    const spec = buildShareSpec({
+      session: s,
+      template: "mine",
+      picks: ["b"],
+      skeleton: "off",
+      now: NOW,
+    })
+    expect(spec.scenes).toHaveLength(1)
+    expect(spec.scenes[0].kind).toBe("plain")
+    expect(spec.scenes[0].clips?.[0].uri).toBe("file:///takes/b.mov")
+  })
+
+  it("asks for whole videos side by side when fit is on", () => {
+    const on = buildShareSpec({
+      session: s,
+      template: "sideBySide",
+      picks: ["c"],
+      skeleton: "off",
+      fit: true,
+      now: NOW,
+    })
+    const off = buildShareSpec({
+      session: s,
+      template: "sideBySide",
+      picks: ["c"],
+      skeleton: "off",
+      now: NOW,
+    })
+    expect(on.scenes[0].fit).toBe(true)
+    expect(off.scenes[0].fit).toBeUndefined()
+  })
 
   it("ends every video with the logo", () => {
     for (const id of ["best", "sideBySide", "beforeAfter", "journey", "step"] as const) {

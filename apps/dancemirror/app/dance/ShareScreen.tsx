@@ -1,7 +1,6 @@
 /* eslint-disable react-native/no-color-literals, react-native/no-inline-styles -- share cards draw their own dark palette */
 import { FC, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
-  ActivityIndicator,
   Alert,
   Animated,
   Easing,
@@ -23,7 +22,17 @@ import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
 import { PosterView } from "./PosterView"
 import { getSession, type Session } from "./sessions"
-import { openInInstagram, renderTemplate, saveToPhotos, shareFile, type Rendered } from "./share"
+import {
+  canFitSideBySide,
+  hasRealProgress,
+  openInInstagram,
+  previewSkeleton,
+  renderTemplate,
+  saveToPhotos,
+  shareFile,
+  type PreviewSkeleton,
+  type Rendered,
+} from "./share"
 import {
   availableTemplates,
   bestTake,
@@ -32,32 +41,39 @@ import {
   takeNumber,
   type Progress,
   type SceneSpec,
-  type SkeletonMode,
   type TemplateInfo,
 } from "./shareTemplates"
+import { SkeletonOverlay } from "./SkeletonOverlay"
 import { useStopOnLeave } from "./useStopOnLeave"
 
 interface Props extends AppStackScreenProps<"Share"> {}
 
 const RED = "#E1002D"
+const GREEN = "#10B981"
 const GREY = "#A1A1AA"
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ICON = require("../../assets/images/app-icon-ios.png")
 
-const SKELETON_LABEL: Record<SkeletonMode, string> = {
-  off: "Off",
-  plain: "On",
-  colors: "Colours",
-}
-const NEXT_SKELETON: Record<SkeletonMode, SkeletonMode> = {
-  colors: "plain",
-  plain: "off",
-  off: "colors",
+/** Design frame of a share card, matching the phone renderer. */
+const DESIGN_W = 360
+const DESIGN_H = 640
+/** Whole-video side by side: each pane is half the width and portrait, centred. */
+const FIT_PANE_W = (DESIGN_W - 2) / 2
+const FIT_PANE_H = (FIT_PANE_W * 16) / 9
+const FIT_TOP = (DESIGN_H - FIT_PANE_H) / 2
+
+type Action = "download" | "share" | "instagram"
+type Making = {
+  action: Action
+  phase: "making" | "done"
+  startedAt: number
+  /** Rough length of the video, for the progress guess on build 7. */
+  seconds: number
 }
 
 /**
- * Share: swipe through templates (progress, before and after, best take, side by side, journey),
- * pick the takes, then save, open in Instagram or share. Videos are made on the phone.
+ * Share: swipe through templates (progress, before and after, best take, side by side, journey,
+ * step learned, my take), pick the takes, then download or share. Videos are made on the phone.
  */
 export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }) {
   const insets = useSafeAreaInsets()
@@ -72,9 +88,14 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
   })
   const template = templates[index] ?? templates[0]
   const [picks, setPicks] = useState<Record<string, string[]>>({})
-  const [skeleton, setSkeleton] = useState<SkeletonMode>("colors")
-  const [busy, setBusy] = useState<null | string>(null)
-  const [toast, setToast] = useState<string | null>(null)
+  // Off until asked for; when on it's always the coloured one.
+  const [skeletonOn, setSkeletonOn] = useState(false)
+  // Side by side: both videos whole, or zoomed in to fill.
+  const [wholeVideos, setWholeVideos] = useState(true)
+  const [making, setMaking] = useState<Making | null>(null)
+  const [progress, setProgress] = useState(0)
+  const [skel, setSkel] = useState<PreviewSkeleton | null>(null)
+  const [skelLoading, setSkelLoading] = useState(false)
   const rendered = useRef(new Map<string, Rendered>())
   const scroller = useRef<ScrollView>(null)
 
@@ -83,6 +104,9 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
   const gap = 14
   const side = (width - cardW) / 2
 
+  const skeletonMode = skeletonOn && template?.skeleton ? "colors" : "off"
+  const fit = !!template?.layouts && canFitSideBySide && wholeVideos
+
   const currentPicks = useMemo(() => {
     if (!session || !template) return []
     return picks[template.id] ?? defaultPicks(session, template.id, takeId)
@@ -90,8 +114,14 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
 
   const spec = useMemo(() => {
     if (!session || !template) return null
-    return buildShareSpec({ session, template: template.id, picks: currentPicks, skeleton })
-  }, [session, template, currentPicks, skeleton])
+    return buildShareSpec({
+      session,
+      template: template.id,
+      picks: currentPicks,
+      skeleton: skeletonMode,
+      fit,
+    })
+  }, [session, template, currentPicks, skeletonMode, fit])
 
   const playerA = useVideoPlayer(null, (p) => {
     p.muted = true
@@ -104,6 +134,34 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
   useEffect(() => {
     if (template) track("share_template_viewed", { template: template.id })
   }, [template])
+
+  // The preview's skeleton: the same poses the export draws.
+  useEffect(() => {
+    if (!skeletonOn || !template?.skeleton) {
+      setSkel(null)
+      return
+    }
+    let live = true
+    setSkelLoading(true)
+    previewSkeleton(sessionId, template.id, currentPicks)
+      .then((s) => live && setSkel(s))
+      .catch(() => live && setSkel(null))
+      .finally(() => live && setSkelLoading(false))
+    return () => {
+      live = false
+    }
+  }, [skeletonOn, template, currentPicks, sessionId])
+
+  // A progress guess on build 7, whose renderer doesn't report back.
+  useEffect(() => {
+    if (!making || making.phase !== "making" || hasRealProgress) return
+    const expected = Math.max(2.5, making.seconds * 0.9)
+    const id = setInterval(() => {
+      const elapsed = (Date.now() - making.startedAt) / 1000
+      setProgress(0.92 * (1 - Math.exp((-2.2 * elapsed) / expected)))
+    }, 120)
+    return () => clearInterval(id)
+  }, [making])
 
   const scrollTo = useCallback(
     (i: number) => {
@@ -122,7 +180,7 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
   }
 
   function togglePick(id: string) {
-    if (!session || !template || template.picks === 0) return
+    if (!session || !template || template.picks === 0 || making) return
     haptics.select()
     setPicks((all) => {
       const now = all[template.id] ?? defaultPicks(session, template.id, takeId)
@@ -137,101 +195,95 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
     })
   }
 
-  function showToast(text: string) {
-    setToast(text)
-    setTimeout(() => setToast(null), 2200)
-  }
-
-  async function make(): Promise<Rendered | null> {
-    if (!template) return null
-    const key = `${template.id}|${currentPicks.join(",")}|${skeleton}`
+  async function make(action: Action): Promise<Rendered | null> {
+    if (!template || !spec || making) return null
+    const key = `${template.id}|${currentPicks.join(",")}|${skeletonMode}|${fit ? "fit" : "fill"}`
     const hit = rendered.current.get(key)
-    if (hit) return hit
+    const seconds = spec.scenes.reduce((s, x) => s + x.duration, 0)
     playerA.pause()
     playerB.pause()
-    setBusy(template.kind === "image" ? "Making your picture" : "Making your video")
+    setProgress(hit ? 1 : 0)
+    setMaking({ action, phase: "making", startedAt: Date.now(), seconds })
+    if (hit) return hit
     const started = Date.now()
-    track("share_render_started", { template: template.id, skeleton })
+    track("share_render_started", { template: template.id, skeleton: skeletonMode, fit })
     try {
-      const out = await renderTemplate(sessionId, template.id, currentPicks, skeleton)
+      const out = await renderTemplate(sessionId, template.id, currentPicks, skeletonMode, {
+        fit,
+        onProgress: (f) => setProgress((p) => Math.max(p, Math.min(1, f))),
+      })
       rendered.current.set(key, out)
+      setProgress(1)
       track("share_rendered", {
         template: template.id,
-        skeleton,
+        skeleton: skeletonMode,
+        fit,
         seconds: Math.round((Date.now() - started) / 100) / 10,
       })
       return out
     } catch (e) {
+      setMaking(null)
       track("share_render_failed", {
         template: template.id,
         reason: e instanceof Error ? e.message.slice(0, 120) : "unknown",
       })
       Alert.alert("Couldn't make it", e instanceof Error ? e.message : "Please try again.")
       return null
-    } finally {
-      setBusy(null)
     }
   }
 
-  async function onSave() {
-    const out = await make()
+  function finish(text: "saved" | "close") {
+    if (text === "close") {
+      setMaking(null)
+      return
+    }
+    haptics.success()
+    setMaking((m) => (m ? { ...m, phase: "done" } : m))
+    setTimeout(() => setMaking(null), 1500)
+  }
+
+  async function onDownload() {
+    const out = await make("download")
     if (!out) return
     try {
       await saveToPhotos(out.uri)
-      haptics.success()
-      showToast("Saved to Photos")
-      track("share_saved", { template: template?.id, skeleton })
+      track("share_saved", { template: template?.id, skeleton: skeletonMode, fit })
+      finish("saved")
     } catch (e) {
+      setMaking(null)
       Alert.alert("Couldn't save", e instanceof Error ? e.message : "Please try again.")
     }
   }
 
-  async function onInstagram() {
-    const out = await make()
+  async function onShare() {
+    const out = await make("share")
     if (!out) return
-    track("share_instagram", { template: template?.id, skeleton })
+    finish("close")
+    track("share_more", { template: template?.id, skeleton: skeletonMode, fit })
+    shareFile(out.uri).catch(() => undefined)
+  }
+
+  async function onInstagram() {
+    const out = await make("instagram")
+    if (!out) return
+    track("share_instagram", { template: template?.id, skeleton: skeletonMode, fit })
     try {
       const opened = await openInInstagram(out.uri)
-      if (!opened) {
-        showToast("Saved to Photos")
-        await shareFile(out.uri)
+      if (opened) finish("close")
+      else {
+        finish("saved")
+        Alert.alert("Instagram isn't on this phone", "The video is saved in Photos.")
       }
     } catch (e) {
+      setMaking(null)
       Alert.alert("Couldn't open Instagram", e instanceof Error ? e.message : "Please try again.")
     }
   }
 
-  async function shareTemplate() {
-    const out = await make()
-    if (!out) return
-    track("share_more", { template: template?.id, skeleton })
-    shareFile(out.uri).catch(() => undefined)
-  }
-
-  /** More: share this template anywhere, or save the take exactly as recorded. */
   function onMore() {
-    const mine =
-      session?.takes.find((t) => t.id === takeId) ?? session?.takes[session.takes.length - 1]
     Alert.alert("More", undefined, [
-      { text: "Share this video…", onPress: () => void shareTemplate() },
-      ...(mine
-        ? [
-            {
-              text: "Save just my take, as recorded",
-              onPress: async () => {
-                try {
-                  await saveToPhotos(mine.uri)
-                  haptics.success()
-                  showToast("Saved to Photos")
-                  track("take_saved", { from: "share" })
-                } catch (e) {
-                  Alert.alert("Couldn't save", e instanceof Error ? e.message : "Please try again.")
-                }
-              },
-            },
-          ]
-        : []),
-      { text: "Cancel", style: "cancel" as const },
+      { text: "Open in Instagram", onPress: () => void onInstagram() },
+      { text: "Cancel", style: "cancel" },
     ])
   }
 
@@ -251,7 +303,10 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
   const meta =
     template.kind === "image"
       ? "Picture · fits an Instagram Story"
-      : `About ${Math.max(1, Math.round(total))} s video · with the music`
+      : template.id === "mine"
+        ? "Your video, nothing added"
+        : `About ${Math.max(1, Math.round(total))} s video · with the music`
+  const showLayout = template.layouts && canFitSideBySide
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -273,6 +328,7 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
         <ScrollView
           ref={scroller}
           horizontal
+          scrollEnabled={!making}
           showsHorizontalScrollIndicator={false}
           snapToInterval={cardW + gap}
           decelerationRate="fast"
@@ -281,7 +337,13 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
           onMomentumScrollEnd={onScrollEnd}
         >
           {templates.map((t, i) => (
-            <PressableScale key={t.id} onPress={() => scrollTo(i)} haptic="select" scaleTo={1}>
+            <PressableScale
+              key={t.id}
+              onPress={() => scrollTo(i)}
+              haptic="select"
+              scaleTo={1}
+              disabled={!!making}
+            >
               <View
                 style={{
                   width: cardW,
@@ -296,6 +358,7 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
                   session={session}
                   info={t}
                   active={i === index}
+                  paused={!!making}
                   spec={
                     i === index
                       ? spec
@@ -303,36 +366,60 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
                           session,
                           template: t.id,
                           picks: picks[t.id] ?? defaultPicks(session, t.id, takeId),
-                          skeleton,
+                          skeleton: "off",
+                          fit: t.layouts && canFitSideBySide && wholeVideos,
                         })
                   }
                   width={cardW}
                   playerA={playerA}
                   playerB={playerB}
+                  skel={i === index ? skel : null}
                 />
+                {i === index && making ? <MakingGlow done={making.phase === "done"} /> : null}
               </View>
             </PressableScale>
           ))}
         </ScrollView>
-        {template.kind === "video" ? (
+        {(template.skeleton || showLayout) && !making ? (
           <View style={[styles.chipWrap, { top: cardH - 16 }]} pointerEvents="box-none">
-            <PressableScale
-              onPress={() => setSkeleton((s) => NEXT_SKELETON[s])}
-              accessibilityLabel={`Skeleton: ${SKELETON_LABEL[skeleton]}`}
-              testID="share-skeleton"
-            >
-              <View style={styles.skeletonChip}>
-                <Icon name="skeleton" size={14} color="#fff" />
-                <Text style={styles.chipText}>Skeleton: {SKELETON_LABEL[skeleton]}</Text>
-              </View>
-            </PressableScale>
+            {template.skeleton ? (
+              <PressableScale
+                onPress={() => setSkeletonOn((v) => !v)}
+                haptic="select"
+                accessibilityLabel={`Skeleton ${skeletonOn ? "on" : "off"}`}
+                testID="share-skeleton"
+              >
+                <View style={[styles.chip, skeletonOn && styles.chipOn]}>
+                  <Icon name="skeleton" size={14} color={skeletonOn ? "#111" : "#fff"} />
+                  <Text style={[styles.chipText, skeletonOn && { color: "#111" }]}>
+                    {skelLoading ? "Skeleton…" : "Skeleton"}
+                  </Text>
+                  <View style={[styles.switch, skeletonOn && styles.switchOn]}>
+                    <View style={[styles.knob, skeletonOn && styles.knobOn]} />
+                  </View>
+                </View>
+              </PressableScale>
+            ) : null}
+            {showLayout ? (
+              <PressableScale
+                onPress={() => setWholeVideos((v) => !v)}
+                haptic="select"
+                accessibilityLabel={wholeVideos ? "Whole videos" : "Zoomed in"}
+                testID="share-layout"
+              >
+                <View style={styles.chip}>
+                  <Icon name="split" size={14} color="#fff" />
+                  <Text style={styles.chipText}>{wholeVideos ? "Whole videos" : "Zoomed in"}</Text>
+                </View>
+              </PressableScale>
+            ) : null}
           </View>
         ) : null}
       </View>
 
       <View style={styles.info}>
         <Text style={styles.name}>{template.name}</Text>
-        <Text style={styles.muted}>
+        <Text style={[styles.muted, { textAlign: "center" }]}>
           {template.blurb} · {meta}
         </Text>
       </View>
@@ -344,7 +431,12 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
         style={{ flexGrow: 0 }}
       >
         {templates.map((t, i) => (
-          <PressableScale key={t.id} onPress={() => scrollTo(i)} haptic="select">
+          <PressableScale
+            key={t.id}
+            onPress={() => scrollTo(i)}
+            haptic="select"
+            disabled={!!making}
+          >
             <View style={[styles.tab, i === index && styles.tabOn]}>
               <Text style={[styles.tabText, i === index && { color: "#111" }]}>{t.name}</Text>
             </View>
@@ -401,78 +493,222 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
       </View>
 
       <View style={[styles.actions, { paddingBottom: Math.max(insets.bottom, 12) + 6 }]}>
-        <PressableScale onPress={onSave} accessibilityLabel="Save to Photos" testID="share-save">
+        <PressableScale onPress={onShare} accessibilityLabel="Share" testID="share-share">
           <View style={styles.roundBig}>
-            <Icon name="download" size={22} color="#fff" />
+            <Icon name="share" size={22} color="#fff" />
           </View>
         </PressableScale>
         <PressableScale
-          onPress={onInstagram}
+          onPress={onDownload}
           haptic="press"
-          testID="share-instagram"
+          testID="share-download"
           style={{ flex: 1 }}
         >
           <View style={styles.primary}>
-            <Text style={styles.primaryText}>Instagram</Text>
+            <Icon name="download" size={20} color="#fff" />
+            <Text style={styles.primaryText}>Download</Text>
           </View>
         </PressableScale>
-        <PressableScale
-          onPress={onMore}
-          accessibilityLabel="More ways to share"
-          testID="share-more"
-        >
+        <PressableScale onPress={onMore} accessibilityLabel="More" testID="share-more">
           <View style={styles.roundBig}>
             <Icon name="more" size={22} color="#fff" />
           </View>
         </PressableScale>
       </View>
 
-      {toast ? (
-        <View style={[styles.toast, { top: insets.top + 56 }]} pointerEvents="none">
-          <Icon name="check" size={14} color="#fff" />
-          <Text style={styles.chipText}>{toast}</Text>
-        </View>
-      ) : null}
-
-      {busy ? (
-        <View style={styles.busy} testID="share-busy">
-          <View style={styles.busyCard}>
-            <ActivityIndicator color="#fff" size="large" />
-            <Text style={styles.busyTitle}>{busy}</Text>
-            <Text style={[styles.muted, { textAlign: "center" }]}>
-              Made on your phone. Keep the app open.
-            </Text>
-          </View>
-        </View>
+      {making ? (
+        <MakingPanel
+          making={making}
+          progress={progress}
+          kind={template.kind}
+          name={template.name}
+          skeleton={skeletonMode !== "off"}
+          bottom={insets.bottom}
+        />
       ) : null}
     </View>
   )
 }
+
+/** A red edge that breathes round the card while it's being made, green once saved. */
+function MakingGlow({ done }: { done: boolean }) {
+  const pulse = useRef(new Animated.Value(0)).current
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0.35, duration: 700, useNativeDriver: true }),
+      ]),
+    )
+    if (done) pulse.setValue(1)
+    else loop.start()
+    return () => loop.stop()
+  }, [pulse, done])
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        StyleSheet.absoluteFill,
+        {
+          borderRadius: 18,
+          borderWidth: 3,
+          borderColor: done ? GREEN : RED,
+          opacity: pulse,
+        },
+      ]}
+    />
+  )
+}
+
+/** The steps a video goes through, named for what's happening at that point. */
+function stageFor(f: number, skeleton: boolean, kind: "image" | "video"): string {
+  if (kind === "image") return "Drawing your progress"
+  if (f < 0.2) return "Lining up your takes"
+  if (f < 0.55) return skeleton ? "Drawing the moves" : "Framing every shot"
+  if (f < 0.8) return "Adding the music"
+  return "Finishing up"
+}
+
+/** Slides up over the controls while the video is made: a ring, what's happening, then Saved. */
+function MakingPanel({
+  making,
+  progress,
+  kind,
+  name,
+  skeleton,
+  bottom,
+}: {
+  making: Making
+  progress: number
+  kind: "image" | "video"
+  name: string
+  skeleton: boolean
+  bottom: number
+}) {
+  const rise = useRef(new Animated.Value(0)).current
+  const ring = useRef(new Animated.Value(0)).current
+  const pop = useRef(new Animated.Value(0)).current
+  const done = making.phase === "done"
+  useEffect(() => {
+    Animated.spring(rise, {
+      toValue: 1,
+      useNativeDriver: true,
+      damping: 18,
+      stiffness: 180,
+    }).start()
+  }, [rise])
+  useEffect(() => {
+    Animated.timing(ring, {
+      toValue: done ? 1 : progress,
+      duration: 260,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start()
+  }, [ring, progress, done])
+  useEffect(() => {
+    if (done) Animated.spring(pop, { toValue: 1, useNativeDriver: true, damping: 9 }).start()
+  }, [done, pop])
+
+  const R = 34
+  const C = 2 * Math.PI * R
+  const offset = ring.interpolate({ inputRange: [0, 1], outputRange: [C, 0] })
+  const pct = Math.round((done ? 1 : progress) * 100)
+  const title = done
+    ? making.action === "download"
+      ? "Saved to Photos"
+      : "Saved"
+    : kind === "image"
+      ? `Making your ${name} picture`
+      : `Making your ${name} video`
+
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="box-only">
+      <Animated.View
+        style={[
+          styles.makingSheet,
+          {
+            paddingBottom: Math.max(bottom, 16) + 12,
+            transform: [
+              { translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [260, 0] }) },
+            ],
+          },
+        ]}
+        testID="share-busy"
+      >
+        <View style={styles.ringWrap}>
+          <Svg width={84} height={84}>
+            <Circle cx={42} cy={42} r={R} stroke="#2e2e33" strokeWidth={6} fill="none" />
+            <AnimatedCircle
+              cx={42}
+              cy={42}
+              r={R}
+              stroke={done ? GREEN : RED}
+              strokeWidth={6}
+              strokeLinecap="round"
+              fill="none"
+              strokeDasharray={`${C} ${C}`}
+              strokeDashoffset={offset}
+              rotation={-90}
+              origin="42, 42"
+            />
+          </Svg>
+          <View style={styles.ringCenter}>
+            {done ? (
+              <Animated.View style={{ transform: [{ scale: pop }] }}>
+                <Icon name="check" size={30} color={GREEN} />
+              </Animated.View>
+            ) : (
+              <Text style={styles.pct}>{pct}%</Text>
+            )}
+          </View>
+        </View>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={styles.busyTitle} numberOfLines={2}>
+            {title}
+          </Text>
+          <Text style={styles.stage}>
+            {done ? "Ready to post anywhere." : stageFor(progress, skeleton, kind)}
+          </Text>
+          {!done ? (
+            <Text style={styles.mutedSmall}>Made on your phone, so keep MirrorStep open.</Text>
+          ) : null}
+        </View>
+      </Animated.View>
+    </View>
+  )
+}
+
+const AnimatedCircle = Animated.createAnimatedComponent(Circle)
 
 /** A template's live preview: the video scenes play muted, the cards show as they end. */
 function TemplatePreview({
   session,
   info,
   active,
+  paused,
   spec,
   width,
   playerA,
   playerB,
+  skel,
 }: {
   session: Session
   info: TemplateInfo
   active: boolean
+  paused: boolean
   spec: ReturnType<typeof buildShareSpec>
   width: number
   playerA: VideoPlayer
   playerB: VideoPlayer
+  skel: PreviewSkeleton | null
 }) {
-  const u = width / 360
+  const u = width / DESIGN_W
   const scenes = spec.scenes
   const [sceneIndex, setSceneIndex] = useState(0)
   const [elapsed, setElapsed] = useState(0)
   const loaded = useRef<[string | null, string | null]>([null, null])
   const key = JSON.stringify(scenes.map((s) => [s.kind, s.clips?.map((c) => [c.uri, c.start])]))
+  const playing = active && !paused
 
   useEffect(() => {
     setSceneIndex(0)
@@ -483,9 +719,15 @@ function TemplatePreview({
 
   // Play this scene's clips, then move on.
   useEffect(() => {
-    if (!active || !scene) return
+    if (!playing || !scene) {
+      if (active) {
+        playerA.pause()
+        playerB.pause()
+      }
+      return
+    }
     let cancelled = false
-    const started = Date.now()
+    const started = Date.now() - elapsed * 1000
     const clips = scene.clips ?? []
     const players = [playerA, playerB]
     ;(async () => {
@@ -502,7 +744,7 @@ function TemplatePreview({
             loaded.current[k] = c.uri
           }
           if (cancelled) return
-          p.currentTime = c.start
+          p.currentTime = c.start + elapsed * c.rate
           p.playbackRate = Math.max(0.25, Math.min(2, c.rate))
           p.muted = true
           p.play()
@@ -513,15 +755,20 @@ function TemplatePreview({
     })()
     const tick = setInterval(() => setElapsed((Date.now() - started) / 1000), 200)
     const next = setTimeout(
-      () => setSceneIndex((i) => (i + 1) % Math.max(1, scenes.length)),
-      Math.max(800, scene.duration * 1000),
+      () => {
+        setElapsed(0)
+        setSceneIndex((i) => (i + 1) % Math.max(1, scenes.length))
+      },
+      Math.max(800, (scene.duration - elapsed) * 1000),
     )
     return () => {
       cancelled = true
       clearInterval(tick)
       clearTimeout(next)
     }
-  }, [active, scene, scenes.length, playerA, playerB, session.kind])
+    // elapsed is read only when a scene starts or resumes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, scene, scenes.length, playerA, playerB, session.kind])
 
   if (!scene) return <EmptyPreview info={info} />
   const shown: SceneSpec = active ? scene : (scenes.find((s) => s.kind === "progress") ?? scenes[0])
@@ -532,38 +779,92 @@ function TemplatePreview({
   if (shown.kind === "step" && shown.stepCard) return <StepCardView c={shown.stepCard} u={u} />
   if (shown.kind === "logo") return <LogoCard u={u} />
 
-  const video = (k: 0 | 1, mirrored?: boolean) =>
-    active && !(k === 0 && shown.kind === "split" && session.kind === "audio") ? (
-      <VideoView
-        player={k === 0 ? playerA : playerB}
-        style={[StyleSheet.absoluteFill, mirrored ? { transform: [{ scaleX: -1 }] } : null]}
-        contentFit="cover"
-        nativeControls={false}
-        allowsPictureInPicture={false}
-      />
-    ) : null
+  const fit = shown.kind === "split" && !!shown.fit
+  const contentFit = fit || shown.kind === "plain" ? "contain" : "cover"
+
+  /** A clip's video with its skeleton on top, mirrored together when the clip is. */
+  const video = (k: 0 | 1) => {
+    const clip = shown.clips?.[k]
+    if (!active || !clip || (k === 0 && shown.kind === "split" && session.kind === "audio")) {
+      return null
+    }
+    const player = k === 0 ? playerA : playerB
+    const poses = clip.uri === session.videoUri ? skel?.reference : skel?.takes[clip.uri]?.poses
+    const limbs = clip.uri === session.videoUri ? null : skel?.takes[clip.uri]?.limbs
+    return (
+      <View
+        style={[StyleSheet.absoluteFill, clip.mirrored ? { transform: [{ scaleX: -1 }] } : null]}
+      >
+        <VideoView
+          player={player}
+          style={StyleSheet.absoluteFill}
+          contentFit={contentFit}
+          nativeControls={false}
+          allowsPictureInPicture={false}
+        />
+        {poses ? (
+          <SkeletonOverlay
+            track={poses}
+            getTime={() => player.currentTime}
+            fit={contentFit}
+            limbs={limbs}
+          />
+        ) : null}
+      </View>
+    )
+  }
+
+  if (shown.kind === "plain") {
+    return <View style={{ flex: 1, backgroundColor: "#000" }}>{video(0)}</View>
+  }
 
   if (shown.kind === "split") {
     const step = shown.steps?.filter((s) => s.at <= t).pop()
-    const caption =
-      step?.label ?? (shown.caption ? `${shown.caption} · 0:0${Math.floor(t) % 10}` : null)
+    const clock = `0:${String(Math.floor(t) % 60).padStart(2, "0")}`
+    const caption = step?.label ?? (shown.caption ? `${shown.caption} · ${clock}` : null)
+    const labelTop = fit ? FIT_TOP - 40 : 60
+    const captionBottom = fit ? DESIGN_H - (FIT_TOP + FIT_PANE_H) - 42 : 40
+    const left = (
+      <View style={styles.pane}>
+        {session.kind === "audio" ? (
+          <PosterView title={session.title} posterUri={session.posterUri} compact />
+        ) : (
+          video(0)
+        )}
+      </View>
+    )
+    const right = <View style={styles.pane}>{video(1)}</View>
     return (
-      <View style={{ flex: 1, flexDirection: "row", backgroundColor: "#fff", gap: 2 * u }}>
-        <View style={styles.pane}>
-          {session.kind === "audio" ? (
-            <PosterView title={session.title} posterUri={session.posterUri} compact />
-          ) : (
-            video(0, shown.clips?.[0]?.mirrored)
-          )}
-        </View>
-        <View style={styles.pane}>{video(1)}</View>
+      <View style={{ flex: 1, backgroundColor: fit ? "#111113" : "#fff" }}>
+        {fit ? (
+          <View
+            style={{
+              position: "absolute",
+              top: FIT_TOP * u,
+              left: 0,
+              right: 0,
+              height: FIT_PANE_H * u,
+              flexDirection: "row",
+              gap: 2 * u,
+              backgroundColor: "#fff",
+            }}
+          >
+            {left}
+            {right}
+          </View>
+        ) : (
+          <View style={{ flex: 1, flexDirection: "row", gap: 2 * u }}>
+            {left}
+            {right}
+          </View>
+        )}
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
           <Mark u={u} right={14} top={14} />
           {shown.leftLabel ? (
-            <Pill u={u} text={shown.leftLabel} style={{ left: 12 * u, top: 60 * u }} />
+            <Pill u={u} text={shown.leftLabel} style={{ left: 12 * u, top: labelTop * u }} />
           ) : null}
           {shown.rightLabel ? (
-            <Pill u={u} text={shown.rightLabel} red style={{ right: 12 * u, top: 60 * u }} />
+            <Pill u={u} text={shown.rightLabel} red style={{ right: 12 * u, top: labelTop * u }} />
           ) : null}
           {caption ? (
             <View
@@ -571,7 +872,7 @@ function TemplatePreview({
                 position: "absolute",
                 left: 0,
                 right: 0,
-                bottom: 40 * u,
+                bottom: captionBottom * u,
                 alignItems: "center",
               }}
             >
@@ -633,9 +934,23 @@ function TemplatePreview({
               gap: 8 * u,
             }}
           >
-            <Text style={{ color: "#fff", fontSize: 26 * u, fontWeight: "800" }}>
+            <Text
+              style={{
+                color: "#fff",
+                fontSize: 26 * u,
+                lineHeight: Math.round(32 * u),
+                fontWeight: "800",
+              }}
+            >
               {shown.heading}
-              <Text style={{ color: "#d4d4d8", fontSize: 15 * u, fontWeight: "600" }}>
+              <Text
+                style={{
+                  color: "#d4d4d8",
+                  fontSize: 15 * u,
+                  lineHeight: Math.round(32 * u),
+                  fontWeight: "600",
+                }}
+              >
                 {" "}
                 {shown.headingSub}
               </Text>
@@ -649,7 +964,16 @@ function TemplatePreview({
                   paddingVertical: 3 * u,
                 }}
               >
-                <Text style={{ color: "#fff", fontSize: 13 * u, fontWeight: "700" }}>Best</Text>
+                <Text
+                  style={{
+                    color: "#fff",
+                    fontSize: 13 * u,
+                    lineHeight: Math.round(16 * u),
+                    fontWeight: "700",
+                  }}
+                >
+                  Best
+                </Text>
               </View>
             ) : null}
           </View>
@@ -669,7 +993,7 @@ function TemplatePreview({
               <Curve
                 p={shown.progress}
                 upto={shown.progress.upto}
-                width={(360 - 32) * u}
+                width={(DESIGN_W - 32) * u}
                 height={94 * u}
                 mini
               />
@@ -745,7 +1069,15 @@ function Pill({ u, text, red, style }: { u: number; text: string; red?: boolean;
         style,
       ]}
     >
-      <Text style={{ color: "#fff", fontSize: 13 * u, fontWeight: "700" }} numberOfLines={1}>
+      <Text
+        style={{
+          color: "#fff",
+          fontSize: 13 * u,
+          lineHeight: Math.round(13 * u * 1.22),
+          fontWeight: "700",
+        }}
+        numberOfLines={1}
+      >
         {text}
       </Text>
     </View>
@@ -770,7 +1102,16 @@ function Mark({ u, right, top }: { u: number; right: number; top: number }) {
       }}
     >
       <Image source={ICON} style={{ width: 22 * u, height: 22 * u, borderRadius: 5 * u }} />
-      <Text style={{ color: "#fff", fontSize: 11 * u, fontWeight: "700" }}>MirrorStep</Text>
+      <Text
+        style={{
+          color: "#fff",
+          fontSize: 11 * u,
+          lineHeight: Math.round(11 * u * 1.22),
+          fontWeight: "700",
+        }}
+      >
+        MirrorStep
+      </Text>
     </View>
   )
 }
@@ -882,18 +1223,59 @@ function CardFooter({ u }: { u: number }) {
     >
       <Image source={ICON} style={{ width: 34 * u, height: 34 * u, borderRadius: 9 * u }} />
       <View>
-        <Text style={{ color: "#fff", fontSize: 15 * u, fontWeight: "800" }}>MirrorStep</Text>
-        <Text style={{ color: GREY, fontSize: 12 * u }}>Practised with MirrorStep</Text>
+        <Text
+          style={{
+            color: "#fff",
+            fontSize: 15 * u,
+            lineHeight: Math.round(15 * u * 1.22),
+            fontWeight: "800",
+          }}
+        >
+          MirrorStep
+        </Text>
+        <Text style={{ color: GREY, fontSize: 12 * u, lineHeight: Math.round(12 * u * 1.22) }}>
+          Practised with MirrorStep
+        </Text>
       </View>
     </View>
   )
 }
 
 function FromTo({ from, to, size }: { from: number; to: number; size: number }) {
-  if (to <= from) return <Text style={{ color: RED, fontSize: size, fontWeight: "800" }}>{to}</Text>
+  if (to <= from)
+    return (
+      <Text
+        style={{
+          color: RED,
+          fontSize: size,
+          lineHeight: Math.round(size * 1.22),
+          fontWeight: "800",
+        }}
+      >
+        {to}
+      </Text>
+    )
   return (
-    <Text style={{ color: "#fff", fontSize: size, fontWeight: "800", letterSpacing: -1 }}>
-      {from} <Text style={{ color: GREY, fontSize: size * 0.62, fontWeight: "600" }}>to</Text>{" "}
+    <Text
+      style={{
+        color: "#fff",
+        fontSize: size,
+        lineHeight: Math.round(size * 1.22),
+        fontWeight: "800",
+        letterSpacing: -1,
+      }}
+    >
+      {from}{" "}
+      <Text
+        style={{
+          color: GREY,
+          fontSize: size * 0.62,
+          lineHeight: Math.round(size * 0.62 * 1.22),
+          fontWeight: "600",
+        }}
+      >
+        to
+      </Text>{" "}
       <Text style={{ color: RED }}>{to}</Text>
     </Text>
   )
@@ -904,13 +1286,30 @@ function ProgressCardView({ p, u }: { p: Progress; u: number }) {
     <View
       style={{ flex: 1, backgroundColor: "#111113", paddingTop: 64 * u, paddingHorizontal: 26 * u }}
     >
-      <Text style={{ color: GREY, fontSize: 12 * u, fontWeight: "700", letterSpacing: 0.72 * u }}>
+      <Text
+        style={{
+          color: GREY,
+          fontSize: 12 * u,
+          lineHeight: Math.round(12 * u * 1.22),
+          fontWeight: "700",
+          letterSpacing: 0.72 * u,
+        }}
+      >
         {p.label.toUpperCase()}
       </Text>
       <View style={{ marginTop: 10 * u, marginLeft: -2 * u }}>
         <FromTo from={p.from} to={p.to} size={64 * u} />
       </View>
-      <Text style={{ color: "#fff", fontSize: 22 * u, fontWeight: "700" }}>{p.subline}</Text>
+      <Text
+        style={{
+          color: "#fff",
+          fontSize: 22 * u,
+          lineHeight: Math.round(22 * u * 1.22),
+          fontWeight: "700",
+        }}
+      >
+        {p.subline}
+      </Text>
       <View style={{ marginTop: 26 * u }}>
         <Curve p={p} width={308 * u} height={210 * u} />
       </View>
@@ -929,18 +1328,37 @@ function StepCardView({ c, u }: { c: NonNullable<SceneSpec["stepCard"]>; u: numb
     <View
       style={{ flex: 1, backgroundColor: "#111113", paddingTop: 64 * u, paddingHorizontal: 26 * u }}
     >
-      <Text style={{ color: GREY, fontSize: 12 * u, fontWeight: "700", letterSpacing: 0.72 * u }}>
+      <Text
+        style={{
+          color: GREY,
+          fontSize: 12 * u,
+          lineHeight: Math.round(12 * u * 1.22),
+          fontWeight: "700",
+          letterSpacing: 0.72 * u,
+        }}
+      >
         {c.label.toUpperCase()}
       </Text>
       <Text
-        style={{ color: "#fff", fontSize: 52 * u, fontWeight: "800", marginTop: 10 * u }}
+        style={{
+          color: "#fff",
+          fontSize: 52 * u,
+          lineHeight: Math.round(52 * u * 1.22),
+          fontWeight: "800",
+          marginTop: 10 * u,
+        }}
         numberOfLines={1}
         adjustsFontSizeToFit
       >
         {c.title}
       </Text>
       <Text
-        style={{ color: RED, fontSize: 52 * u, fontWeight: "800" }}
+        style={{
+          color: RED,
+          fontSize: 52 * u,
+          lineHeight: Math.round(52 * u * 1.22),
+          fontWeight: "800",
+        }}
         numberOfLines={1}
         adjustsFontSizeToFit
       >
@@ -967,14 +1385,32 @@ function StepCardView({ c, u }: { c: NonNullable<SceneSpec["stepCard"]>; u: numb
                 {on ? (
                   <Icon name="check" size={16 * u} color="#fff" />
                 ) : (
-                  <Text style={{ color: GREY, fontSize: 15 * u, fontWeight: "700" }}>{i + 1}</Text>
+                  <Text
+                    style={{
+                      color: GREY,
+                      fontSize: 15 * u,
+                      lineHeight: Math.round(15 * u * 1.22),
+                      fontWeight: "700",
+                    }}
+                  >
+                    {i + 1}
+                  </Text>
                 )}
               </View>
             )
           })}
         </View>
       ) : null}
-      <Text style={{ color: GREY, fontSize: 15 * u, marginTop: 22 * u }}>{c.note}</Text>
+      <Text
+        style={{
+          color: GREY,
+          fontSize: 15 * u,
+          lineHeight: Math.round(15 * u * 1.22),
+          marginTop: 22 * u,
+        }}
+      >
+        {c.note}
+      </Text>
       <CardFooter u={u} />
     </View>
   )
@@ -992,8 +1428,26 @@ function LogoCard({ u }: { u: number }) {
       }}
     >
       <Image source={ICON} style={{ width: 150 * u, height: 150 * u, borderRadius: 34 * u }} />
-      <Text style={{ color: "#fff", fontSize: 32 * u, fontWeight: "800" }}>MirrorStep</Text>
-      <Text style={{ color: GREY, fontSize: 16 * u, marginTop: -8 * u }}>Dance Practice</Text>
+      <Text
+        style={{
+          color: "#fff",
+          fontSize: 32 * u,
+          lineHeight: Math.round(32 * u * 1.22),
+          fontWeight: "800",
+        }}
+      >
+        MirrorStep
+      </Text>
+      <Text
+        style={{
+          color: GREY,
+          fontSize: 16 * u,
+          lineHeight: Math.round(16 * u * 1.22),
+          marginTop: -8 * u,
+        }}
+      >
+        Dance Practice
+      </Text>
     </View>
   )
 }
@@ -1006,23 +1460,28 @@ const styles = StyleSheet.create({
     marginTop: "auto",
     paddingHorizontal: 20,
   },
-  busy: {
-    ...StyleSheet.absoluteFillObject,
+  busyTitle: { color: "#fff", fontSize: 17, fontWeight: "700", lineHeight: Math.round(17 * 1.22) },
+  chip: {
     alignItems: "center",
-    backgroundColor: "rgba(0,0,0,0.6)",
+    backgroundColor: "rgba(40,40,46,0.96)",
+    borderColor: "rgba(255,255,255,0.14)",
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    gap: 6,
+    height: 32,
+    paddingHorizontal: 12,
+  },
+  chipOn: { backgroundColor: "#fff", borderColor: "#fff" },
+  chipText: { color: "#fff", fontSize: 13, fontWeight: "600", lineHeight: Math.round(13 * 1.22) },
+  chipWrap: {
+    flexDirection: "row",
+    gap: 8,
     justifyContent: "center",
+    left: 0,
+    position: "absolute",
+    right: 0,
   },
-  busyCard: {
-    alignItems: "center",
-    backgroundColor: "#1c1c20",
-    borderRadius: 20,
-    gap: 10,
-    maxWidth: 300,
-    padding: 24,
-  },
-  busyTitle: { color: "#fff", fontSize: 17, fontWeight: "700" },
-  chipText: { color: "#fff", fontSize: 13, fontWeight: "600" },
-  chipWrap: { alignItems: "center", left: 0, position: "absolute", right: 0 },
   glass: {
     backgroundColor: "rgba(20,20,24,0.6)",
     borderColor: "rgba(255,255,255,0.16)",
@@ -1032,18 +1491,53 @@ const styles = StyleSheet.create({
     position: "absolute",
   },
   info: { alignItems: "center", gap: 2, marginTop: 14, paddingHorizontal: 24 },
-  muted: { color: GREY, fontSize: 13 },
-  name: { color: "#fff", fontSize: 20, fontWeight: "800" },
+  knob: { backgroundColor: "#fff", borderRadius: 6, height: 12, width: 12 },
+  knobOn: { backgroundColor: "#fff", transform: [{ translateX: 10 }] },
+  makingSheet: {
+    alignItems: "center",
+    backgroundColor: "#18181b",
+    borderColor: "rgba(255,255,255,0.08)",
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    borderWidth: StyleSheet.hairlineWidth,
+    bottom: 0,
+    flexDirection: "row",
+    gap: 18,
+    left: 0,
+    paddingHorizontal: 22,
+    paddingTop: 22,
+    position: "absolute",
+    right: 0,
+  },
+  muted: { color: GREY, fontSize: 13, lineHeight: Math.round(13 * 1.22) },
+  mutedSmall: { color: GREY, fontSize: 12, lineHeight: 16 },
+  name: { color: "#fff", fontSize: 20, fontWeight: "800", lineHeight: Math.round(20 * 1.22) },
   pane: { backgroundColor: "#2a2a30", flex: 1, overflow: "hidden" },
+  pct: {
+    color: "#fff",
+    fontSize: 18,
+    fontVariant: ["tabular-nums"],
+    fontWeight: "800",
+    lineHeight: 22,
+  },
   pickArea: { justifyContent: "center", marginTop: 12, minHeight: 70 },
   primary: {
     alignItems: "center",
     backgroundColor: RED,
     borderRadius: 28,
+    flexDirection: "row",
+    gap: 8,
     height: 56,
     justifyContent: "center",
   },
-  primaryText: { color: "#fff", fontSize: 17, fontWeight: "700" },
+  primaryText: {
+    color: "#fff",
+    fontSize: 17,
+    fontWeight: "700",
+    lineHeight: Math.round(17 * 1.22),
+  },
+  ringCenter: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
+  ringWrap: { height: 84, width: 84 },
   root: { backgroundColor: "#0b0b0d", flex: 1 },
   round: {
     alignItems: "center",
@@ -1061,17 +1555,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     width: 56,
   },
-  skeletonChip: {
-    alignItems: "center",
-    backgroundColor: "rgba(40,40,46,0.96)",
-    borderColor: "rgba(255,255,255,0.14)",
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    flexDirection: "row",
-    gap: 6,
-    height: 32,
-    paddingHorizontal: 12,
+  stage: { color: "#e4e4e7", fontSize: 14, fontWeight: "600", lineHeight: 18 },
+  switch: {
+    backgroundColor: "#55555c",
+    borderRadius: 8,
+    height: 16,
+    justifyContent: "center",
+    paddingHorizontal: 2,
+    width: 28,
   },
+  switchOn: { backgroundColor: RED },
   tab: {
     backgroundColor: "#2e2e33",
     borderRadius: 16,
@@ -1080,7 +1573,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   tabOn: { backgroundColor: "#fff" },
-  tabText: { color: "#fff", fontSize: 13, fontWeight: "600" },
+  tabText: { color: "#fff", fontSize: 13, fontWeight: "600", lineHeight: Math.round(13 * 1.22) },
   tabs: { gap: 8, marginTop: 12, paddingHorizontal: 20 },
   tag: {
     backgroundColor: RED,
@@ -1091,7 +1584,7 @@ const styles = StyleSheet.create({
     right: 6,
     top: -8,
   },
-  tagText: { color: "#fff", fontSize: 10, fontWeight: "700" },
+  tagText: { color: "#fff", fontSize: 10, fontWeight: "700", lineHeight: Math.round(10 * 1.22) },
   take: {
     alignItems: "center",
     backgroundColor: "#2e2e33",
@@ -1103,20 +1596,9 @@ const styles = StyleSheet.create({
   },
   takeOn: { backgroundColor: "#33262a", borderColor: RED, borderWidth: 2 },
   takeRow: { gap: 8, paddingHorizontal: 20, paddingTop: 10 },
-  takeScore: { color: GREY, fontSize: 12, fontWeight: "600" },
-  takeTitle: { color: "#fff", fontSize: 14, fontWeight: "700" },
-  title: { color: "#fff", fontSize: 17, fontWeight: "700" },
-  toast: {
-    alignItems: "center",
-    alignSelf: "center",
-    backgroundColor: "rgba(16,185,129,0.95)",
-    borderRadius: 18,
-    flexDirection: "row",
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    position: "absolute",
-  },
+  takeScore: { color: GREY, fontSize: 12, fontWeight: "600", lineHeight: Math.round(12 * 1.22) },
+  takeTitle: { color: "#fff", fontSize: 14, fontWeight: "700", lineHeight: Math.round(14 * 1.22) },
+  title: { color: "#fff", fontSize: 17, fontWeight: "700", lineHeight: Math.round(17 * 1.22) },
   topBar: {
     alignItems: "center",
     flexDirection: "row",
