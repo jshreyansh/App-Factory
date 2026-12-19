@@ -17,6 +17,7 @@ if (__DEV__) {
   require("./devtools/ReactotronConfig.ts")
 }
 import "./utils/gestureHandler"
+import "./utils/safeFontVariant"
 import "../global.css"
 
 import { useEffect, useState } from "react"

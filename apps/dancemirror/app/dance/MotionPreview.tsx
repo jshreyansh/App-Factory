@@ -364,7 +364,8 @@ function spanStyle(
     fontWeight: WEIGHTS[s.weight],
     color: s.color,
     letterSpacing: (s.kern ?? 0) * u,
-    fontVariant: s.digits ? ["tabular-nums"] : undefined,
+    // Never leave fontVariant out: React Native crashes ("split of null") when a redraw drops it.
+    fontVariant: s.digits ? ["tabular-nums"] : [],
   }
 }
 
