@@ -1,5 +1,14 @@
 /* eslint-disable react-native/no-color-literals, react-native/no-inline-styles -- share cards draw their own dark palette */
-import { FC, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  Component,
+  FC,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import {
   Alert,
   Animated,
@@ -13,7 +22,7 @@ import {
 } from "react-native"
 import { useVideoPlayer, VideoView, type VideoPlayer } from "expo-video"
 import type { Clip, MotionSpec, Scene } from "@app-factory/motion-cards"
-import { track } from "@app-factory/telemetry"
+import { captureError, track } from "@app-factory/telemetry"
 import { Icon, PressableScale, Text, haptics } from "@app-factory/ui"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import Svg, { Circle } from "react-native-svg"
@@ -43,11 +52,14 @@ import {
   type TemplateInfo,
 } from "./shareTemplates"
 import { SkeletonOverlay } from "./SkeletonOverlay"
+import { removeShareFiles } from "./storage"
 import { useStopOnLeave } from "./useStopOnLeave"
 
 interface Props extends AppStackScreenProps<"Share"> {}
 
 const RED = "#E1002D"
+/** The smallest the preview card gets before the screen scrolls instead. */
+const MIN_CARD_H = 300
 const GREEN = "#10B981"
 const GREY = "#A1A1AA"
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -90,8 +102,11 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
   const rendered = useRef(new Map<string, Rendered>())
   const scroller = useRef<ScrollView>(null)
 
-  const cardW = Math.round(Math.min(width * 0.68, Math.max(200, (height - 400) * (9 / 16))))
-  const cardH = Math.round((cardW * 16) / 9)
+  // The card takes whatever height the controls under it leave, so nothing overlaps on any phone
+  // or text size; below MIN_CARD_H the screen scrolls instead.
+  const [stageH, setStageH] = useState(() => Math.round(height * 0.5))
+  const cardH = Math.round(Math.max(MIN_CARD_H, Math.min(stageH - 8, (width * 0.72 * 16) / 9)))
+  const cardW = Math.round((cardH * 9) / 16)
   const gap = 14
   const side = (width - cardW) / 2
 
@@ -121,6 +136,15 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
     p.muted = true
   })
   useStopOnLeave([playerA, playerB])
+
+  // Share videos made here are kept only while the screen is open; Photos has the saved copy.
+  useEffect(() => {
+    const made = rendered.current
+    return () => {
+      const uris = [...made.values()].map((r) => r.uri)
+      setTimeout(() => removeShareFiles(uris), 15_000)
+    }
+  }, [])
 
   useEffect(() => {
     if (template) track("share_template_viewed", { template: template.id })
@@ -299,6 +323,7 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
         : `About ${Math.max(1, Math.round(total))} s video · with the music`
   const showLayout = template.layouts && canFitSideBySide
 
+  const busy = !!making
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.topBar}>
@@ -311,79 +336,147 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
             <Icon name="close" size={18} color="#fff" />
           </View>
         </PressableScale>
-        <Text style={styles.title}>Share</Text>
-        <View style={{ width: 36 }} />
+        <View style={styles.topActions}>
+          <PressableScale
+            onPress={onMore}
+            accessibilityLabel="More"
+            testID="share-more"
+            disabled={busy}
+          >
+            <View style={styles.round}>
+              <Icon name="more" size={18} color="#fff" />
+            </View>
+          </PressableScale>
+          <PressableScale
+            onPress={onShare}
+            accessibilityLabel="Share"
+            testID="share-share"
+            disabled={busy}
+          >
+            <View style={styles.round}>
+              <Icon name="share" size={18} color="#fff" />
+            </View>
+          </PressableScale>
+          <PressableScale
+            onPress={onDownload}
+            haptic="press"
+            testID="share-download"
+            accessibilityLabel="Download"
+            disabled={busy}
+          >
+            <View style={styles.primary}>
+              <Icon name="download" size={16} color="#fff" />
+              <Text style={styles.primaryText} maxFontSizeMultiplier={1.2}>
+                Download
+              </Text>
+            </View>
+          </PressableScale>
+        </View>
       </View>
 
-      <View style={{ height: cardH + 26 }}>
-        <ScrollView
-          ref={scroller}
-          horizontal
-          scrollEnabled={!making}
-          showsHorizontalScrollIndicator={false}
-          snapToInterval={cardW + gap}
-          decelerationRate="fast"
-          contentContainerStyle={{ paddingHorizontal: side, gap }}
-          contentOffset={{ x: index * (cardW + gap), y: 0 }}
-          onMomentumScrollEnd={onScrollEnd}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: Math.max(insets.bottom, 12) + 8 }}
+        showsVerticalScrollIndicator={false}
+        scrollEnabled={!busy}
+      >
+        <View
+          style={[styles.cardStage, { minHeight: MIN_CARD_H + 8 }]}
+          onLayout={(e) => {
+            const h = Math.round(e.nativeEvent.layout.height)
+            setStageH((old) => (Math.abs(old - h) > 1 ? h : old))
+          }}
         >
-          {templates.map((t, i) => (
-            <PressableScale
-              key={t.id}
-              onPress={() => scrollTo(i)}
-              haptic="select"
-              scaleTo={1}
-              disabled={!!making}
-            >
-              <View
-                style={{
-                  width: cardW,
-                  height: cardH,
-                  borderRadius: 18,
-                  overflow: "hidden",
-                  backgroundColor: "#1a1a1d",
-                  opacity: i === index ? 1 : 0.5,
-                }}
+          <ScrollView
+            ref={scroller}
+            horizontal
+            scrollEnabled={!busy}
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={cardW + gap}
+            decelerationRate="fast"
+            style={{ flexGrow: 0 }}
+            contentContainerStyle={{ paddingHorizontal: side, gap }}
+            contentOffset={{ x: index * (cardW + gap), y: 0 }}
+            onMomentumScrollEnd={onScrollEnd}
+          >
+            {templates.map((t, i) => (
+              <PressableScale
+                key={t.id}
+                onPress={() => scrollTo(i)}
+                haptic="select"
+                scaleTo={1}
+                disabled={busy}
               >
-                <TemplatePreview
-                  session={session}
-                  info={t}
-                  active={i === index}
-                  paused={!!making}
-                  spec={
-                    i === index
-                      ? spec
-                      : buildShareSpec({
-                          session,
-                          template: t.id,
-                          picks: picks[t.id] ?? defaultPicks(session, t.id, takeId),
-                          skeleton: "off",
-                          fit: t.layouts && canFitSideBySide && wholeVideos,
-                        })
-                  }
-                  width={cardW}
-                  playerA={playerA}
-                  playerB={playerB}
-                  skel={i === index ? skel : null}
-                />
-                {i === index && making ? <MakingGlow done={making.phase === "done"} /> : null}
-              </View>
-            </PressableScale>
-          ))}
-        </ScrollView>
-        {(template.skeleton || showLayout) && !making ? (
-          <View style={[styles.chipWrap, { top: cardH - 16 }]} pointerEvents="box-none">
+                <View
+                  style={{
+                    width: cardW,
+                    height: cardH,
+                    borderRadius: 18,
+                    overflow: "hidden",
+                    backgroundColor: "#1a1a1d",
+                    opacity: i === index ? 1 : 0.5,
+                  }}
+                >
+                  <PreviewBoundary info={t} resetKey={`${t.id}|${fit}|${skeletonMode}`}>
+                    <TemplatePreview
+                      session={session}
+                      info={t}
+                      active={i === index}
+                      paused={busy}
+                      spec={
+                        i === index
+                          ? spec
+                          : buildShareSpec({
+                              session,
+                              template: t.id,
+                              picks: picks[t.id] ?? defaultPicks(session, t.id, takeId),
+                              skeleton: "off",
+                              fit: t.layouts && canFitSideBySide && wholeVideos,
+                            })
+                      }
+                      width={cardW}
+                      playerA={playerA}
+                      playerB={playerB}
+                      skel={i === index ? skel : null}
+                    />
+                  </PreviewBoundary>
+                  {i === index && making ? <MakingGlow done={making.phase === "done"} /> : null}
+                </View>
+              </PressableScale>
+            ))}
+          </ScrollView>
+        </View>
+
+        <View style={styles.info}>
+          <Text style={styles.name} maxFontSizeMultiplier={1.25}>
+            {template.name}
+          </Text>
+          <Text
+            style={[styles.muted, { textAlign: "center" }]}
+            numberOfLines={2}
+            maxFontSizeMultiplier={1.25}
+          >
+            {template.blurb} · {meta}
+          </Text>
+        </View>
+
+        {template.skeleton || showLayout ? (
+          <View style={styles.settings}>
             {template.skeleton ? (
               <PressableScale
                 onPress={() => setSkeletonOn((v) => !v)}
                 haptic="select"
-                accessibilityLabel={`Skeleton ${skeletonOn ? "on" : "off"}`}
+                accessibilityLabel={`Add skeleton ${skeletonOn ? "on" : "off"}`}
                 testID="share-skeleton"
+                disabled={busy}
               >
                 <View style={[styles.chip, skeletonOn && styles.chipOn]}>
                   <Icon name="skeleton" size={14} color={skeletonOn ? "#111" : "#fff"} />
-                  <Text style={[styles.chipText, skeletonOn && { color: "#111" }]}>
-                    {skelLoading ? "Skeleton…" : "Skeleton"}
+                  <Text
+                    style={[styles.chipText, skeletonOn && { color: "#111" }]}
+                    maxFontSizeMultiplier={1.2}
+                  >
+                    {skelLoading ? "Adding skeleton…" : "Add skeleton"}
                   </Text>
                   <View style={[styles.switch, skeletonOn && styles.switchOn]}>
                     <View style={[styles.knob, skeletonOn && styles.knobOn]} />
@@ -397,115 +490,98 @@ export const ShareScreen: FC<Props> = function ShareScreen({ navigation, route }
                 haptic="select"
                 accessibilityLabel={wholeVideos ? "Whole videos" : "Zoomed in"}
                 testID="share-layout"
+                disabled={busy}
               >
                 <View style={styles.chip}>
                   <Icon name="split" size={14} color="#fff" />
-                  <Text style={styles.chipText}>{wholeVideos ? "Whole videos" : "Zoomed in"}</Text>
+                  <Text style={styles.chipText} maxFontSizeMultiplier={1.2}>
+                    {wholeVideos ? "Whole videos" : "Zoomed in"}
+                  </Text>
                 </View>
               </PressableScale>
             ) : null}
           </View>
         ) : null}
-      </View>
 
-      <View style={styles.info}>
-        <Text style={styles.name}>{template.name}</Text>
-        <Text style={[styles.muted, { textAlign: "center" }]}>
-          {template.blurb} · {meta}
-        </Text>
-      </View>
-
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.tabs}
-        style={{ flexGrow: 0 }}
-      >
-        {templates.map((t, i) => (
-          <PressableScale
-            key={t.id}
-            onPress={() => scrollTo(i)}
-            haptic="select"
-            disabled={!!making}
-          >
-            <View style={[styles.tab, i === index && styles.tabOn]}>
-              <Text style={[styles.tabText, i === index && { color: "#111" }]}>{t.name}</Text>
-            </View>
-          </PressableScale>
-        ))}
-      </ScrollView>
-
-      <View style={styles.pickArea}>
-        {template.picks > 0 ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.takeRow}
-          >
-            {session.takes.map((t) => {
-              const on = currentPicks.includes(t.id)
-              const n = takeNumber(session, t)
-              let tag: string | null = null
-              if (template.picks === 2 && on) tag = currentPicks[0] === t.id ? "Before" : "After"
-              else if (best && t.id === best.id && session.takes.length > 1) tag = "Best"
-              return (
-                <PressableScale
-                  key={t.id}
-                  onPress={() => togglePick(t.id)}
-                  testID={`share-take-${n}`}
-                >
-                  <View style={[styles.take, on && styles.takeOn]}>
-                    <Text style={styles.takeTitle}>Take {n}</Text>
-                    <Text style={[styles.takeScore, on && { color: "#fff" }]}>
-                      {t.score ? String(t.score.score) : "No score"}
-                    </Text>
-                    {tag ? (
-                      <View
-                        style={[
-                          styles.tag,
-                          tag === "Best" && !on && { backgroundColor: "#3a3a40" },
-                        ]}
-                      >
-                        <Text style={styles.tagText}>{tag}</Text>
-                      </View>
-                    ) : null}
-                  </View>
-                </PressableScale>
-              )
-            })}
-          </ScrollView>
-        ) : (
-          <Text style={[styles.muted, { textAlign: "center", paddingHorizontal: 24 }]}>
-            {template.id === "journey"
-              ? `Uses ${Math.min(6, session.takes.length)} of your ${session.takes.length} takes, first to last.`
-              : `All ${session.takes.length} takes, with their scores.`}
-          </Text>
-        )}
-      </View>
-
-      <View style={[styles.actions, { paddingBottom: Math.max(insets.bottom, 12) + 6 }]}>
-        <PressableScale onPress={onShare} accessibilityLabel="Share" testID="share-share">
-          <View style={styles.roundBig}>
-            <Icon name="share" size={22} color="#fff" />
-          </View>
-        </PressableScale>
-        <PressableScale
-          onPress={onDownload}
-          haptic="press"
-          testID="share-download"
-          style={{ flex: 1 }}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tabs}
+          style={styles.noShrink}
         >
-          <View style={styles.primary}>
-            <Icon name="download" size={20} color="#fff" />
-            <Text style={styles.primaryText}>Download</Text>
-          </View>
-        </PressableScale>
-        <PressableScale onPress={onMore} accessibilityLabel="More" testID="share-more">
-          <View style={styles.roundBig}>
-            <Icon name="more" size={22} color="#fff" />
-          </View>
-        </PressableScale>
-      </View>
+          {templates.map((t, i) => (
+            <PressableScale key={t.id} onPress={() => scrollTo(i)} haptic="select" disabled={busy}>
+              <View style={[styles.tab, i === index && styles.tabOn]}>
+                <Text
+                  style={[styles.tabText, i === index && { color: "#111" }]}
+                  maxFontSizeMultiplier={1.2}
+                >
+                  {t.name}
+                </Text>
+              </View>
+            </PressableScale>
+          ))}
+        </ScrollView>
+
+        <View style={styles.pickArea}>
+          {template.picks > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.takeRow}
+              style={styles.noShrink}
+            >
+              {session.takes.map((t) => {
+                const on = currentPicks.includes(t.id)
+                const n = takeNumber(session, t)
+                let tag: string | null = null
+                if (template.picks === 2 && on) tag = currentPicks[0] === t.id ? "Before" : "After"
+                else if (best && t.id === best.id && session.takes.length > 1) tag = "Best"
+                return (
+                  <PressableScale
+                    key={t.id}
+                    onPress={() => togglePick(t.id)}
+                    testID={`share-take-${n}`}
+                  >
+                    <View style={[styles.take, on && styles.takeOn]}>
+                      <Text style={styles.takeTitle} maxFontSizeMultiplier={1.2}>
+                        Take {n}
+                      </Text>
+                      <Text
+                        style={[styles.takeScore, on && { color: "#fff" }]}
+                        maxFontSizeMultiplier={1.2}
+                      >
+                        {t.score ? String(t.score.score) : "No score"}
+                      </Text>
+                      {tag ? (
+                        <View
+                          style={[
+                            styles.tag,
+                            tag === "Best" && !on && { backgroundColor: "#3a3a40" },
+                          ]}
+                        >
+                          <Text style={styles.tagText} maxFontSizeMultiplier={1.2}>
+                            {tag}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  </PressableScale>
+                )
+              })}
+            </ScrollView>
+          ) : (
+            <Text
+              style={[styles.muted, { textAlign: "center", paddingHorizontal: 24 }]}
+              maxFontSizeMultiplier={1.25}
+            >
+              {template.id === "journey"
+                ? `Uses ${Math.min(6, session.takes.length)} of your ${session.takes.length} takes, first to last.`
+                : `All ${session.takes.length} takes, with their scores.`}
+            </Text>
+          )}
+        </View>
+      </ScrollView>
 
       {making ? (
         <MakingPanel
@@ -671,6 +747,43 @@ function MakingPanel({
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle)
 
+/**
+ * Keeps a preview that fails inside its own card: the card says so and the rest of the screen
+ * keeps working, instead of the error taking the whole screen down. Tries again when the template
+ * or a setting changes.
+ */
+class PreviewBoundary extends Component<
+  { info: TemplateInfo; resetKey: string; children: ReactNode },
+  { failedKey: string | null }
+> {
+  state = { failedKey: null as string | null }
+  static getDerivedStateFromError() {
+    return { failedKey: "pending" }
+  }
+  componentDidCatch(error: Error) {
+    this.setState({ failedKey: this.props.resetKey })
+    track("share_preview_failed", {
+      template: this.props.info.id,
+      key: this.props.resetKey,
+      reason: error.message.slice(0, 120),
+    })
+    captureError(error, { area: "share-preview", template: this.props.info.id })
+  }
+  render() {
+    const { failedKey } = this.state
+    const failed = failedKey === "pending" || failedKey === this.props.resetKey
+    if (!failed) return this.props.children
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 20 }}>
+        <Text style={styles.name}>{this.props.info.name}</Text>
+        <Text style={[styles.muted, { textAlign: "center", marginTop: 6 }]}>
+          This preview couldn&apos;t play. Download still works.
+        </Text>
+      </View>
+    )
+  }
+}
+
 /** A template's live preview: the same layers the phone renders, with the videos playing muted. */
 function TemplatePreview({
   session,
@@ -828,14 +941,8 @@ function EmptyPreview({ info }: { info: TemplateInfo }) {
 }
 
 const styles = StyleSheet.create({
-  actions: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 12,
-    marginTop: "auto",
-    paddingHorizontal: 20,
-  },
   busyTitle: { color: "#fff", fontSize: 17, fontWeight: "700", lineHeight: Math.round(17 * 1.22) },
+  cardStage: { alignItems: "center", flex: 1, justifyContent: "center" },
   chip: {
     alignItems: "center",
     backgroundColor: "rgba(40,40,46,0.96)",
@@ -849,15 +956,7 @@ const styles = StyleSheet.create({
   },
   chipOn: { backgroundColor: "#fff", borderColor: "#fff" },
   chipText: { color: "#fff", fontSize: 13, fontWeight: "600", lineHeight: Math.round(13 * 1.22) },
-  chipWrap: {
-    flexDirection: "row",
-    gap: 8,
-    justifyContent: "center",
-    left: 0,
-    position: "absolute",
-    right: 0,
-  },
-  info: { alignItems: "center", gap: 2, marginTop: 14, paddingHorizontal: 24 },
+  info: { alignItems: "center", gap: 2, marginTop: 12, paddingHorizontal: 24 },
   knob: { backgroundColor: "#fff", borderRadius: 6, height: 12, width: 12 },
   knobOn: { backgroundColor: "#fff", transform: [{ translateX: 10 }] },
   makingSheet: {
@@ -879,6 +978,7 @@ const styles = StyleSheet.create({
   muted: { color: GREY, fontSize: 13, lineHeight: Math.round(13 * 1.22) },
   mutedSmall: { color: GREY, fontSize: 12, lineHeight: 16 },
   name: { color: "#fff", fontSize: 20, fontWeight: "800", lineHeight: Math.round(20 * 1.22) },
+  noShrink: { flexGrow: 0, flexShrink: 0 },
   pct: {
     color: "#fff",
     fontSize: 18,
@@ -886,21 +986,22 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     lineHeight: 22,
   },
-  pickArea: { justifyContent: "center", marginTop: 12, minHeight: 70 },
+  pickArea: { flexShrink: 0, justifyContent: "center", marginTop: 4, minHeight: 72 },
   primary: {
     alignItems: "center",
     backgroundColor: RED,
-    borderRadius: 28,
+    borderRadius: 18,
     flexDirection: "row",
-    gap: 8,
-    height: 56,
+    gap: 6,
+    height: 36,
     justifyContent: "center",
+    paddingHorizontal: 14,
   },
   primaryText: {
     color: "#fff",
-    fontSize: 17,
+    fontSize: 15,
     fontWeight: "700",
-    lineHeight: Math.round(17 * 1.22),
+    lineHeight: Math.round(15 * 1.22),
   },
   ringCenter: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
   ringWrap: { height: 84, width: 84 },
@@ -913,13 +1014,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     width: 36,
   },
-  roundBig: {
-    alignItems: "center",
-    backgroundColor: "#2e2e33",
-    borderRadius: 28,
-    height: 56,
+  settings: {
+    flexDirection: "row",
+    flexShrink: 0,
+    flexWrap: "wrap",
+    gap: 8,
     justifyContent: "center",
-    width: 56,
+    marginTop: 12,
+    paddingHorizontal: 16,
   },
   stage: { color: "#e4e4e7", fontSize: 14, fontWeight: "600", lineHeight: 18 },
   switch: {
@@ -940,7 +1042,7 @@ const styles = StyleSheet.create({
   },
   tabOn: { backgroundColor: "#fff" },
   tabText: { color: "#fff", fontSize: 13, fontWeight: "600", lineHeight: Math.round(13 * 1.22) },
-  tabs: { gap: 8, marginTop: 12, paddingHorizontal: 20 },
+  tabs: { gap: 8, paddingHorizontal: 20, paddingVertical: 12 },
   tag: {
     backgroundColor: RED,
     borderRadius: 8,
@@ -965,6 +1067,7 @@ const styles = StyleSheet.create({
   takeScore: { color: GREY, fontSize: 12, fontWeight: "600", lineHeight: Math.round(12 * 1.22) },
   takeTitle: { color: "#fff", fontSize: 14, fontWeight: "700", lineHeight: Math.round(14 * 1.22) },
   title: { color: "#fff", fontSize: 17, fontWeight: "700", lineHeight: Math.round(17 * 1.22) },
+  topActions: { alignItems: "center", flexDirection: "row", gap: 8 },
   topBar: {
     alignItems: "center",
     flexDirection: "row",

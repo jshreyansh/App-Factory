@@ -1,5 +1,5 @@
 /* eslint-disable react-native/no-color-literals -- the skeleton keeps one fixed colour over any video */
-import { memo, useEffect, useState } from "react"
+import { memo, useEffect, useRef, useState } from "react"
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native"
 import { limbBandsAt, limbOfBone, VISION_19, type LimbColours } from "@app-factory/movement-engine"
 import Svg, { Circle, Line } from "react-native-svg"
@@ -37,15 +37,21 @@ export const SkeletonOverlay = memo(function SkeletonOverlay({
 }: Props) {
   const [box, setBox] = useState({ width: 0, height: 0 })
   const [time, setTime] = useState(0)
+  // Callers often pass a new getTime on every render; keep the timer running across them.
+  // Restarting it each render (the share preview redraws 30 times a second) froze the lines.
+  const timeRef = useRef(getTime)
+  timeRef.current = getTime
 
   useEffect(() => {
     if (!track) return undefined
-    const id = setInterval(() => {
-      const t = getTime()
-      setTime((prev) => (Math.abs(prev - t) > 0.02 ? t : prev))
-    }, 50)
+    const tick = () => {
+      const t = timeRef.current()
+      if (Number.isFinite(t)) setTime((prev) => (Math.abs(prev - t) > 0.02 ? t : prev))
+    }
+    tick()
+    const id = setInterval(tick, 50)
     return () => clearInterval(id)
-  }, [track, getTime])
+  }, [track])
 
   function onLayout(e: LayoutChangeEvent) {
     const { width, height } = e.nativeEvent.layout

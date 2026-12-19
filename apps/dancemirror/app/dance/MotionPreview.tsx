@@ -67,19 +67,41 @@ export function MotionScene({
   return (
     <View style={{ flex: 1, backgroundColor: scene.background ?? "#000000", overflow: "hidden" }}>
       {scene.layers.map((layer, i) => (
-        <Fragment key={i}>{draw(layer, { scene, t, u, icon, video })}</Fragment>
+        <Fragment key={layerKeys(scene.layers)[i]}>
+          {draw(layer, { scene, t, u, icon, video })}
+        </Fragment>
       ))}
     </View>
   )
+}
+
+/**
+ * Keys that stay put when a setting adds or removes layers around a video (like the shading on
+ * zoomed-in panes), so the video players stay mounted instead of being torn down and rebuilt.
+ */
+const keyCache = new WeakMap<Layer[], string[]>()
+function layerKeys(layers: Layer[]): string[] {
+  const hit = keyCache.get(layers)
+  if (hit) return hit
+  const seen = new Map<string, number>()
+  const keys = layers.map((l) => {
+    const base = l.type === "video" ? `video-${l.clip}` : l.type
+    const n = seen.get(base) ?? 0
+    seen.set(base, n + 1)
+    return `${base}-${n}`
+  })
+  keyCache.set(layers, keys)
+  return keys
 }
 
 type Ctx = { scene: Scene; t: number; u: number; icon: ImageSourcePropType; video: DrawVideo }
 
 function draw(layer: Layer, c: Ctx): ReactNode {
   const { t, u } = c
-  if (!visibleAt(layer, t)) return null
-  const opacity = clamp(valueAt(layer.opacity, t, 1))
-  if (opacity <= 0.001) return null
+  const hidden = !visibleAt(layer, t) || clamp(valueAt(layer.opacity, t, 1)) <= 0.001
+  // A video stays mounted while it's hidden, so its player isn't detached and re-attached.
+  if (hidden && layer.type !== "video") return null
+  const opacity = hidden ? 0 : clamp(valueAt(layer.opacity, t, 1))
   switch (layer.type) {
     case "group": {
       const dx = valueAt(layer.dx, t) * u
@@ -117,7 +139,7 @@ function draw(layer: Layer, c: Ctx): ReactNode {
     case "video": {
       const b = boxAt(layer.box, t)
       const v = layer.clipBox ? boxAt(layer.clipBox, t) : b
-      if (v.w < 0.5 || v.h < 0.5) return null
+      const shown = !hidden && v.w >= 0.5 && v.h >= 0.5
       const zoom = valueAt(layer.zoom, t, 1)
       const fit = layer.fit === "whole" ? "contain" : "cover"
       return (
@@ -126,10 +148,10 @@ function draw(layer: Layer, c: Ctx): ReactNode {
             position: "absolute",
             left: v.x * u,
             top: v.y * u,
-            width: v.w * u,
-            height: v.h * u,
+            width: Math.max(0, v.w * u),
+            height: Math.max(0, v.h * u),
             overflow: "hidden",
-            opacity,
+            opacity: shown ? opacity : 0,
           }}
         >
           <View

@@ -1,4 +1,4 @@
-import { FC, useRef, useState } from "react"
+import { FC, useCallback, useRef, useState } from "react"
 import { Alert, Linking, StyleSheet, View } from "react-native"
 import * as Application from "expo-application"
 import { useAuth } from "@app-factory/auth"
@@ -17,6 +17,7 @@ import {
 import { useOtaUpdates } from "@app-factory/updates"
 
 import { getCountdownSeconds, setCountdownSeconds, type CountdownSeconds } from "@/dance/sessions"
+import { clearLeftovers, formatBytes, measureStorage, type StorageReport } from "@/dance/storage"
 import { setTesterPro, testerProAvailable, useUnlocked } from "@/dance/testerPro"
 import { factoryConfig } from "@/factory.config"
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
@@ -33,6 +34,36 @@ export const SettingsScreen: FC<Props> = function SettingsScreen({ navigation })
   const telemetry = telemetryStatus()
   const { enabled: authEnabled, isSignedIn, user, signOut, deleteAccount } = useAuth()
   const [countdown, setCountdown] = useState<CountdownSeconds>(() => getCountdownSeconds())
+  const [storage, setStorage] = useState<StorageReport | null>(() => safeMeasure())
+  const refreshStorage = useCallback(() => setStorage(safeMeasure()), [])
+
+  function onStorage() {
+    const s = safeMeasure()
+    setStorage(s)
+    if (!s) return
+    const lines = [
+      `Practices: ${formatBytes(s.kept)} (${s.practices} ${s.practices === 1 ? "practice" : "practices"}, ${s.takes} ${s.takes === 1 ? "take" : "takes"})`,
+      `Leftover files: ${formatBytes(s.leftovers)}`,
+      s.free !== null ? `Free on this phone: ${formatBytes(s.free)}` : null,
+      "",
+      "Leftovers are share videos already saved to Photos and copies of recordings. Clearing them loses nothing. To free more, delete old takes or practices.",
+    ].filter((x) => x !== null)
+    Alert.alert("Storage", lines.join("\n"), [
+      { text: "Done", style: "cancel" },
+      ...(s.leftovers > 0
+        ? [
+            {
+              text: `Clear leftovers (${formatBytes(s.leftovers)})`,
+              onPress: () => {
+                const freed = clearLeftovers()
+                refreshStorage()
+                Alert.alert("Cleared", `${formatBytes(freed)} freed.`)
+              },
+            },
+          ]
+        : []),
+    ])
+  }
 
   function cycleCountdown() {
     const next = COUNTDOWNS[(COUNTDOWNS.indexOf(countdown) + 1) % COUNTDOWNS.length]
@@ -184,6 +215,21 @@ export const SettingsScreen: FC<Props> = function SettingsScreen({ navigation })
           </ListSection>
         ) : null}
 
+        <ListSection title="Storage">
+          <ListRow
+            title={storage ? `MirrorStep uses ${formatBytes(storage.total)}` : "Storage"}
+            description={
+              storage
+                ? `${storage.practices} ${storage.practices === 1 ? "practice" : "practices"}, ${storage.takes} ${storage.takes === 1 ? "take" : "takes"}${storage.leftovers > 0 ? ` · ${formatBytes(storage.leftovers)} can be cleared` : ""}`
+                : "Couldn't read the space used"
+            }
+            icon="stack"
+            onPress={onStorage}
+            divider={false}
+            testID="settings-storage"
+          />
+        </ListSection>
+
         <ListSection title="Privacy">
           <ListRow
             title="Your videos stay on this phone"
@@ -235,4 +281,12 @@ export const SettingsScreen: FC<Props> = function SettingsScreen({ navigation })
       </View>
     </Screen>
   )
+}
+
+function safeMeasure(): StorageReport | null {
+  try {
+    return measureStorage()
+  } catch {
+    return null
+  }
 }

@@ -6,6 +6,8 @@ import { Directory, File, Paths } from "expo-file-system"
 
 import { load, save } from "@/utils/storage"
 
+import { isLeftoverUri } from "./leftovers"
+
 export type Take = {
   id: string
   uri: string
@@ -211,12 +213,25 @@ function copyInto(sessionId: string, sourceUri: string, name: string): string {
     const dest = new File(dir, `reference.${safeExt}`)
     if (dest.exists) dest.delete()
     new File(sourceUri).copy(dest)
+    dropSource(sourceUri)
     return dest.uri
   }
   const dest = new File(dir, `${name}.mp4`)
   if (dest.exists) dest.delete()
   new File(sourceUri).copy(dest)
+  dropSource(sourceUri)
   return dest.uri
+}
+
+/** A fresh recording or picked video is copied into the practice; its temporary copy can go. */
+function dropSource(sourceUri: string) {
+  if (!isLeftoverUri(sourceUri)) return
+  try {
+    const f = new File(sourceUri)
+    if (f.exists) f.delete()
+  } catch {
+    // Leftovers are also cleared at launch and from Settings.
+  }
 }
 
 /** Copies a file (cover art, pose data) into the session folder under `name`. */

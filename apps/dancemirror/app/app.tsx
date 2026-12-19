@@ -32,6 +32,7 @@ import { KeyboardProvider } from "react-native-keyboard-controller"
 import { initialWindowMetrics, SafeAreaProvider } from "react-native-safe-area-context"
 
 import Config from "./config"
+import { clearLeftovers } from "./dance/storage"
 import { factoryConfig } from "./factory.config"
 import { initI18n } from "./i18n"
 import { AppNavigator } from "./navigators/AppNavigator"
@@ -89,6 +90,18 @@ export function App() {
     initI18n()
       .then(() => setIsI18nInitialized(true))
       .then(() => loadDateFnsLocale())
+  }, [])
+
+  // Clear files left from earlier runs (share videos, copied recordings) a moment after launch.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      try {
+        clearLeftovers(60 * 60_000)
+      } catch {
+        // Not worth bothering anyone over.
+      }
+    }, 8_000)
+    return () => clearTimeout(id)
   }, [])
 
   // Before we show the app, we have to wait for our state to be ready.
