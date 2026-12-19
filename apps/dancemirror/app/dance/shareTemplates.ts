@@ -127,6 +127,14 @@ export function takeNumber(session: Session, take: Take): number {
   return session.takes.findIndex((t) => t.id === take.id) + 1
 }
 
+/** "Take 3 · best · 89": the take, whether it's the best, and its score when it has one. */
+export function takeBadge(n: number, take: Take, isBest: boolean): string {
+  const parts = [`Take ${n}`]
+  if (isBest) parts.push("best")
+  if (typeof take.score?.score === "number") parts.push(String(Math.round(take.score.score)))
+  return parts.join(" · ")
+}
+
 /** The best take: highest score, the later one on a tie; the last take when none are scored. */
 export function bestTake(session: Session): Take | undefined {
   let best: Take | undefined
@@ -472,7 +480,7 @@ export function buildShareContent(input: SpecInput): ShareContent {
       audioStart: t.segmentStart,
       audioRate: speed,
       title: shortTitle(session.title),
-      badge: best && t.id === best.id && takes.length > 1 ? `Take ${n} · best` : `Take ${n}`,
+      badge: takeBadge(n, t, !!best && t.id === best.id && takes.length > 1),
       steps: stepMarks(session, (u) => t.segmentStart + u * speed, len),
       intro: "fade",
       outro: true,

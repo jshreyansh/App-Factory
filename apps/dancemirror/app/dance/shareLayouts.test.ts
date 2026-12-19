@@ -2,7 +2,7 @@ import type { Layer } from "@app-factory/motion-cards"
 
 import type { Session, Take } from "./sessions"
 import { FIT_PANE } from "./shareLayouts"
-import { buildShareSpec, defaultPicks, type TemplateId } from "./shareTemplates"
+import { buildShareSpec, defaultPicks, takeBadge, type TemplateId } from "./shareTemplates"
 
 const NOW = new Date(2026, 11, 19, 18, 0).getTime()
 
@@ -156,5 +156,10 @@ describe("template layouts", () => {
     if (text?.type !== "text") return
     const n = text.spans.find((sp) => sp.number !== undefined)?.number
     expect(Array.isArray(n) && n[n.length - 1].v).toBe(89)
+  })
+
+  it("puts the score on the best take's badge", () => {
+    expect(takeBadge(3, take("c", 89.4), true)).toBe("Take 3 · best · 89")
+    expect(takeBadge(1, { ...take("a", 0), score: undefined } as Take, false)).toBe("Take 1")
   })
 })
