@@ -1763,25 +1763,41 @@ function Practice({
                 <View style={styles.fMiddle} pointerEvents="none" />
 
                 <Reanimated.View style={[styles.dBottom, slideUp]} pointerEvents="box-none">
-                  {/* Only when there's something to say: Undo after a mark, or why no steps came. */}
-                  {undoMarks || (beatNote && !hasSteps) || readingSkeleton ? (
+                  {/* Above the tray, on the right: Mark step whenever there are steps (analyzed
+                      or by hand), with Undo after a mark. On the left, why no steps came. */}
+                  {hasSteps || (beatNote && !hasSteps) || readingSkeleton ? (
                     <View style={styles.infoLine} pointerEvents="box-none">
                       <Text style={styles.infoText} numberOfLines={2}>
                         {undoMarks
                           ? ""
                           : beatNote && !hasSteps
                             ? beatNote
-                            : "Reading the moves for the skeleton…"}
+                            : readingSkeleton
+                              ? "Reading the moves for the skeleton…"
+                              : ""}
                       </Text>
-                      {undoMarks ? (
-                        <GlassPill
-                          small
-                          icon="undo"
-                          label="Undo mark"
-                          onPress={undoMark}
-                          testID="undo-mark"
-                        />
-                      ) : null}
+                      <View style={styles.infoActions}>
+                        {undoMarks ? (
+                          <GlassPill
+                            small
+                            icon="undo"
+                            label="Undo"
+                            accessibilityLabel="Undo mark"
+                            onPress={undoMark}
+                            testID="undo-mark"
+                          />
+                        ) : null}
+                        {hasSteps ? (
+                          <GlassPill
+                            small
+                            icon="plus"
+                            label="Mark step"
+                            accessibilityLabel="Mark a step where the video is now"
+                            onPress={markStep}
+                            testID="mark-step-above"
+                          />
+                        ) : null}
+                      </View>
                     </View>
                   ) : null}
 
@@ -1853,9 +1869,9 @@ function Practice({
                           />
                         </View>
                       ) : null}
-                      {/* Marking by hand: Mark and Analyze stay pinned before record. Once the
-                          steps are analyzed, the chips get the row; the rest is in the ⋯ menu. */}
-                      {!hasSteps || handMarked ? (
+                      {/* No steps yet: Analyze and Mark step fill the row. Marked by hand: Analyze
+                          stays before record. Mark step sits above the tray once there are steps. */}
+                      {!hasSteps || (handMarked && canAnalyze) ? (
                         <View style={[styles.makeSteps, !hasSteps && styles.makeStepsFull]}>
                           {canAnalyze ? (
                             stepsBusy ? (
@@ -1880,13 +1896,15 @@ function Practice({
                               />
                             )
                           ) : null}
-                          <GlassPill
-                            small
-                            icon="plus"
-                            label={hasSteps ? "Mark" : "Mark step"}
-                            onPress={markStep}
-                            testID="mark-step"
-                          />
+                          {!hasSteps ? (
+                            <GlassPill
+                              small
+                              icon="plus"
+                              label="Mark step"
+                              onPress={markStep}
+                              testID="mark-step"
+                            />
+                          ) : null}
                         </View>
                       ) : null}
                       <PressableScale
@@ -2326,24 +2344,30 @@ function Practice({
                       stepsBusy
                         ? "Reading the moves…"
                         : session.stepsFrom === "analyzed"
-                          ? "Analyze again"
+                          ? "Re-analyze steps"
                           : "Analyze steps"
                     }
                     active={session.stepsFrom === "analyzed"}
                     onPress={() => runAnalyze()}
                     testID="drawer-analyze-steps"
                   />
-                  {session.stepsFrom === "analyzed"
-                    ? (["fewer", "normal", "more"] as const).map((d) => (
-                        <Chip
-                          key={d}
-                          label={d === "fewer" ? "Fewer" : d === "more" ? "More" : "Normal"}
-                          small
-                          active={density === d}
-                          onPress={() => runAnalyze(d)}
-                        />
-                      ))
-                    : null}
+                </View>
+              ) : null}
+              {canAnalyze && session.stepsFrom === "analyzed" ? (
+                <View style={styles.row}>
+                  <Text style={styles.muted}>Split into</Text>
+                  {(["fewer", "normal", "more"] as const).map((d) => (
+                    <Chip
+                      key={d}
+                      label={
+                        d === "fewer" ? "Fewer steps" : d === "more" ? "More steps" : "As found"
+                      }
+                      small
+                      active={density === d}
+                      onPress={() => runAnalyze(d)}
+                      testID={`density-${d}`}
+                    />
+                  ))}
                 </View>
               ) : null}
 
@@ -2769,6 +2793,7 @@ const styles = StyleSheet.create({
   hint: { color: C.muted, fontSize: 12, lineHeight: 17 },
   hintWarn: { color: "#FBBF24", fontWeight: "600" },
   hintWarnText: { color: "#FBBF24", marginTop: 4 },
+  infoActions: { alignItems: "center", flexDirection: "row", gap: 8, marginLeft: "auto" },
   infoLine: {
     alignItems: "center",
     flexDirection: "row",
