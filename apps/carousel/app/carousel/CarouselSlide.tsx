@@ -17,6 +17,7 @@ import Svg, { Defs, Path, RadialGradient, Rect, Stop } from "react-native-svg"
 
 import { fontInfo } from "./fonts"
 import { getLook, lookLayers, type LookChoice } from "./looks"
+import { photoOnSlide } from "./photoLoads"
 import { SLIDE_HEIGHT, type Project } from "./project"
 import { STICKERS, StickerArt } from "./stickers"
 import type {
@@ -132,21 +133,25 @@ export const CarouselSlide = memo(
         <View
           style={[styles.canvas, { left: -index * width, width: width * template.slides, height }]}
         >
-          {template.elements.map((el, i) => (
-            <Element
-              key={i}
-              el={el}
-              width={width}
-              height={height}
-              swatch={swatch}
-              project={project}
-              onPressPhoto={onPressPhoto}
-              onLongPressPhoto={onLongPressPhoto}
-              swapFrom={swapFrom}
-              onImageLoad={onImageLoad}
-              stickerControls={stickerControls}
-            />
-          ))}
+          {template.elements.map((el, i) =>
+            // A photo that sits wholly on other slides is skipped, so each photo loads only
+            // where it shows. Without this, every slide loaded every photo of the carousel.
+            el.type === "photo" && !photoOnSlide(el, index) ? null : (
+              <Element
+                key={i}
+                el={el}
+                width={width}
+                height={height}
+                swatch={swatch}
+                project={project}
+                onPressPhoto={onPressPhoto}
+                onLongPressPhoto={onLongPressPhoto}
+                swapFrom={swapFrom}
+                onImageLoad={onImageLoad}
+                stickerControls={stickerControls}
+              />
+            ),
+          )}
         </View>
         {watermark && isLast ? (
           <Text

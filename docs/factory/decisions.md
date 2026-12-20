@@ -30,3 +30,12 @@ Each line has the date it was decided. Change a decision only with a reason, and
 - **Paywall gates at the moment of value** (2026-12-16): Pro templates open and can be edited for free; saving or exporting asks for Pro.
 - **Week 1 tests a weekly plan only** (2026-12-17): yearly with a trial comes later.
 - **App names are checked on the App Store first** (2026-12-17). "Fotodump" and "Seamly" were already used by other apps. The App Store name can add a descriptive part after a colon ("Fotodrop: Collage & Carousel", 30 characters at most); the home-screen name stays short.
+
+## Share cards are data (2026-12-19)
+
+Share videos are described by `@app-factory/motion-cards` specs: the phone only knows basic pieces
+(video with fit and crop, glass, shapes, gradient, glow, text, image, chart line, group) and each
+template is a layout in app code. Why: the first renderer hard-coded each template's layout in
+Swift, so every look change needed a new build. Now adding, changing or removing a template ships
+as a live update, and the preview draws the same spec as the export. See
+[packages/motion-cards/README.md](../../packages/motion-cards/README.md).

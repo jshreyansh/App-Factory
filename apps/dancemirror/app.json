@@ -1,0 +1,123 @@
+{
+  "owner": "jshreyansh34",
+  "name": "MirrorStep",
+  "slug": "dancemirror",
+  "scheme": "dancemirror",
+  "version": "1.0.0",
+  "orientation": "default",
+  "userInterfaceStyle": "automatic",
+  "icon": "./assets/images/app-icon-all.png",
+  "updates": {
+    "fallbackToCacheTimeout": 0,
+    "checkAutomatically": "NEVER",
+    "url": "https://u.expo.dev/4fbf7a96-c6e5-4923-bb8b-b49a6e274ee1"
+  },
+  "newArchEnabled": true,
+  "jsEngine": "hermes",
+  "assetBundlePatterns": [
+    "**/*"
+  ],
+  "android": {
+    "icon": "./assets/images/app-icon-android-legacy.png",
+    "package": "com.feynest.appfactory.dancemirror",
+    "adaptiveIcon": {
+      "foregroundImage": "./assets/images/app-icon-android-adaptive-foreground.png",
+      "backgroundImage": "./assets/images/app-icon-android-adaptive-background.png"
+    },
+    "allowBackup": false,
+    "edgeToEdgeEnabled": true
+  },
+  "ios": {
+    "icon": "./assets/images/app-icon-ios.png",
+    "supportsTablet": false,
+    "bundleIdentifier": "com.feynest.appfactory.dancemirror",
+    "usesAppleSignIn": true,
+    "privacyManifests": {
+      "NSPrivacyAccessedAPITypes": [
+        {
+          "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+          "NSPrivacyAccessedAPITypeReasons": [
+            "CA92.1"
+          ]
+        }
+      ]
+    },
+    "infoPlist": {
+      "ITSAppUsesNonExemptEncryption": false,
+      "LSApplicationQueriesSchemes": [
+        "instagram"
+      ]
+    }
+  },
+  "web": {
+    "favicon": "./assets/images/app-icon-web-favicon.png",
+    "bundler": "metro"
+  },
+  "plugins": [
+    "expo-localization",
+    "expo-font",
+    [
+      "expo-splash-screen",
+      {
+        "image": "./assets/images/app-icon-android-adaptive-foreground.png",
+        "imageWidth": 300,
+        "resizeMode": "contain",
+        "backgroundColor": "#000000"
+      }
+    ],
+    [
+      "react-native-edge-to-edge",
+      {
+        "android": {
+          "parentTheme": "Light",
+          "enforceNavigationBarContrast": false
+        }
+      }
+    ],
+    "expo-build-properties",
+    "expo-apple-authentication",
+    "expo-video",
+    [
+      "expo-camera",
+      {
+        "cameraPermission": "MirrorStep shows you on camera next to the dance video while you practise, and records your takes. Takes are saved without sound.",
+        "microphonePermission": false,
+        "recordAudioAndroid": false
+      }
+    ],
+    [
+      "expo-image-picker",
+      {
+        "photosPermission": "MirrorStep uses the video you pick as your dance reference. It stays on your phone.",
+        "cameraPermission": false,
+        "microphonePermission": false
+      }
+    ],
+    [
+      "expo-media-library",
+      {
+        "photosPermission": "MirrorStep saves your takes and share videos to Photos when you ask.",
+        "savePhotosPermission": "MirrorStep saves your takes and share videos to Photos when you ask.",
+        "isAccessMediaLocationEnabled": false,
+        "granularPermissions": [
+          "video"
+        ]
+      }
+    ],
+    "expo-screen-orientation"
+  ],
+  "experiments": {
+    "tsconfigPaths": true
+  },
+  "extra": {
+    "ignite": {
+      "version": "11.5.0"
+    },
+    "eas": {
+      "projectId": "4fbf7a96-c6e5-4923-bb8b-b49a6e274ee1"
+    }
+  },
+  "runtimeVersion": {
+    "policy": "fingerprint"
+  }
+}

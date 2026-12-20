@@ -48,13 +48,15 @@ Telemetry has native code, so it must be in the app before the first TestFlight 
 ## 4. Expo project and signing
 
 1. **Agent:** push a commit tagged `[eas build app=<slug> profile=production]`. CI creates the Expo project (`eas init`) and prints its `projectId`. Commit `extra.eas.projectId` and `updates.url` (`https://u.expo.dev/<projectId>`) into `app.json`. The first build then fails with "Credentials are not set up"; that is expected.
-2. **Owner:** in `apps/<slug>` on his laptop, `eas credentials --platform ios`, signing in with the Apple developer account. Let EAS reuse the existing distribution certificate and make a new provisioning profile for the bundle id.
+2. **Owner:** in `apps/<slug>` on his laptop, `eas credentials --platform ios`, signing in with the Apple developer account. Let EAS reuse the existing distribution certificate and make a new provisioning profile for the bundle id. In the same session, choose App Store Connect: Manage your API Key and assign the existing key to this app, so CI can submit to TestFlight.
 3. **Agent:** push another build tag. That build should finish.
+
+Ask the owner for step 2 here and the App Store Connect app (section 5) in one message: TestFlight needs both, and the record can be made before any build exists (2026-12-17).
 
 ## 5. App Store Connect app (owner)
 
 1. Apps > New App: platform iOS, the App Store name, primary language, the bundle id (register it under Certificates, Identifiers & Profiles first if it isn't listed; EAS usually registers it), a SKU.
-2. Send the agent the app's Apple ID (the number in the App Store Connect URL). The agent puts it in `apps/<slug>/eas.json` as `submit.production.ios.ascAppId`.
+2. Send the agent the app's Apple ID (the number in the App Store Connect URL). The agent puts it in `apps/<slug>/eas.json` as `submit.production.ios.ascAppId`. Do this before the first TestFlight build: `eas.json` counts toward the runtime fingerprint, so adding it later cuts that build off from updates.
 3. Turn on the **Sign in with Apple** capability for the bundle id if the app uses sign-in (EAS usually does this from `usesAppleSignIn` in app.json).
 
 ## 6. Sign-in (Supabase, owner in the dashboard)
@@ -64,7 +66,9 @@ The app uses the shared "App Factory" project automatically through `packages/au
 1. Authentication > URL Configuration > Redirect URLs: add `<scheme>://**`.
 2. Authentication > Sign In / Providers > Apple: add the new bundle id to **Client IDs** (comma-separated). Native Apple sign-in needs nothing else: no Services ID and no `.p8`.
 3. Email OTP length stays 6.
-4. Before launch (once for the factory): custom SMTP, then `{{ .Token }}` in the Confirm sign up and Magic link templates. Until then email sign-in sends a link that opens the app.
+4. Before launch (once for the factory): custom SMTP, then `{{ .Token }}` in the Confirm sign up and Magic link templates (text in [backend/supabase/email-templates](../../backend/supabase/email-templates)). Until then email sign-in sends a link that opens the app.
+
+**Agent, the sign-in screen:** every app uses the shared `AuthScreen` from `@app-factory/auth`; don't build your own. In the app's `SignInScreen`, pass the app icon, its theme colours (`text`, `muted`, `accent`, `onAccent`, `surface`, `border`, `danger`), its fonts, up to three perks that are true for this app, and the terms and privacy links. Copy `apps/carousel/app/screens/SignInScreen.tsx`. The screen already has Sign in with Apple, email with the phone's saved addresses, a box per code digit with code autofill from Mail, resend after 30 seconds, and inline errors. Set `auth.email: false` in `factory.config.ts` until the Supabase project has its own email sender (the built-in one only mails the Supabase team); the screen then shows only Sign in with Apple, and email still shows where Apple isn't available.
 
 Full details: [backend/README.md](../../backend/README.md).
 

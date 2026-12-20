@@ -1,0 +1,82 @@
+# Builds an iOS app on a GitHub Mac instead of Expo's servers, then sends it to TestFlight.
+# Use it when the Expo plan's monthly cloud builds have run out: GitHub's Mac runners are free
+# for this public repository, and a local build doesn't count against the Expo plan.
+# Start it with a commit whose message has, on its own line:
+#   [mac build app=dancemirror profile=production]
+# The signing certificate, profile and App Store Connect key come from Expo (EXPO_TOKEN),
+# exactly as for a cloud build. The build number goes up on Expo as usual.
+name: Mac build to TestFlight
+
+on:
+  push:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    if: contains(github.event.head_commit.message, '[mac build ')
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - name: Read settings from the commit message
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          TAG="$(printf '%s' "$COMMIT_MESSAGE" | grep -oE '\[mac build( [a-z]+=[A-Za-z0-9:_-]+)*\]' | head -n 1 || true)"
+          set -f
+          set -- $(printf '%s' "$TAG" | tr -d '[]')
+          shift 2
+          APP=""; PROFILE=production; SUBMIT=yes
+          for pair in "$@"; do
+            case "$pair" in
+              app=*) APP="${pair#app=}" ;;
+              profile=*) PROFILE="${pair#profile=}" ;;
+              submit=*) SUBMIT="${pair#submit=}" ;;
+              *) echo "::error::Unknown setting '$pair'. Use app=, profile= or submit=no."; exit 1 ;;
+            esac
+          done
+          if ! printf '%s' "$APP" | grep -Eq '^[a-z][a-z0-9-]*$'; then
+            echo "::error::Use [mac build app=<folder under apps/>]."
+            exit 1
+          fi
+          case "$PROFILE" in preview|production) ;; *) echo "::error::Use profile=preview or profile=production."; exit 1 ;; esac
+          { echo "APP=$APP"; echo "PROFILE=$PROFILE"; echo "SUBMIT=$SUBMIT"; } >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode on the runner
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -v -i beta | sort -V | tail -n 1)"
+          if [ -n "$XCODE" ]; then sudo xcode-select -s "$XCODE"; fi
+          xcodebuild -version
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the app on this Mac
+        working-directory: apps/${{ env.APP }}
+        run: |
+          eas build --local --platform ios --profile "$PROFILE" --non-interactive --output "$RUNNER_TEMP/app.ipa"
+          ls -la "$RUNNER_TEMP/app.ipa"
+
+      - name: Send it to TestFlight
+        if: env.SUBMIT != 'no' && env.PROFILE == 'production'
+        working-directory: apps/${{ env.APP }}
+        run: |
+          eas submit --platform ios --profile "$PROFILE" --path "$RUNNER_TEMP/app.ipa" --non-interactive --wait
+          echo "::notice title=Sent to TestFlight::$APP"
+          echo "- Built on a GitHub Mac and sent $APP to TestFlight" >> "$GITHUB_STEP_SUMMARY"

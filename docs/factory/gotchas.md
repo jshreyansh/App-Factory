@@ -6,11 +6,13 @@ What went wrong while shipping Fotodrop (app 1), and what to do instead. Add you
 
 - **iOS got Uniwind's web build, so the app showed unstyled text and then crashed on launch** (build 5, 2026-12-16). Ignite's `metro.config.js` set `unstable_conditionNames: ["require", "default", "browser"]` for every platform (an axios workaround). Uniwind lists `browser` before `react-native` in its exports, so iOS bundled the web build: `className` was ignored and Reanimated got undefined colours on the UI thread, which aborts the app (SIGABRT in `worklets::scheduleOnUI`). Fix: `["require", "default"]`; Expo adds `browser` for web and `react-native` for native itself. Guard: the iOS bundle check in [shipping.md](shipping.md).
 - **An error boundary can't catch a crash on the UI thread.** Worklet errors kill the app before React sees them. Test what runs in worklets (animations, gestures) with real values.
-- **First build fails with "Credentials are not set up"** for a new bundle id. Expected: the owner runs `eas credentials --platform ios` once per app.
+- **First build fails with "Credentials are not set up"** for a new bundle id. Expected: the owner runs `eas credentials --platform ios` once per app. It fails before upload, so it costs no build minutes; it still creates the Expo project, so commit the printed project id and update URL right away (2026-12-17, Dance Mirror). Ask the owner for the credentials step and the App Store Connect record in the same message, since both block the first TestFlight build.
 - **A build stopped mid-compile with no error in the Xcode log** (2026-12-16). It was an Expo worker problem; the same commit built fine on retry. Run `node scripts/eas-build-errors.mjs` first; if it shows nothing, retry once.
 - **CI failed on `--frozen-lockfile`** after a package added a dependency without the lockfile (2026-12-17). Commit `pnpm-lock.yaml` with every dependency change.
 - **RevenueCat 12.x needs React Native 0.88.** Stay on 11.1.1 until the template moves to a newer Expo SDK.
 - **`expo-updates` CLI and `api.expo.dev` may be blocked in an agent sandbox.** For package versions, read `node_modules/expo/bundledNativeModules.json`.
+- **Hoisted transitive Expo native modules pass `tsc` and `jest` without being in the app's `package.json`** (2026-12-17). Dance Mirror imported `expo-keep-awake` and `expo-asset`, which resolved from the hoisted root `node_modules` locally but must be listed in `apps/<slug>/package.json` (and `pnpm-lock.yaml`) so EAS autolinking includes their native code. Always verify direct imports against the app's own `package.json`.
+- **Corepack cache may not be writable in sandboxed Linux containers** (2026-12-17). If `pnpm` fails with `Failed to create cache directory (/usr/local/share/corepack/v1)`, prefix the command with `COREPACK_HOME=/tmp/corepack`.
 
 ## Over-the-air updates
 
@@ -18,6 +20,8 @@ What went wrong while shipping Fotodrop (app 1), and what to do instead. Add you
 - **An icon change moves the fingerprint**, so updates published after an icon commit don't reach the older build. Plan icon changes into a build.
 - **The App Store icon can't change over the air.** It's native.
 - **A key set only as an EAS environment variable doesn't travel in updates published from elsewhere.** That's why public keys are code defaults in `env.ts`.
+
+- **`eas.json` is part of the fingerprint.** Adding `ascAppId` after build 2 changed MirrorStep's runtime from `d043a4d8…` to `fe80d1c0…`, so updates published from later commits would never reach build 2 (2026-12-17). Put `ascAppId` in `eas.json` before the first build. If a build already went out without it, publish updates from a commit whose `eas.json` matches that build. Before any update, compare `npx expo-updates fingerprint:generate --platform ios` with the build's runtime on expo.dev.
 
 ## Payments
 
@@ -30,12 +34,17 @@ What went wrong while shipping Fotodrop (app 1), and what to do instead. Add you
 
 - **Native Sign in with Apple needs only the bundle id in Supabase's Apple Client IDs.** No Services ID, no `.p8`.
 - **Supabase locks email templates until custom SMTP is set**, and its built-in sender only mails members of the Supabase organization. So for now email sign-in sends a link (`<scheme>://auth-callback`), which needs `<scheme>://**` in Redirect URLs. Set custom SMTP before launch, then add `{{ .Token }}` for 6-digit codes.
+- **Apple and email with the same address make one account**, because Supabase links a new sign-in to an existing user with the same verified email. Not when the user picks "Hide My Email" in Apple's sheet: Apple then shares a private relay address, so an email sign-in later makes a second account.
+- **`codeLength` on `AuthScreen` must match "Email OTP length" in Supabase** (Authentication > Sign In / Providers > Email). Both are 6.
+- **Email field autofill needs `textContentType="emailAddress"`, `autoComplete="email"` and `keyboardType="email-address"`**; the code field needs `textContentType="oneTimeCode"` and `autoComplete="one-time-code"`. `AuthScreen` has all of them.
 - **Keep the URL scheme when renaming an app.** The Supabase redirect list uses it.
 - **Supabase legacy anon and service-role keys stop working at the end of 2026.** The edge function uses the new secret keys; apps use the `sb_publishable_` key.
 
 ## Names and listing
 
-- **Check the name on the App Store before you build branding.** "Seamly" and "Fotodump" were taken; we renamed twice. The App Store name may differ from the home-screen name and is limited to 30 characters.
+- **Check the name on the App Store before you build branding.** "Seamly" and "Fotodump" were taken; we renamed twice. "Dance Mirror" and "Mimic Dance" were taken too (found 2026-12-17, after the app was built; it became "MirrorStep: Dance Practice"): search `apps.apple.com` before writing SPEC.md. Renaming after a build: change in-app text over the air first; `app.json` `name` and permission texts move the fingerprint, so they wait for the next build. The App Store name may differ from the home-screen name and is limited to 30 characters.
+- **The App Store Connect API key on Expo is set per app (bundle id), not per account.** A new app's first CI submit stops with "App Store Connect API Keys cannot be set up in --non-interactive mode", and the Expo connector's submit says no key is configured (2026-12-17, MirrorStep). Fix once per app: the owner runs `eas submit --platform ios --id <build id>` in `apps/<slug>` and picks the existing key when asked (or `eas credentials --platform ios` > App Store Connect: Manage your API Key > use an existing key). Ask for it in the same message as `eas credentials`.
+- **`eas submit` in CI needs `ascAppId` in `eas.json`.** Without it the run stops with "Set ascAppId in the submit profile" (2026-12-17). Get the Apple ID from the owner as soon as he creates the App Store Connect app.
 - **`eas metadata:push` refuses a listing without `privacyPolicyUrl`**, and it used to exit with success anyway. The workflow now fails when the output reports errors.
 - **`eas metadata:push` needs `apple.version` in `store.config.json`** (2026-12-17). Without it, eas-cli picks the version itself and Apple refuses the version info with "must provide a value for the attribute 'versionString'", and the age rating fails with it. Set `"version": "1.0"` (the version name shown in App Store Connect, not the build's 1.0.0) and the copyright and age rating go through too.
 - **Expo can't upload App Store screenshots.** `store.config.json` has no field for them, so the owner drags them into the version page. Make them at 1290 x 2796 (6.9 inch) from the web build: Puppeteer at 430 x 932 with deviceScaleFactor 3 gives exactly that size; then frame each with a caption. Load fonts and images into the frame page as data URLs, since `setContent` pages can't read `file://`.
@@ -62,3 +71,13 @@ What went wrong while shipping Fotodrop (app 1), and what to do instead. Add you
 
 - **Photos need a clear right to use them.** Stock or Instagram photos of real people are a copyright risk. Lingerie, swimwear, smoking or shirtless shots in sample art or store screenshots risk rejection or a 17+ rating. Note each sample's source in `assets/samples/SOURCES.md`.
 - **Rival apps are for ideas only.** Apple rejects look-alikes; use our own art, wording and layout.
+- **JS can't tell TestFlight from the App Store on iOS.** Both run the same binary with no `embedded.mobileprovision`, so `expo-application`'s release type says `APP_STORE` for both (2026-12-17). A tester-only switch must be pinned to TestFlight-only build numbers, or use a native check of `Bundle.main.appStoreReceiptURL` ending in `sandboxReceipt`. MirrorStep pins its tester Pro switch to build 2 and gets the native check in build 3.
+- **Frosted glass works over the air; real iOS Liquid Glass doesn't.** `expo-blur` (`BlurView`, tint `systemUltraThinMaterialDark`) is in the Expo template's binary, so glass buttons and a Photos-style scrubber ship by OTA. Apple's Liquid Glass needs `expo-glass-effect`, a native module, so it waits for the next build (2026-12-17, MirrorStep player). Keep blur views few: one glass strip for a row of chips, not one per chip.
+- **Photos picks can fail with PHPhotosErrorDomain 3164 when the video sits in iCloud.** Pass `shouldDownloadFromNetwork: true` to `launchImageLibraryAsync` and show a loading screen while it downloads (2026-12-17, MirrorStep).
+- 2026-12-17 (dancemirror): expo-video's useVideoPlayer releases the player on unmount, but on iOS a playing video's sound can carry on after its screen closes. Pause (and mute) every player yourself on blur, on beforeRemove and when the app goes to the background; see apps/dancemirror/app/dance/useStopOnLeave.ts.
+- 2026-12-17 (dancemirror): a review screen that needs room for two videos works better as a fullScreenModal with an X than as a transparentModal half sheet; presentation changes are JS-only and ship over the air.
+- 2026-12-17 (dancemirror): `@app-factory/ui`'s `Text` presets set a fixed line height (body is 23px), so a huge number in it (fontSize 120+) is clipped to nothing on iOS. Use React Native's own `Text` with an explicit `lineHeight` for countdowns and other display numbers.
+- 2026-12-17 (dancemirror build 3): on-phone work that JS can't do (Vision poses, AVFoundation stitching, cover art, TestFlight receipt check) lives in a local Expo module under apps/<app>/modules/. Load it with requireOptionalNativeModule so the same JS still runs on builds made before the module existed.
+- 2026-12-17: adding a native package or local module changes the fingerprint, so once it is pushed, OTAs from that branch no longer reach the older build. Ship any last fixes for the old build before pushing native changes.
+- 2026-12-17: expo-glass-effect: check isLiquidGlassAvailable() and isGlassEffectAPIAvailable() before rendering GlassView (some iOS 26 betas crash without it); fall back to expo-blur.
+- 2026-12-18 (dancemirror build 4): an ExpoView is main-actor isolated (UIView). Don't make it the AVCaptureVideoDataOutput delegate: put the capture session, writer and Vision in a plain NSObject class and hop to the main thread only to send events. The local module's podspec pins `swift_version = '5.9'` so strict Swift 6 checks don't fail the EAS build.

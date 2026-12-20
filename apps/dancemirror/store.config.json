@@ -1,0 +1,54 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "version": "1.0",
+    "copyright": "2026 Feynest",
+    "categories": [
+      "HEALTH_AND_FITNESS",
+      "PHOTO_AND_VIDEO"
+    ],
+    "advisory": {
+      "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+      "contests": "NONE",
+      "gamblingSimulated": "NONE",
+      "horrorOrFearThemes": "NONE",
+      "matureOrSuggestiveThemes": "NONE",
+      "medicalOrTreatmentInformation": "NONE",
+      "profanityOrCrudeHumor": "NONE",
+      "sexualContentGraphicAndNudity": "NONE",
+      "sexualContentOrNudity": "NONE",
+      "violenceCartoonOrFantasy": "NONE",
+      "violenceRealistic": "NONE",
+      "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+      "gambling": false,
+      "unrestrictedWebAccess": false,
+      "kidsAgeBand": null,
+      "ageRatingOverride": "NONE",
+      "koreaAgeRatingOverride": "NONE"
+    },
+    "info": {
+      "en-US": {
+        "title": "MirrorStep: Dance Practice",
+        "subtitle": "Mirror, loop & film your moves",
+        "promoText": "Loop the step you're learning, slow it down, film your take and get a score for every step. Share your progress as a video card. Free, with no account.",
+        "keywords": [
+          "choreography",
+          "slow motion",
+          "loop",
+          "steps",
+          "tutorial",
+          "routine",
+          "kpop",
+          "hip hop",
+          "compare",
+          "skeleton",
+          "score",
+          "beat"
+        ],
+        "description": "MirrorStep is a practice mirror for dancers. Pick a dance video or a song, loop the part you're learning, slow it down, then film yourself and see your take right next to the original, with a score for every step.\n\nLEARN THE MOVES\n• Mirror the video so left and right match yours, with L and R labels\n• Slow it down to 0.25x, 0.5x or 0.75x without changing the music's pitch\n• Analyze steps reads the dancer's moves and the beat and splits the routine where the moves change. Ask for fewer or more steps in one tap\n• Tap a step to loop it, or loop several in a row\n• Mark your own steps as the video plays, undo a mark, or hold a step to join it with the next\n\nPRACTISE TO A SONG\n• No video? Pick a song from Files and practise to its cover art with the same loops\n\nFILM YOUR TAKE\n• A big 5 6 7 8 count-in, or a countdown of up to 10 seconds\n• Record with the front or back camera, side by side or picture in picture\n• Live skeleton lines while you dance, coloured by how close each limb is to the original\n\nSEE HOW YOU DID\n• Every take gets a score, step by step, and your best take is marked\n• Watch your take in sync with the original, with skeleton lines to compare arms and legs\n\nSHARE YOUR PROGRESS\n• Turn your practice into a short video card: before and after, side by side, your best take, your scores over time and more\n• Save to Photos or share anywhere\n\nPRIVATE BY DESIGN\nYour videos, songs and takes stay on your phone. Beat detection, step analysis, skeleton lines, scores and video export all happen on the device, and nothing is uploaded. No account needed.\n\nFREE\nEvery feature is free, with no account, no subscription and nothing to unlock.\n\nTerms of Use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/",
+        "privacyPolicyUrl": "https://jshreyansh.github.io/App-Factory/dancemirror/privacy/",
+        "supportUrl": "https://jshreyansh.github.io/App-Factory/dancemirror/support/"
+      }
+    }
+  }
+}
