@@ -12,9 +12,14 @@ export type Take = {
   id: string
   uri: string
   createdAt: number
-  /** Reference segment the take was recorded against. */
+  /**
+   * Reference time at the take's first frame (measured while recording, so it can sit a little
+   * after the marked start), and where the segment ended.
+   */
   segmentStart: number
   segmentEnd: number
+  /** The start the dancer picked, when it differs from `segmentStart`; a retake loops from here. */
+  markedStart?: number
   speed: number
   /** JSON file of this take's body poses, once found. */
   posesUri?: string

@@ -117,6 +117,8 @@ type Props = {
   onCameraError: (message: string) => void
   /** Called when the framing hint changes. */
   onHint?: (hint: FramingHint) => void
+  /** While recording: how far into the take each pose was taken, in seconds. */
+  onRecordingTime?: (seconds: number) => void
 }
 
 /**
@@ -124,7 +126,17 @@ type Props = {
  * turns green, amber or red as it matches the reference playing at that moment.
  */
 export const LiveCamera = forwardRef<LiveCameraHandle, Props>(function LiveCamera(
-  { style, facing, colour, poseFps = 15, getReference, onCameraReady, onCameraError, onHint },
+  {
+    style,
+    facing,
+    colour,
+    poseFps = 15,
+    getReference,
+    onCameraReady,
+    onCameraError,
+    onHint,
+    onRecordingTime,
+  },
   ref,
 ) {
   const camera = useRef<MirrorCameraHandle>(null)
@@ -153,6 +165,9 @@ export const LiveCamera = forwardRef<LiveCameraHandle, Props>(function LiveCamer
     (e: LivePoseEvent) => {
       const aspect = e.width > 0 && e.height > 0 ? e.width / e.height : 9 / 16
       const frame = e.frame.length === JOINT_COUNT * 3 ? e.frame : []
+      if (typeof e.recordingTime === "number" && e.recordingTime >= 0) {
+        onRecordingTime?.(e.recordingTime)
+      }
       setPose(frame.length ? { frame, aspect } : null)
 
       if (colour && frame.length) {
@@ -172,7 +187,7 @@ export const LiveCamera = forwardRef<LiveCameraHandle, Props>(function LiveCamer
         onHint?.(next)
       }
     },
-    [colour, getReference, onHint],
+    [colour, getReference, onHint, onRecordingTime],
   )
 
   function onLayout(e: LayoutChangeEvent) {

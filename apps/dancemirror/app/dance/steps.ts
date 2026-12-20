@@ -263,6 +263,31 @@ export function resolveActiveSegment(input: {
   return { start: 0, end: duration }
 }
 
+/** Seconds from a camera frame being taken to its pose reaching the screen code (body reading + hand-off). */
+export const POSE_DELAY = 0.06
+
+/**
+ * Where the reference really was when the take's first frame was recorded.
+ *
+ * The reference starts playing a moment before the camera writes its first frame (the recorder
+ * needs a beat to open its file), so mapping "take time 0" to the segment start puts the take
+ * that much ahead of the dance on playback. During recording each live pose says how far into
+ * the take it was taken; with the reference's time read at the same moment, each one gives an
+ * estimate, and the middle one is used. With too few, or an odd result, the segment start stands.
+ */
+export function measuredTakeStart(
+  samples: number[],
+  segment: { start: number; end: number },
+): number {
+  const good = samples.filter((v) => Number.isFinite(v)).sort((a, b) => a - b)
+  if (good.length < 3) return segment.start
+  const mid = good.length >> 1
+  const median = good.length % 2 ? good[mid] : (good[mid - 1] + good[mid]) / 2
+  // The camera can only start late, and not by much; anything else is a bad reading.
+  if (median < segment.start - 0.15 || median > segment.start + 1.5) return segment.start
+  return Math.max(0, Math.min(median, segment.end - MIN_STEP))
+}
+
 /**
  * Expected position in a recorded take when the reference is at `refTime`.
  * Accounts for slow-mo recording: recording at 0.5x produces 2s of take per 1s of reference.

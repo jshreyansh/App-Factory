@@ -97,8 +97,10 @@ import {
   formatTime,
   loopTarget,
   MIN_STEP,
+  measuredTakeStart,
   nearestBeatIndex,
   normalizeSegment,
+  POSE_DELAY,
   rangeForSegment,
   rangeSegment,
   removeBoundary,
@@ -608,10 +610,23 @@ function Practice({
   refPosesRef.current = refPoses
   const videoAspectRef = useRef<number | null>(null)
   videoAspectRef.current = videoAspect
+  const speedRef = useRef(speed)
+  speedRef.current = speed
+  /** Reference times matched to take times while recording; see measuredTakeStart. */
+  const clockSamples = useRef<number[]>([])
+  const onRecordingTime = useCallback(
+    (seconds: number) => {
+      if (phaseRef.current !== "recording" || !player.playing) return
+      const at = getPlayerTime() - POSE_DELAY * speedRef.current - seconds * speedRef.current
+      if (clockSamples.current.length < 90) clockSamples.current.push(at)
+    },
+    [getPlayerTime, player],
+  )
   const getLiveReference = useCallback(() => {
     const track = refPosesRef.current
     if (!track || phaseRef.current !== "recording") return null
-    const points = poseAt(track, getPlayerTime())
+    // The pose being coloured was taken a moment ago, so compare it with the reference from then.
+    const points = poseAt(track, Math.max(0, getPlayerTime() - POSE_DELAY * speedRef.current))
     if (!points) return null
     const aspect =
       videoAspectRef.current ?? (track.width && track.height ? track.width / track.height : 9 / 16)
@@ -1106,6 +1121,7 @@ function Practice({
     cancelled.current = false
     setPhase("recording")
     const seg = recordSegment.current
+    clockSamples.current = []
     seek(seg.start)
     player.play()
     track("practice_started", {
@@ -1123,6 +1139,12 @@ function Practice({
       setShowGo(false)
       if (!uri || cancelled.current) return
       const takeId = newId()
+      // The camera's first frame lands a moment after the reference starts; line the take up.
+      const takeStart = measuredTakeStart(clockSamples.current, seg)
+      track("take_clock", {
+        lag_ms: Math.round((takeStart - seg.start) * 1000),
+        samples: clockSamples.current.length,
+      })
       let stored = uri
       try {
         stored = storeTake(session.id, takeId, uri)
@@ -1136,8 +1158,9 @@ function Practice({
           id: takeId,
           uri: stored,
           createdAt: Date.now(),
-          segmentStart: seg.start,
+          segmentStart: takeStart,
           segmentEnd: seg.end,
+          ...(takeStart !== seg.start ? { markedStart: seg.start } : null),
           speed,
         },
       ]
@@ -1565,6 +1588,7 @@ function Practice({
               onCameraReady={() => setCamReady(true)}
               onCameraError={onLiveCameraError}
               onHint={setFraming}
+              onRecordingTime={onRecordingTime}
             />
           ) : permission?.granted && Platform.OS !== "web" ? (
             <CameraView

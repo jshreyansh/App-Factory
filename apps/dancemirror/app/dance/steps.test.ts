@@ -19,6 +19,7 @@ import {
   stepIndexAt,
   stepsFromBoundaries,
   takePlaybackRate,
+  measuredTakeStart,
   takeSyncTime,
   tapStep,
 } from "./steps"
@@ -251,5 +252,24 @@ describe("learning flow helpers", () => {
     expect(
       stepInfoLabel({ stepCount: 0, current: -1, range: null, loopName: "Loop", reps: 1 }),
     ).toBe("Loop · Rep 2")
+  })
+})
+
+describe("measuredTakeStart", () => {
+  const seg = { start: 4, end: 12 }
+  it("uses the middle reading, so one bad pose doesn't move it", () => {
+    expect(measuredTakeStart([4.21, 4.19, 9, 4.2, 4.22], seg)).toBeCloseTo(4.21, 5)
+  })
+  it("keeps the marked start with too few readings", () => {
+    expect(measuredTakeStart([4.3, 4.3], seg)).toBe(4)
+  })
+  it("ignores a result the camera couldn't produce", () => {
+    expect(measuredTakeStart([2, 2, 2], seg)).toBe(4)
+    expect(measuredTakeStart([7, 7, 7], seg)).toBe(4)
+  })
+  it("lines the take up so playback matches what was recorded", () => {
+    const start = measuredTakeStart([4.25, 4.25, 4.25], seg)
+    // Reference at 6 s: the take frame recorded then is 1.75 s in, not 2 s.
+    expect(takeSyncTime(6, start, 1)).toBeCloseTo(1.75, 5)
   })
 })

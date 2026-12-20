@@ -316,13 +316,18 @@ export const ReviewScreen: FC<Props> = function ReviewScreen({ navigation, route
     const isSubSegment =
       take &&
       session &&
-      (take.segmentStart > 0.05 ||
+      ((take.markedStart ?? take.segmentStart) > 0.05 ||
         (session.duration > 0 && take.segmentEnd < session.duration - 0.05))
     track("retake_tapped")
     navigation.popTo(
       "Practice",
       isSubSegment
-        ? { sessionId, abStart: take.segmentStart, abEnd: take.segmentEnd, retake: Date.now() }
+        ? {
+            sessionId,
+            abStart: take.markedStart ?? take.segmentStart,
+            abEnd: take.segmentEnd,
+            retake: Date.now(),
+          }
         : { sessionId, retake: Date.now() },
     )
   }
