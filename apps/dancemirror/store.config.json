@@ -30,7 +30,7 @@
       "en-US": {
         "title": "MirrorStep: Dance Practice",
         "subtitle": "Mirror, loop & film your moves",
-        "promoText": "Loop the step you're learning, slow it down, film your take and watch it next to the original. Free, with no account. Now with songs and skeleton lines.",
+        "promoText": "Loop the step you're learning, slow it down, film your take and get a score for every step. Share your progress as a video card. Free, with no account.",
         "keywords": [
           "choreography",
           "slow motion",
@@ -40,12 +40,12 @@
           "routine",
           "kpop",
           "hip hop",
-          "camera",
           "compare",
           "skeleton",
+          "score",
           "beat"
         ],
-        "description": "MirrorStep is a practice mirror for dancers. Pick a dance video or a song, loop the part you're learning, slow it down, then film yourself and see your take right next to the original.\n\nLEARN THE MOVES\n• Mirror the video so left and right match yours, with L and R labels\n• Slow it down to 0.25x, 0.5x or 0.75x without changing the music's pitch\n• MirrorStep finds the beat and splits the routine into 8-count steps\n• Tap a step to loop it, or hold to join steps into one bigger loop\n• Mark your own steps, undo a mark, or join two steps\n\nPRACTISE TO A SONG\n• No video? Pick a song from Files and practise to its cover art with the same loops and steps\n\nFILM YOUR TAKE\n• A big 5 6 7 8 count-in, or a countdown of up to 10 seconds\n• Record with the front or back camera, side by side or picture in picture\n• Keep every take and flip between Take 1, Take 2 and Take 3\n\nCOMPARE AND SHARE\n• Watch your take in sync with the original, full screen\n• Turn on skeleton lines to compare arms and legs\n• Export a side-by-side video, or just your take, to save or share\n\nPRIVATE BY DESIGN\nYour videos, songs and takes stay on your phone. Beat detection, skeleton lines and video export all happen on the device, and nothing is uploaded. No account needed.\n\nFREE\nEvery feature is free, with no account, no subscription and nothing to unlock.\n\nTerms of Use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/",
+        "description": "MirrorStep is a practice mirror for dancers. Pick a dance video or a song, loop the part you're learning, slow it down, then film yourself and see your take right next to the original, with a score for every step.\n\nLEARN THE MOVES\n• Mirror the video so left and right match yours, with L and R labels\n• Slow it down to 0.25x, 0.5x or 0.75x without changing the music's pitch\n• Analyze steps reads the dancer's moves and the beat and splits the routine where the moves change. Ask for fewer or more steps in one tap\n• Tap a step to loop it, or loop several in a row\n• Mark your own steps as the video plays, undo a mark, or hold a step to join it with the next\n\nPRACTISE TO A SONG\n• No video? Pick a song from Files and practise to its cover art with the same loops\n\nFILM YOUR TAKE\n• A big 5 6 7 8 count-in, or a countdown of up to 10 seconds\n• Record with the front or back camera, side by side or picture in picture\n• Live skeleton lines while you dance, coloured by how close each limb is to the original\n\nSEE HOW YOU DID\n• Every take gets a score, step by step, and your best take is marked\n• Watch your take in sync with the original, with skeleton lines to compare arms and legs\n\nSHARE YOUR PROGRESS\n• Turn your practice into a short video card: before and after, side by side, your best take, your scores over time and more\n• Save to Photos or share anywhere\n\nPRIVATE BY DESIGN\nYour videos, songs and takes stay on your phone. Beat detection, step analysis, skeleton lines, scores and video export all happen on the device, and nothing is uploaded. No account needed.\n\nFREE\nEvery feature is free, with no account, no subscription and nothing to unlock.\n\nTerms of Use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/",
         "privacyPolicyUrl": "https://jshreyansh.github.io/App-Factory/dancemirror/privacy/",
         "supportUrl": "https://jshreyansh.github.io/App-Factory/dancemirror/support/"
       }

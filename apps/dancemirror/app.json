@@ -29,7 +29,7 @@
   },
   "ios": {
     "icon": "./assets/images/app-icon-ios.png",
-    "supportsTablet": true,
+    "supportsTablet": false,
     "bundleIdentifier": "com.feynest.appfactory.dancemirror",
     "usesAppleSignIn": true,
     "privacyManifests": {
