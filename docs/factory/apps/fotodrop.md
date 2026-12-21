@@ -25,6 +25,7 @@ Updated 2026-12-17. Week 1 app: photo dumps, collages and seamless Instagram car
 
 - **Build 7** (1.0.0 (7), EAS build 643777dc..., runtime `7f07fbe7e5a6b4accab8ee129295ec6b4ed7ae99`) on TestFlight since 2026-12-17. Has sign-in, the weekly paywall, Sentry and PostHog.
 - **Update** 2026-12-17 (group 9dfec393-bc39-42f6-8bd8-f317bb4808bb): Instagram-style text editor, x to delete and press-and-hold menu, half-height tools tray, loaders, friendly paywall error sent to Sentry, Settings line showing update and telemetry state.
+- **Update** 2026-12-21 (group 49d4ead6-5ec6-4016-b910-05c65ca5df99, from `fotodrop/paywall-funnel` e15f78d): paywall funnel events with the `source` that opened the paywall. Also carried the shared-package changes merged with MirrorStep (OTA no longer restarts the app on Control Center or a system prompt, white Apple button option, new icons).
 - **Listing** in `apps/carousel/store.config.json` (subtitle "Photo dumps & seamless posts", Photo & Video + Graphics & Design, 4+), pushed 2026-12-17: name, subtitle, description, keywords, categories, privacy and support URLs. The age rating and copyright didn't go through (see gotchas); the owner sets them in App Store Connect.
 
 Events sent to PostHog: screen views, `photos_picked`, `way_opened`, `template_opened`, `export_done`, `export_failed`.
