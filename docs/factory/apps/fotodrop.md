@@ -29,7 +29,7 @@ Updated 2026-12-17. Week 1 app: photo dumps, collages and seamless Instagram car
 
 Events sent to PostHog: screen views, `photos_picked`, `way_opened`, `template_opened`, `export_done`, `export_failed`.
 
-Paywall funnel events (branch `fotodrop/paywall-funnel`, 2026-12-21, not shipped yet): `paywall_viewed`, `paywall_plan_selected`, `purchase_started`, `purchase_completed`, `purchase_cancelled`, `purchase_failed`, `restore_tapped`, `restore_done`, `paywall_closed`. Each carries `source` (`onboarding`, `home_button`, `feed_card`, `export_locked`, `remove_watermark`, `settings`) and the plan (`product`, `period`, `price`, `currency`, `trial`). They come from `PaywallConfig.onEvent` in the shared paywall, so every app gets them by setting `onEvent`.
+Paywall funnel events (2026-12-21, sent by OTA to build 7 on the production channel from branch `fotodrop/paywall-funnel` on the owner's ask; not on `main` yet, so merge before the next Fotodrop OTA from `main` or the events drop out): `paywall_viewed`, `paywall_plan_selected`, `purchase_started`, `purchase_completed`, `purchase_cancelled`, `purchase_failed`, `restore_tapped`, `restore_done`, `paywall_closed`. Each carries `source` (`onboarding`, `home_button`, `feed_card`, `export_locked`, `remove_watermark`, `settings`) and the plan (`product`, `period`, `price`, `currency`, `trial`). They come from `PaywallConfig.onEvent` in the shared paywall, so every app gets them by setting `onEvent`.
 
 ## Waiting on
 
