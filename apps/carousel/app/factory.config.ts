@@ -3,7 +3,7 @@
  * scripts/new-app.mjs fills in the slug and name when you create a new app.
  */
 import type { PaywallConfig, PaywallPresentation, PurchaseMode } from "@app-factory/paywall"
-import { captureError, type TelemetryConfig } from "@app-factory/telemetry"
+import { captureError, track, type TelemetryConfig } from "@app-factory/telemetry"
 import type { OtaConfig } from "@app-factory/updates"
 
 import { env } from "./config/env"
@@ -33,6 +33,8 @@ export const factoryConfig = {
     devUnlock: env.devUnlock,
     /** RevenueCat errors go to crash reports; the paywall shows a plain message instead. */
     onError: (error: unknown, where: string) => captureError(error, { area: "paywall", where }),
+    /** Paywall funnel (viewed, plan picked, purchase started/completed/cancelled/failed) to PostHog. */
+    onEvent: (event, props) => track(event, props),
   } satisfies PaywallConfig,
 
   /** Over-the-air updates: see packages/updates/README.md. */

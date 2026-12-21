@@ -6,6 +6,11 @@ import type { CollageStyle } from "@/carousel/collage"
 import type { PhotoSource } from "@/carousel/project"
 
 // App Stack Navigator types
+
+/** Where the paywall was opened from. Sent with every paywall and purchase event. */
+export type PaywallSource =
+  "onboarding" | "home_button" | "feed_card" | "export_locked" | "remove_watermark" | "settings"
+
 export type AppStackParamList = {
   Onboarding: undefined
   Home: undefined
@@ -23,7 +28,8 @@ export type AppStackParamList = {
   Dump: { style?: CollageStyle } | undefined
   Settings: undefined
   SignIn: undefined
-  Paywall: undefined
+  /** source says what opened the paywall, for the funnel in analytics. */
+  Paywall: { source?: PaywallSource } | undefined
   // IGNITE_GENERATOR_ANCHOR_APP_STACK_PARAM_LIST
 }
 

@@ -418,7 +418,7 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
 
   function startExport() {
     if (proLocked) {
-      navigation.navigate("Paywall")
+      navigation.navigate("Paywall", { source: "export_locked" })
       return
     }
     if (Platform.OS === "web" && !screenshotMode) {
@@ -518,7 +518,10 @@ export const EditorScreen: FC<EditorScreenProps> = function EditorScreen({ navig
             onRemoveWatermark={() => {
               setExportState({ step: "idle" })
               // Let the system sheet finish closing before the paywall opens over it.
-              setTimeout(() => navigation.navigate("Paywall"), Platform.OS === "web" ? 0 : 350)
+              setTimeout(
+                () => navigation.navigate("Paywall", { source: "remove_watermark" }),
+                Platform.OS === "web" ? 0 : 350,
+              )
             }}
           />
         </>

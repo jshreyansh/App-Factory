@@ -64,7 +64,10 @@ export const SettingsScreen: FC<SettingsScreenProps> = function SettingsScreen({
               </View>
             </View>
           ) : (
-            <PressableScale onPress={() => navigation.navigate("Paywall")} testID="settings-pro">
+            <PressableScale
+              onPress={() => navigation.navigate("Paywall", { source: "settings" })}
+              testID="settings-pro"
+            >
               <View className="overflow-hidden rounded-[28px]">
                 <BrandGradient angle="diagonal" style={StyleSheet.absoluteFill} />
                 <View className="gap-4 p-6">

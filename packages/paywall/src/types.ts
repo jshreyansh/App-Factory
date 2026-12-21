@@ -13,6 +13,21 @@ export type PurchaseMode = "subscription" | "one_time" | "both"
  */
 export type PaywallPresentation = "revenuecat" | "custom"
 
+/** Funnel events the built-in paywall reports through `PaywallConfig.onEvent`. */
+export type PaywallEventName =
+  | "paywall_viewed"
+  | "paywall_plan_selected"
+  | "purchase_started"
+  | "purchase_completed"
+  | "purchase_cancelled"
+  | "purchase_failed"
+  | "restore_tapped"
+  | "restore_done"
+  | "paywall_closed"
+
+/** Plain values only, so they can go straight to analytics. */
+export type PaywallEventProps = Record<string, string | number | boolean | null | undefined>
+
 export interface PaywallConfig {
   /** RevenueCat public SDK keys (Project settings > API keys). Safe to ship in the app. */
   apiKeys: { ios?: string; android?: string }
@@ -34,4 +49,10 @@ export interface PaywallConfig {
    * Send it to crash reports here. People never see these raw messages.
    */
   onError?: (error: unknown, where: string) => void
+  /**
+   * Called for each step of the paywall funnel (viewed, plan picked, purchase started,
+   * completed, cancelled or failed, restore, closed), with the plan and where the paywall
+   * opened from. Send it to analytics here.
+   */
+  onEvent?: (event: PaywallEventName, props: PaywallEventProps) => void
 }

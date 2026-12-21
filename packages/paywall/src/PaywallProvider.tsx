@@ -18,7 +18,7 @@ import Purchases, {
 import RevenueCatUI, { PAYWALL_RESULT } from "react-native-purchases-ui"
 
 import { filterPackagesForMode } from "./packages"
-import type { PaywallConfig } from "./types"
+import type { PaywallConfig, PaywallEventName, PaywallEventProps } from "./types"
 
 export type PurchaseResult = "purchased" | "cancelled" | "error"
 
@@ -48,6 +48,8 @@ export interface PaywallContextValue {
   /** Call on sign-out so the next user starts as a fresh anonymous customer. */
   reset: () => Promise<void>
   refresh: () => Promise<void>
+  /** Sends one funnel event to `config.onEvent`. Never throws. */
+  trackEvent: (event: PaywallEventName, props?: PaywallEventProps) => void
 }
 
 const PaywallContext = createContext<PaywallContextValue | null>(null)
@@ -75,6 +77,16 @@ export function PaywallProvider({
   const configuredRef = useRef(false)
   const onErrorRef = useRef(config.onError)
   onErrorRef.current = config.onError
+  const onEventRef = useRef(config.onEvent)
+  onEventRef.current = config.onEvent
+
+  const trackEvent = useCallback((event: PaywallEventName, props: PaywallEventProps = {}) => {
+    try {
+      onEventRef.current?.(event, props)
+    } catch {
+      // Analytics must never break purchases.
+    }
+  }, [])
 
   const report = useCallback((e: unknown, where: string) => {
     setError(message(e))
@@ -256,6 +268,7 @@ export function PaywallProvider({
       identify,
       reset,
       refresh,
+      trackEvent,
     }),
     [
       config,
@@ -273,6 +286,7 @@ export function PaywallProvider({
       identify,
       reset,
       refresh,
+      trackEvent,
     ],
   )
 

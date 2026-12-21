@@ -21,6 +21,7 @@ usePurchasesUser(user?.id)                         // follow the signed-in user 
 - `offeringId`: a specific offering; empty uses the offering marked current.
 - `presentation`: `"custom"` for `<Paywall />`, `"revenuecat"` for the dashboard-designed paywall (`presentPaywall` / `presentPaywallIfNeeded`). `mode` filters only the custom screen; for the RevenueCat paywall, put the products you want in the offering.
 - `devUnlock`: development builds act as if the user paid.
+- `onEvent`: called for each funnel step (`paywall_viewed`, `paywall_plan_selected`, `purchase_started`, `purchase_completed`, `purchase_cancelled`, `purchase_failed`, `restore_tapped`, `restore_done`, `paywall_closed`) with the plan and `<Paywall source>`. Wire it to `track` from `@app-factory/telemetry`.
 
 ## RevenueCat setup per app
 

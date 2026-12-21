@@ -64,7 +64,7 @@ export const HomeScreen: FC<HomeScreenProps> = function HomeScreen({ navigation 
             <PressableScale
               testID="go-pro"
               accessibilityLabel="Go Pro"
-              onPress={() => navigation.navigate("Paywall")}
+              onPress={() => navigation.navigate("Paywall", { source: "home_button" })}
               className="overflow-hidden rounded-full"
             >
               <BrandGradient angle="horizontal">
@@ -131,7 +131,7 @@ export const HomeScreen: FC<HomeScreenProps> = function HomeScreen({ navigation 
             onPress={() => open(template)}
           />
           {!isActive && filter === "all" && i === 1 ? (
-            <ProNudge onPress={() => navigation.navigate("Paywall")} />
+            <ProNudge onPress={() => navigation.navigate("Paywall", { source: "feed_card" })} />
           ) : null}
         </Animated.View>
       ))}

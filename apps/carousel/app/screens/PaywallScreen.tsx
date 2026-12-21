@@ -14,7 +14,7 @@ import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 interface PaywallScreenProps extends AppStackScreenProps<"Paywall"> {}
 
 /** Fotodrop Pro, sold through the shared paywall in subscription mode. */
-export const PaywallScreen: FC<PaywallScreenProps> = function PaywallScreen({ navigation }) {
+export const PaywallScreen: FC<PaywallScreenProps> = function PaywallScreen({ navigation, route }) {
   const template = getTemplate("film")
   const project = useMemo(() => newProject(template, samplePhotos), [template])
   const { width } = useWindowDimensions()
@@ -38,6 +38,7 @@ export const PaywallScreen: FC<PaywallScreenProps> = function PaywallScreen({ na
       previewPackages={screenshotMode ? samplePlans() : undefined}
       termsUrl={factoryConfig.links.terms}
       privacyUrl={factoryConfig.links.privacy}
+      source={route.params?.source}
       onClose={close}
       onUnlocked={close}
     />

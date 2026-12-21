@@ -45,7 +45,9 @@ export const OnboardingScreen: FC<OnboardingScreenProps> = function OnboardingSc
     haptics.success()
     navigation.reset({
       index: isActive ? 0 : 1,
-      routes: isActive ? [{ name: "Home" }] : [{ name: "Home" }, { name: "Paywall" }],
+      routes: isActive
+        ? [{ name: "Home" }]
+        : [{ name: "Home" }, { name: "Paywall", params: { source: "onboarding" } }],
     })
   }
 

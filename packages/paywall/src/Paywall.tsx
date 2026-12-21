@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { ActivityIndicator, Alert, Linking, Pressable, View } from "react-native"
 import Animated from "react-native-reanimated"
 import type { PurchasesPackage } from "react-native-purchases"
@@ -42,6 +42,23 @@ export interface PaywallProps {
   onClose?: () => void
   /** Called after a purchase or restore that unlocked the entitlement. */
   onUnlocked?: () => void
+  /**
+   * Where the paywall was opened from, such as "onboarding" or "export_locked". Sent with
+   * every funnel event so you can see which moment sells.
+   */
+  source?: string
+}
+
+/** The plan facts sent with funnel events: product, period, price and whether it has a trial. */
+function planProps(pkg: PurchasesPackage | null | undefined) {
+  if (!pkg) return {}
+  return {
+    product: pkg.product.identifier,
+    period: pkg.packageType,
+    price: pkg.product.price,
+    currency: pkg.product.currencyCode,
+    trial: freeTrialLabel(pkg) !== null,
+  }
 }
 
 /**
@@ -60,9 +77,19 @@ export function Paywall({
   previewPackages,
   onClose,
   onUnlocked,
+  source = "unknown",
 }: PaywallProps) {
-  const { ready, configured, packages, purchase, restore, hasEntitlement, refresh, refreshing } =
-    usePaywall()
+  const {
+    ready,
+    configured,
+    packages,
+    purchase,
+    restore,
+    hasEntitlement,
+    refresh,
+    refreshing,
+    trackEvent,
+  } = usePaywall()
   const isPreview = packages.length === 0 && !!previewPackages?.length
   const shown = isPreview ? (previewPackages ?? []) : packages
   const ordered = orderFeaturedFirst(shown)
@@ -70,6 +97,25 @@ export function Paywall({
   const [busy, setBusy] = useState(false)
   const chosen = ordered.find((p) => p.identifier === selectedId) ?? featuredPackage(ordered)
   const trial = chosen ? freeTrialLabel(chosen) : null
+
+  // One view per opening, sent once plans have loaded so it says which plans were on offer.
+  const viewed = useRef(false)
+  useEffect(() => {
+    if (viewed.current || !ready || isPreview) return
+    viewed.current = true
+    trackEvent("paywall_viewed", {
+      source,
+      plans: ordered.map((p) => p.product.identifier).join(","),
+      plan_count: ordered.length,
+      loaded: ordered.length > 0,
+      ...planProps(chosen),
+    })
+  }, [ready, isPreview, ordered, chosen, source, trackEvent])
+
+  function close() {
+    trackEvent("paywall_closed", { source, ...planProps(chosen) })
+    onClose?.()
+  }
 
   async function onBuy() {
     if (!chosen) return
@@ -79,22 +125,30 @@ export function Paywall({
     }
     haptics.press()
     setBusy(true)
+    trackEvent("purchase_started", { source, ...planProps(chosen) })
     const result = await purchase(chosen)
     setBusy(false)
-    if (result === "purchased" && hasEntitlement()) {
-      haptics.success()
-      onUnlocked?.()
+    if (result === "purchased") {
+      trackEvent("purchase_completed", { source, ...planProps(chosen) })
+      if (hasEntitlement()) {
+        haptics.success()
+        onUnlocked?.()
+      }
     }
+    if (result === "cancelled") trackEvent("purchase_cancelled", { source, ...planProps(chosen) })
     if (result === "error") {
+      trackEvent("purchase_failed", { source, ...planProps(chosen) })
       haptics.error()
       Alert.alert("Purchase failed", "Please try again in a moment.")
     }
   }
 
   async function onRestore() {
+    trackEvent("restore_tapped", { source })
     setBusy(true)
     const unlocked = await restore()
     setBusy(false)
+    trackEvent("restore_done", { source, unlocked })
     if (unlocked) onUnlocked?.()
     else Alert.alert("Nothing to restore", "We couldn't find an earlier purchase on this account.")
   }
@@ -126,7 +180,7 @@ export function Paywall({
               icon="close"
               variant="glass"
               size="sm"
-              onPress={onClose}
+              onPress={close}
               accessibilityLabel="Close"
               testID="paywall-close"
             />
@@ -212,6 +266,11 @@ export function Paywall({
               onPress={() => {
                 haptics.select()
                 setSelectedId(pkg.identifier)
+                if (pkg.identifier !== chosen?.identifier)
+                  trackEvent("paywall_plan_selected", {
+                    source,
+                    ...planProps(pkg),
+                  })
               }}
             />
           ))}
