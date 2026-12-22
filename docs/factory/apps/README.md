@@ -16,6 +16,9 @@ Latest build (number, EAS id, runtime), latest update, what's on TestFlight or t
 ## Waiting on
 Each open item, and who it waits on (owner or agent).
 
+## Funnel (principles.md, rules 29 and 30)
+Launch date, main channel, the 7-day keep and drop numbers set before launch, then one rough number each for find, aha, come back, share and pay, and the day-7 call.
+
 ## History
 Dated one-liners of builds, renames and big changes.
 ```

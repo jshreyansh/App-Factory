@@ -23,16 +23,18 @@ Next candidates after week 3: a Kundli (astrology) report app, and a "learn any 
 
 ## How a week goes
 
-1. Pick the app and write `apps/<slug>/SPEC.md`: who it's for, the core flow, what is free and what is paid, the price.
+1. Pick the app and write `apps/<slug>/SPEC.md`: who it's for, the core flow, the aha moment, where its users already talk, what is free and what is paid, the price, and the main launch channel ([principles.md](principles.md)).
 2. Create it from the template and set up its accounts ([new-app-playbook.md](new-app-playbook.md)).
 3. Build the screens. Test on web and in the iOS bundle check here, then one TestFlight build for the owner to try on his phone.
 4. Fix what he finds, by over-the-air update where the change is JavaScript only.
 5. Listing, privacy policy, App Review, launch posts.
-6. Write down what you learned (see "Keep this updated" in [AGENTS.md](../../AGENTS.md)).
+6. Run the launch as a 7-day test with numbers set in advance, then call keep, fix or drop ([principles.md](principles.md), section 5).
+7. Write down what you learned (see "Keep this updated" in [AGENTS.md](../../AGENTS.md)).
 
 ## Pages
 
 - [decisions.md](decisions.md): the stack and services, and why.
+- [principles.md](principles.md): growth principles for picking, building, pricing, listing and launching.
 - [new-app-playbook.md](new-app-playbook.md): template to App Store, step by step.
 - [accounts-and-keys.md](accounts-and-keys.md): accounts, ids, env vars and where each value lives.
 - [shipping.md](shipping.md): checks, builds, TestFlight, updates, listing.

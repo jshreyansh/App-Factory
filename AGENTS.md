@@ -6,11 +6,12 @@ This repo is an **app factory**: one monorepo that ships a new iOS app every wee
 
 1. [docs/factory/README.md](docs/factory/README.md): the goals, and how the factory is meant to work.
 2. [docs/factory/decisions.md](docs/factory/decisions.md): what we chose and why. Don't reopen these without a reason.
-3. [docs/factory/new-app-playbook.md](docs/factory/new-app-playbook.md): the step-by-step path from the template to the App Store. Follow it for every new app.
-4. [docs/factory/accounts-and-keys.md](docs/factory/accounts-and-keys.md): every account, id and env var, and where each value lives.
-5. [docs/factory/shipping.md](docs/factory/shipping.md): checks, cloud builds, TestFlight and over-the-air updates through commit tags.
-6. [docs/factory/gotchas.md](docs/factory/gotchas.md): what broke on app 1 and the fix. Read it before your first build.
-7. [docs/factory/apps/](docs/factory/apps/): one status file per app. Fotodrop (app 1) is the worked example.
+3. [docs/factory/principles.md](docs/factory/principles.md): growth principles for picking, building, pricing, listing and launching an app. Read before you write an app's `SPEC.md`, and again before launch.
+4. [docs/factory/new-app-playbook.md](docs/factory/new-app-playbook.md): the step-by-step path from the template to the App Store. Follow it for every new app.
+5. [docs/factory/accounts-and-keys.md](docs/factory/accounts-and-keys.md): every account, id and env var, and where each value lives.
+6. [docs/factory/shipping.md](docs/factory/shipping.md): checks, cloud builds, TestFlight and over-the-air updates through commit tags.
+7. [docs/factory/gotchas.md](docs/factory/gotchas.md): what broke on app 1 and the fix. Read it before your first build.
+8. [docs/factory/apps/](docs/factory/apps/): one status file per app. Fotodrop (app 1) is the worked example.
 
 Package details live next to the code: `packages/*/README.md`, `packages/ui/NATIVE.md`, `backend/README.md`, and each app's `SPEC.md`.
 
@@ -35,6 +36,7 @@ These docs are the factory's memory. Every agent that ships or learns something 
 - A new gotcha and its fix goes in `gotchas.md`.
 - A changed or new decision goes in `decisions.md`, with the date and the reason.
 - A step that was missing or wrong in the playbook gets fixed in `new-app-playbook.md`.
+- A growth lesson that held up (or failed) on a launch goes in `principles.md`, with the app and the numbers.
 - Each app keeps `docs/factory/apps/<slug>.md` current: ids, what is live, what is blocked and on whom.
 - Date your lines (YYYY-MM-DD). Delete what is no longer true instead of piling on.
 
