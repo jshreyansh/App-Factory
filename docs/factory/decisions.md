@@ -39,3 +39,7 @@ template is a layout in app code. Why: the first renderer hard-coded each templa
 Swift, so every look change needed a new build. Now adding, changing or removing a template ships
 as a live update, and the preview draws the same spec as the export. See
 [packages/motion-cards/README.md](../../packages/motion-cards/README.md).
+
+## Growth principles (2026-12-22)
+
+Every app follows [principles.md](principles.md), drawn from Matt Neves's (@agenticmatt) app growth guides. Why: the factory had a build playbook but no shared rules for picking, sharing, screenshots and launch, so each agent guessed. Changes it brings: an `aha_` event per app, one main launch channel per app instead of four equal ones, and a 7-day keep, fix or drop call after each launch. The first paying user stays the weekly win.

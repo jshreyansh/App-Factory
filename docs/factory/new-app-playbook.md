@@ -6,7 +6,7 @@ Values and where they live are in [accounts-and-keys.md](accounts-and-keys.md). 
 
 ## 0. Before code
 
-1. **Agent:** write `apps/<slug>/SPEC.md`: who it's for, the core flow, free vs paid, price, product ids. Fotodrop's SPEC is the model.
+1. **Agent:** read [principles.md](principles.md), then write `apps/<slug>/SPEC.md`: who it's for, the core flow, the aha moment, two or three places its users already talk (with a quote), free vs paid, price, product ids, the shareable result and the main launch channel. Fotodrop's SPEC is the model.
 2. **Agent:** check the name on the App Store (search it in the store, India and US). "Fotodump" and "Seamly" were both taken. Keep the home-screen name short and put the descriptive part after a colon in the App Store name (30 characters at most), for example "Fotodrop: Collage & Carousel".
 3. **Owner:** confirms the name and the price.
 
@@ -33,7 +33,7 @@ pnpm install
 - `app/app.tsx`: `initTelemetry(factoryConfig.telemetry)` at module level and `useTelemetryUser(user?.id)` inside the app.
 - `app/navigators/navigationUtilities.ts`: `trackScreen` on route change.
 - `app/screens/ErrorScreen/ErrorBoundary.tsx`: `captureError` in `componentDidCatch`.
-- Your own `track("...")` calls for the events that matter (Fotodrop: `photos_picked`, `template_opened`, `export_done`, `export_failed`).
+- Your own `track("...")` calls for the events that matter (Fotodrop: `photos_picked`, `template_opened`, `export_done`, `export_failed`), and one `aha_<what>` event for the aha moment named in SPEC.md (principles.md, rule 3).
 
 Telemetry has native code, so it must be in the app before the first TestFlight build.
 
@@ -41,6 +41,7 @@ Telemetry has native code, so it must be in the app before the first TestFlight 
 
 - Screens in `apps/<slug>/app/screens`. Use `@app-factory/ui` parts and the app's own theme in `theme.css`; read `packages/ui/NATIVE.md`.
 - Paywall: `useEntitlement()` to check, `usePaywall()` to show it. Let people try the paid thing and ask at the moment of value (export, save, the result).
+- Share: make the result worth posting and put the share ask right after the aha moment, next to the paywall moment (principles.md, rules 6 to 8). Ask for a rating after the aha moment, never on first launch.
 - Sign-in: `useAuth()`. Keep `auth.required: false` unless the app needs an account.
 - Sample content: our own art or photos the owner has the rights to. Note the source of each in `assets/samples/SOURCES.md`.
 - Run the checks in [shipping.md](shipping.md) and take web screenshots of every screen for the owner before the first build.
@@ -106,7 +107,7 @@ Full details: [backend/README.md](../../backend/README.md).
 ## 10. Listing (agent drafts, owner approves)
 
 1. **Agent:** draft `apps/<slug>/store.config.json` (Fotodrop's is the model): title, subtitle, categories, age rating answers, keywords (100 characters, comma-separated, no words already in the title), promo text, description (with Apple's subscription terms and the standard EULA link for subscription apps), copyright, **privacyPolicyUrl** and support URL.
-2. **Owner:** says yes to the draft. **Agent:** push it with `[eas metadata app=<slug> profile=production]`. It fills the listing; it never submits for review. Set `apple.version` to the App Store Connect version name (usually "1.0") or the version info and age rating fail (see gotchas). Screenshots don't go through Expo: the agent makes the 6.9 inch set and the owner uploads it.
+2. **Owner:** says yes to the draft. **Agent:** push it with `[eas metadata app=<slug> profile=production]`. It fills the listing; it never submits for review. Set `apple.version` to the App Store Connect version name (usually "1.0") or the version info and age rating fail (see gotchas). Screenshots don't go through Expo: the agent makes the 6.9 inch set and the owner uploads it. Follow principles.md section 4: frame 1 sells the main reason, one benefit per frame, headlines of six words or fewer, no price or "free", real captures only, and a search-size preview of frames 1 to 3 for the owner.
 3. The push is refused without a privacy policy URL. Each app's privacy policy and support page live in `site/<slug>/privacy/index.html` and `site/<slug>/support/index.html`, published by `.github/workflows/pages.yml` to `https://jshreyansh.github.io/App-Factory/<slug>/privacy/` and `/support/` when they reach `main`. Copy Fotodrop's two pages and rewrite them from what the new app really collects: check `packages/telemetry`, the paywall, sign-in, and any network call or upload in the app. Never claim something the code doesn't do (for example "photos stay on your device" only if no photo is uploaded). Add the app to `site/index.html`.
 4. Put both URLs in `store.config.json` (`privacyPolicyUrl`, `supportUrl`) and the privacy URL in `app/factory.config.ts` `links.privacy`, which the paywall and Settings open. The contact email on the pages is the owner's choice (2026-12-17: jshreyansh34@gmail.com).
 
@@ -119,6 +120,7 @@ Full details: [backend/README.md](../../backend/README.md).
 
 ## 12. After launch
 
-- Launch posts on Instagram, YouTube, X and LinkedIn through the owner's Feynest pipeline.
-- Watch RevenueCat for the first paying user (the weekly win), Sentry for crashes, PostHog for the funnel.
+- Before posting, write the 7-day keep, fix or drop numbers in `docs/factory/apps/<slug>.md` (principles.md, rule 29).
+- Launch posts through the owner's Feynest pipeline: cross-post to Instagram, YouTube, X and LinkedIn, but put the daily effort into the one main channel from SPEC.md. Agents draft community posts and messages; the owner sends them.
+- Watch RevenueCat for the first paying user (the weekly win), Sentry for crashes, PostHog for the funnel. Fill in the five funnel numbers (find, aha, come back, share, pay) in the app's status file and fix the biggest drop first.
 - Update `docs/factory/apps/<slug>.md` and add what you learned to [gotchas.md](gotchas.md) and this playbook.
