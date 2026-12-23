@@ -3,7 +3,7 @@
   "name": "MirrorStep",
   "slug": "dancemirror",
   "scheme": "dancemirror",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "orientation": "default",
   "userInterfaceStyle": "automatic",
   "icon": "./assets/images/app-icon-all.png",

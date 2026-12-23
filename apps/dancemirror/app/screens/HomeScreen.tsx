@@ -269,15 +269,27 @@ export const HomeScreen: FC<Props> = function HomeScreen({ navigation }) {
               <Image source={APP_ICON} style={styles.logo} />
               <Text style={styles.brand}>{factoryConfig.displayName}</Text>
             </View>
-            <PressableScale
-              onPress={() => navigation.navigate("Settings")}
-              accessibilityLabel="Settings"
-              testID="home-settings"
-            >
-              <View style={styles.iconBtn}>
-                <Icon name="settings" size={20} color="#fff" />
-              </View>
-            </PressableScale>
+            <View style={styles.headerActions}>
+              <PressableScale
+                onPress={() => navigation.navigate("CoachLab")}
+                accessibilityLabel="Coach lab"
+                testID="home-coach-lab"
+              >
+                <View style={styles.labBtn}>
+                  <Icon name="skeleton" size={18} color="#fff" />
+                  <Text style={styles.labText}>Coach lab</Text>
+                </View>
+              </PressableScale>
+              <PressableScale
+                onPress={() => navigation.navigate("Settings")}
+                accessibilityLabel="Settings"
+                testID="home-settings"
+              >
+                <View style={styles.iconBtn}>
+                  <Icon name="settings" size={20} color="#fff" />
+                </View>
+              </PressableScale>
+            </View>
           </View>
         }
       >
@@ -571,6 +583,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 20,
   },
+  headerActions: { alignItems: "center", flexDirection: "row", gap: 8 },
   hero: {
     backgroundColor: "#141416",
     borderRadius: 26,
@@ -631,6 +644,16 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
     textTransform: "uppercase",
   },
+  labBtn: {
+    alignItems: "center",
+    backgroundColor: "#1c1c1f",
+    borderRadius: 20,
+    flexDirection: "row",
+    gap: 6,
+    height: 40,
+    paddingHorizontal: 14,
+  },
+  labText: { color: "#fff", fontSize: 14, fontWeight: "600" },
   loading: {
     ...StyleSheet.absoluteFillObject,
     alignItems: "center",

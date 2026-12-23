@@ -21,6 +21,8 @@ export type AppStackParamList = {
   Review: { sessionId: string; takeId?: string }
   Share: { sessionId: string; takeId?: string }
   Settings: undefined
+  /** Lab build only: Apple 3D body pose with a live 3D figure. */
+  CoachLab: undefined
 }
 
 export type AppStackScreenProps<T extends keyof AppStackParamList> = NativeStackScreenProps<

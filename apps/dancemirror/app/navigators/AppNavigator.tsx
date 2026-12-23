@@ -6,6 +6,7 @@ import { useAuth } from "@app-factory/auth"
 import { NavigationContainer } from "@react-navigation/native"
 import { createNativeStackNavigator } from "@react-navigation/native-stack"
 
+import { CoachLabScreen } from "@/coachlab/CoachLabScreen"
 import Config from "@/config"
 import { PracticeScreen } from "@/dance/PracticeScreen"
 import { ReviewScreen } from "@/dance/ReviewScreen"
@@ -88,6 +89,11 @@ const AppStack = () => {
         options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }}
       />
       <Stack.Screen name="Settings" component={SettingsScreen} />
+      <Stack.Screen
+        name="CoachLab"
+        component={CoachLabScreen}
+        options={{ presentation: "fullScreenModal", gestureEnabled: false }}
+      />
       {/** 🔥 Your screens go here */}
       {/* IGNITE_GENERATOR_ANCHOR_APP_STACK_SCREENS */}
     </Stack.Navigator>
