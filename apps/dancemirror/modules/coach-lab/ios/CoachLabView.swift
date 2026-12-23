@@ -17,10 +17,12 @@ final class CoachLabView: ExpoView {
   private let cameraBox = UIView()
   private let previewLayer: AVCaptureVideoPreviewLayer
   private let overlay = CAShapeLayer()
-  private let arView: ARView
-  private let figure = CoachFigure()
-  private let camera = PerspectiveCamera()
-  private let cameraAnchor = AnchorEntity(world: SIMD3<Float>(0, 0, 0))
+  // The 3D view is made a moment after the screen opens, not in init: RealityKit's first
+  // start-up runs on the main thread and froze the screen on build 12 (Sentry app hang).
+  private var arView: ARView?
+  private var figure: CoachFigure?
+  private var camera: PerspectiveCamera?
+  private var sceneScheduled = false
 
   private var swapped = false
   private var frozen = false
@@ -40,7 +42,6 @@ final class CoachLabView: ExpoView {
     let pipeline = CoachLabPipeline()
     self.pipeline = pipeline
     previewLayer = AVCaptureVideoPreviewLayer(session: pipeline.session)
-    arView = ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
     super.init(appContext: appContext)
     clipsToBounds = true
     backgroundColor = .black
@@ -55,24 +56,50 @@ final class CoachLabView: ExpoView {
     overlay.strokeColor = UIColor(red: 0.42, green: 0.95, blue: 0.75, alpha: 0.95).cgColor
     cameraBox.layer.addSublayer(overlay)
 
+    addSubview(cameraBox)
+
+    let tapCamera = UITapGestureRecognizer(target: self, action: #selector(onTapCamera))
+    cameraBox.addGestureRecognizer(tapCamera)
+
+    pipeline.onReady = { [weak self] in
+      DispatchQueue.main.async { self?.onCameraReady([:]) }
+    }
+    pipeline.onError = { [weak self] message in
+      DispatchQueue.main.async { self?.onCameraError(["message": message]) }
+    }
+    pipeline.onResult = { [weak self] result, done in
+      DispatchQueue.main.async {
+        self?.apply(result)
+        done()
+      }
+    }
+  }
+
+  deinit {
+    pipeline.stop()
+  }
+
+  /// Builds the 3D view, its lights and the figure. Called once, after the screen is up.
+  private func makeScene() {
+    guard arView == nil else { return }
+    let arView = ARView(frame: bounds, cameraMode: .nonAR, automaticallyConfigureSession: false)
     arView.environment.background = .color(UIColor(red: 0.06, green: 0.07, blue: 0.09, alpha: 1))
     arView.renderOptions.insert(.disableMotionBlur)
+    let anchor = AnchorEntity(world: SIMD3<Float>(0, 0, 0))
     let light = DirectionalLight()
     light.light.intensity = 2600
     light.look(at: SIMD3<Float>(0, 0, 0), from: SIMD3<Float>(1.5, 3, 2.5), relativeTo: nil)
     let fill = DirectionalLight()
     fill.light.intensity = 900
     fill.look(at: SIMD3<Float>(0, 0, 0), from: SIMD3<Float>(-2, 1, -2), relativeTo: nil)
-    cameraAnchor.addChild(figure.root)
-    cameraAnchor.addChild(light)
-    cameraAnchor.addChild(fill)
+    let figure = CoachFigure()
+    let camera = PerspectiveCamera()
     camera.camera.fieldOfViewInDegrees = 45
-    cameraAnchor.addChild(camera)
-    arView.scene.addAnchor(cameraAnchor)
-    placeCamera()
-
-    addSubview(arView)
-    addSubview(cameraBox)
+    anchor.addChild(figure.root)
+    anchor.addChild(light)
+    anchor.addChild(fill)
+    anchor.addChild(camera)
+    arView.scene.addAnchor(anchor)
 
     let pan = UIPanGestureRecognizer(target: self, action: #selector(onPan(_:)))
     arView.addGestureRecognizer(pan)
@@ -84,22 +111,13 @@ final class CoachLabView: ExpoView {
     let tapFigure = UITapGestureRecognizer(target: self, action: #selector(onTapFigure))
     tapFigure.require(toFail: reset)
     arView.addGestureRecognizer(tapFigure)
-    let tapCamera = UITapGestureRecognizer(target: self, action: #selector(onTapCamera))
-    cameraBox.addGestureRecognizer(tapCamera)
 
-    pipeline.onReady = { [weak self] in
-      DispatchQueue.main.async { self?.onCameraReady([:]) }
-    }
-    pipeline.onError = { [weak self] message in
-      DispatchQueue.main.async { self?.onCameraError(["message": message]) }
-    }
-    pipeline.onResult = { [weak self] result in
-      DispatchQueue.main.async { self?.apply(result) }
-    }
-  }
-
-  deinit {
-    pipeline.stop()
+    self.arView = arView
+    self.figure = figure
+    self.camera = camera
+    insertSubview(arView, belowSubview: cameraBox)
+    placeCamera()
+    setNeedsLayout()
   }
 
   // MARK: Props
@@ -148,16 +166,23 @@ final class CoachLabView: ExpoView {
     super.layoutSubviews()
     let pipWidth = min(150, bounds.width * 0.34)
     let pip = CGRect(x: bounds.width - pipWidth - 12, y: pipTop, width: pipWidth, height: pipWidth * 16 / 9)
-    let big = swapped ? cameraBox : arView
-    let small = swapped ? arView : cameraBox
-    big.frame = bounds
-    small.frame = pip
-    big.layer.cornerRadius = 0
-    small.layer.cornerRadius = 18
-    small.layer.borderWidth = 1
-    small.layer.borderColor = UIColor(white: 1, alpha: 0.25).cgColor
-    big.layer.borderWidth = 0
-    bringSubviewToFront(small)
+    if let arView {
+      let big: UIView = swapped ? cameraBox : arView
+      let small: UIView = swapped ? arView : cameraBox
+      big.frame = bounds
+      small.frame = pip
+      big.layer.cornerRadius = 0
+      big.layer.borderWidth = 0
+      small.layer.cornerRadius = 18
+      small.layer.borderWidth = 1
+      small.layer.borderColor = UIColor(white: 1, alpha: 0.25).cgColor
+      bringSubviewToFront(small)
+    } else {
+      // Until the 3D view is ready, the camera fills the screen.
+      cameraBox.frame = bounds
+      cameraBox.layer.cornerRadius = 0
+      cameraBox.layer.borderWidth = 0
+    }
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     previewLayer.frame = cameraBox.bounds
@@ -172,6 +197,16 @@ final class CoachLabView: ExpoView {
     super.didMoveToWindow()
     if window != nil {
       pipeline.start()
+      if arView == nil, !sceneScheduled {
+        sceneScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+          guard let self, self.window != nil else {
+            self?.sceneScheduled = false
+            return
+          }
+          self.makeScene()
+        }
+      }
     } else {
       pipeline.stop()
     }
@@ -180,8 +215,8 @@ final class CoachLabView: ExpoView {
   // MARK: Gestures
 
   @objc private func onPan(_ g: UIPanGestureRecognizer) {
-    let t = g.translation(in: arView)
-    g.setTranslation(.zero, in: arView)
+    let t = g.translation(in: g.view)
+    g.setTranslation(.zero, in: g.view)
     yaw -= Float(t.x) * 0.008
     pitch = max(-1.35, min(1.35, pitch + Float(t.y) * 0.006))
     placeCamera()
@@ -208,6 +243,7 @@ final class CoachLabView: ExpoView {
   /// Puts the 3D camera on a sphere around the hips: the phone's own direction, turned by yaw
   /// and pitch, `distance` metres away.
   private func placeCamera() {
+    guard let camera else { return }
     let up = SIMD3<Float>(0, 1, 0)
     var flat = SIMD3<Float>(baseDir.x, 0, baseDir.z)
     if simd_length(flat) < 0.01 { flat = SIMD3<Float>(0, 0, 1) }
@@ -231,7 +267,7 @@ final class CoachLabView: ExpoView {
           placeCamera()
         }
       }
-      if !frozen { figure.update(result.joints, smoothing: smoothing) }
+      if !frozen { figure?.update(result.joints, smoothing: smoothing) }
     }
     drawOverlay(result)
 
@@ -402,7 +438,8 @@ final class CoachLabPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDele
 
   var onReady: (() -> Void)?
   var onError: ((String) -> Void)?
-  var onResult: ((CoachLabResult) -> Void)?
+  /// Called on the Vision queue. Call `done` once the pose is drawn, so the next frame can go.
+  var onResult: ((CoachLabResult, @escaping () -> Void) -> Void)?
 
   private let output = AVCaptureVideoDataOutput()
   private let sessionQueue = DispatchQueue(label: "coachlab.camera.session")
@@ -512,8 +549,14 @@ final class CoachLabPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDele
       }
       result.time = time
       result.imageSize = CGSize(width: CVPixelBufferGetWidth(pixels), height: CVPixelBufferGetHeight(pixels))
-      self.videoQueue.async { self.visionBusy = false }
-      self.onResult?(result)
+      // Only take the next frame once this pose has been drawn, so poses never pile up on
+      // the main thread.
+      let release = { self.videoQueue.async { self.visionBusy = false } }
+      if let onResult = self.onResult {
+        onResult(result, release)
+      } else {
+        release()
+      }
     }
   }
 }
