@@ -1,6 +1,6 @@
 # AI Native: spec (v2, play it, don't read it)
 
-Name **AI Native** (his pick Dec 24), tagline "Become AI native". Suggested App Store name "AI Native: Learn AI" with subtitle "Become AI native, by playing"; only App Store Connect confirms the name is free (slug `learnai`, bundle
+Name **AI Native** (his pick Dec 24), tagline "Become AI native". App Store name "AI Native: Learn AI easily" and subtitle "Become AI native, by playing" (his picks Dec 24); only App Store Connect confirms the name is free (slug `learnai`, bundle
 `com.feynest.appfactory.learnai`). The factory's first game, picked by the owner on 2026-12-24.
 This replaces the v1 quiz draft after the owner's review: too much text, too quiz-like.
 
@@ -47,4 +47,4 @@ About 12 toys get reused across worlds (bars, dial, chopper, sorter, and so on).
 
 ## Open (owner)
 
-App Store name, prices and what is free, a paid AI judge for free-text answers, worlds 2 to 6.
+Prices and what is free, a paid AI judge for free-text answers, worlds 2 to 6.

@@ -10,7 +10,7 @@ for it. Spec: [apps/learnai/SPEC.md](../../../apps/learnai/SPEC.md). Design reco
 | | |
 | --- | --- |
 | Home-screen name | AI Native (owner's pick, Dec 24) |
-| App Store name | Suggested "AI Native: Learn AI", subtitle "Become AI native, by playing". A search found no app named exactly AI Native, but several use the phrase; App Store Connect confirms when the record is made |
+| App Store name | "AI Native: Learn AI easily", subtitle "Become AI native, by playing" (owner's picks, Dec 24). Listing as code in `store.config.json`, not pushed yet. A search found no app named exactly AI Native, but several use the phrase; App Store Connect confirms when the record is made |
 | Bundle id | `com.feynest.appfactory.learnai` |
 | App Store Connect Apple ID | Not created yet. Goes in `eas.json` > `submit.production.ios.ascAppId` before the first TestFlight build, since it changes the fingerprint |
 | Expo project | `@jshreyansh34/learnai`, id `35154aa6-b98b-4539-8934-7a2a55ac4c9c`; update URL `https://u.expo.dev/35154aa6-b98b-4539-8934-7a2a55ac4c9c` (created by CI 2026-12-24) |
@@ -35,7 +35,7 @@ for it. Spec: [apps/learnai/SPEC.md](../../../apps/learnai/SPEC.md). Design reco
 1. Run `eas credentials --platform ios` in `apps/learnai` (the Expo project exists now): reuse the distribution certificate, make a new provisioning profile, assign the App Store Connect API key to this app.
 2. Create the App Store Connect app (name, SKU `learnai-001`) and send its Apple ID for `eas.json`.
 
-**Later:** App Store name, prices and products, Supabase Apple client id and redirect, levels 4, 5 and the Glitch boss (OTA), worlds 2 to 6.
+**Later:** prices and products, Supabase Apple client id and redirect, levels 4, 5 and the Glitch boss (OTA), worlds 2 to 6.
 
 ## History
 
