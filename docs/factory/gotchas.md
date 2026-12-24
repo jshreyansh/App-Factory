@@ -67,6 +67,10 @@ What went wrong while shipping Fotodrop (app 1), and what to do instead. Add you
 - **Users expected Instagram-style editing**: a full-screen text editor, an x on the selected item, press-and-hold for options, a half-height tools tray, and a spinner whenever photos load. Build these from the start; the parts are in `packages/ui` (`DockSheet`, `BusyOverlay`) and `apps/carousel/app/screens/editor/`.
 - **Negative sizes crash SVG on some platforms.** Return nothing when a computed width is 0 or less.
 
+- 2026-12-24 (learnai): a game draws its own look, so `app/game/` and the game screens use React Native's `Text` and inline per-press styles, with one `eslint-disable` header naming the reason, instead of `@app-factory/ui` presets (fixed line heights clip display fonts like Fredoka).
+- 2026-12-24 (learnai): the agent machine's ImageMagick has no SVG renderer and no Chrome. To turn an SVG (icon, character) into PNG, install `@resvg/resvg-js` in `/tmp` and render there; flatten iOS icons with `convert -alpha remove -alpha off`, since App Store icons can't have transparency.
+- 2026-12-24 (learnai): with no simulator here, check a game's flow with a jest test that plays it through the real screens (`@testing-library/react-native`, fake timers, sounds and haptics mocked); see `apps/learnai/app/screens/LevelScreen.test.tsx`.
+
 ## Content and review risk
 
 - **Photos need a clear right to use them.** Stock or Instagram photos of real people are a copyright risk. Lingerie, swimwear, smoking or shirtless shots in sample art or store screenshots risk rejection or a 17+ rating. Note each sample's source in `assets/samples/SOURCES.md`.

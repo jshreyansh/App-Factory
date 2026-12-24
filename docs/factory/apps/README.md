@@ -23,3 +23,4 @@ Dated one-liners of builds, renames and big changes.
 | App | Week | Status |
 | --- | --- | --- |
 | [Fotodrop](fotodrop.md) (`apps/carousel`) | 1 | TestFlight build 7, listing pushed; owner steps before review |
+| [AI Path](learnai.md) (`apps/learnai`) | game 1 | World 1 levels 1 to 3 built; waiting on Expo project, credentials and App Store Connect record before TestFlight |
