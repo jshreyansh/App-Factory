@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
-import { gap, moveById, MOVES, type MoveCheck, type MoveId } from "./moves"
+import { framingCue, gap, moveById, MOVES, type MoveCheck, type MoveId } from "./moves"
 import {
   CoachLabView,
   coachLabSupported,
@@ -61,6 +61,7 @@ export const CoachLabScreen: FC<Props> = function CoachLabScreen({ navigation })
   const [lowest, setLowest] = useState<number | null>(null)
   const [recording, setRecording] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [framing, setFraming] = useState<string | null>(null)
 
   const log = useRef<LogFrame[]>([])
   const logStart = useRef(0)
@@ -117,8 +118,10 @@ export const CoachLabScreen: FC<Props> = function CoachLabScreen({ navigation })
     })
     if (!seen) {
       setCheck(null)
+      setFraming(null)
       return
     }
+    setFraming(framingCue(e.image))
     const next = moveById(s.move).check({
       three: e.joints,
       two: e.image,
@@ -240,7 +243,7 @@ export const CoachLabScreen: FC<Props> = function CoachLabScreen({ navigation })
         <Text style={styles.cue}>
           {error ??
             (stats.seen
-              ? (check?.cue ?? "")
+              ? (framing ?? check?.cue ?? "")
               : "Step back until your whole body is in the picture.")}
         </Text>
         <Text style={styles.dim}>{def.howTo}</Text>

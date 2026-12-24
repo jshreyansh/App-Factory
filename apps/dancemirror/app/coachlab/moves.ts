@@ -401,3 +401,18 @@ export function moveById(id: MoveId): MoveDef {
 export function gap(r: Reading): number | null {
   return r.three == null || r.two == null ? null : Math.abs(r.three - r.two)
 }
+
+/**
+ * Says what to fix when the body is not fully in the picture. Image points run 0..1 from
+ * the top-left. Feet at the bottom edge make Vision guess the legs (seen in the first test
+ * logs), so this comes before any move cue.
+ */
+export function framingCue(image: Record<string, [number, number]>): string | null {
+  const feet = [image.leftAnkle, image.rightAnkle].filter(Boolean)
+  if (feet.length < 2 || feet.some((p) => p[1] > 0.95)) {
+    return "Step back or tilt the phone down: keep both feet in the picture."
+  }
+  const top = image.topHead ?? image.head
+  if (!top || top[1] < 0.03) return "Step back: keep your head in the picture."
+  return null
+}

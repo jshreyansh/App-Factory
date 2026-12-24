@@ -1,4 +1,13 @@
-import { angle2, angle3, gap, moveById, tilt3, type Joints2D, type Joints3D } from "./moves"
+import {
+  angle2,
+  angle3,
+  framingCue,
+  gap,
+  moveById,
+  tilt3,
+  type Joints2D,
+  type Joints3D,
+} from "./moves"
 
 // A person side-on in a deep squat: knees bent to 90°, trunk upright. y is up, metres.
 const squat3: Joints3D = {
@@ -84,5 +93,26 @@ describe("coach lab moves", () => {
   it("falls back to the first move for an unknown id", () => {
     // @ts-expect-error testing a bad id
     expect(moveById("nope").id).toBe("squat")
+  })
+})
+
+describe("framingCue", () => {
+  const body: Record<string, [number, number]> = {
+    topHead: [0.5, 0.2],
+    leftAnkle: [0.55, 0.85],
+    rightAnkle: [0.45, 0.85],
+  }
+  it("is quiet when the whole body is in the picture", () => {
+    expect(framingCue(body)).toBeNull()
+  })
+  it("asks to step back when a foot is at the bottom edge", () => {
+    expect(framingCue({ ...body, leftAnkle: [0.55, 0.97] })).toMatch(/feet/)
+  })
+  it("asks to step back when a foot is missing", () => {
+    const { rightAnkle: _drop, ...rest } = body
+    expect(framingCue(rest)).toMatch(/feet/)
+  })
+  it("asks to step back when the head is cut off", () => {
+    expect(framingCue({ ...body, topHead: [0.5, 0.01] })).toMatch(/head/)
   })
 })
