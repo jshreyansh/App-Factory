@@ -100,7 +100,7 @@ export function MapScreen({ navigation }: AppStackScreenProps<"Home">) {
   return (
     <Sky>
       <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
-        <Text style={styles.brand}>AI Path</Text>
+        <Text style={styles.brand}>AI Native</Text>
         <View style={styles.counters}>
           <Counter svg={FLAME_SVG} value={liveStreak(progress)} color={C.orange} />
           <Counter svg={SPARK_SVG} value={progress.sparks} color={C.sun} />

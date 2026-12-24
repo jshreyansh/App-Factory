@@ -1,5 +1,5 @@
 /**
- * Game sounds: short tones made for AI Path (assets/sounds, generated, no third-party audio).
+ * Game sounds: short tones made for AI Native (assets/sounds, generated, no third-party audio).
  * Each right move plays the next note of the level's scale, so a level plays a little tune.
  * Sounds follow the phone's silent switch. Every call is safe to make before audio is ready.
  */

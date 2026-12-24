@@ -9,7 +9,7 @@ import { factoryBackend } from "@app-factory/auth"
 export const env = {
   supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL || factoryBackend.url,
   supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || factoryBackend.publishableKey,
-  // RevenueCat's public iOS SDK key (appl_...) for AI Path: empty until the owner sends it.
+  // RevenueCat's public iOS SDK key (appl_...) for AI Native: empty until the owner sends it.
   revenueCatIosKey: process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY || "",
   revenueCatAndroidKey: process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY,
   revenueCatEntitlementId: process.env.EXPO_PUBLIC_REVENUECAT_ENTITLEMENT_ID || "pro",
@@ -17,7 +17,7 @@ export const env = {
   // Crash reports and analytics are on for 1.0 (as in MirrorStep). Sentry's DSN and PostHog's
   // project key are public client keys: they only allow sending events in. Both are the factory's
   // shared projects (as in Fotodrop); every event carries app=learnai, so filter by that tag.
-  // An AI Path-only Sentry project can replace the DSN later through EXPO_PUBLIC_SENTRY_DSN.
+  // An AI Native-only Sentry project can replace the DSN later through EXPO_PUBLIC_SENTRY_DSN.
   sentryDsn:
     process.env.EXPO_PUBLIC_SENTRY_DSN ||
     "https://1289a6a926cdeeff19c6c2a79f786020@o4512617084420096.ingest.us.sentry.io/4512617102442496",

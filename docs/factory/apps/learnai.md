@@ -1,4 +1,4 @@
-# AI Path (apps/learnai)
+# AI Native (apps/learnai)
 
 Updated 2026-12-24. Learn-AI game, the factory's first game. Each level is one toy you play
 (be the autocomplete, turn a creativity dial, chop a word into tokens), then you get the name
@@ -9,7 +9,8 @@ for it. Spec: [apps/learnai/SPEC.md](../../../apps/learnai/SPEC.md). Design reco
 
 | | |
 | --- | --- |
-| Home-screen name | AI Path (App Store name not picked or checked yet) |
+| Home-screen name | AI Native (owner's pick, Dec 24) |
+| App Store name | Suggested "AI Native: Learn AI", subtitle "Become AI native, by playing". A search found no app named exactly AI Native, but several use the phrase; App Store Connect confirms when the record is made |
 | Bundle id | `com.feynest.appfactory.learnai` |
 | App Store Connect Apple ID | Not created yet. Goes in `eas.json` > `submit.production.ios.ascAppId` before the first TestFlight build, since it changes the fingerprint |
 | Expo project | `@jshreyansh34/learnai`, id `35154aa6-b98b-4539-8934-7a2a55ac4c9c`; update URL `https://u.expo.dev/35154aa6-b98b-4539-8934-7a2a55ac4c9c` (created by CI 2026-12-24) |
@@ -38,5 +39,6 @@ for it. Spec: [apps/learnai/SPEC.md](../../../apps/learnai/SPEC.md). Design reco
 
 ## History
 
+- 2026-12-24: Renamed AI Path to AI Native (owner's pick). Slug `learnai` and bundle ID unchanged.
 - 2026-12-24: First build tag created the Expo project, then stopped at "Credentials are not set up" (expected, no build minutes used).
 - 2026-12-24: Draft v1 quiz spec replaced by the toy design after the owner's play-test of the prototype ("better than before, build it and bring it to TestFlight fast"). App made from the template with World 1 levels 1 to 3.

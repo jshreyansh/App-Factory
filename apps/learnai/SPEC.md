@@ -1,6 +1,6 @@
-# AI Path: spec (v2, play it, don't read it)
+# AI Native: spec (v2, play it, don't read it)
 
-Working name **AI Path** (App Store name not checked yet; slug `learnai`, bundle
+Name **AI Native** (his pick Dec 24), tagline "Become AI native". Suggested App Store name "AI Native: Learn AI" with subtitle "Become AI native, by playing"; only App Store Connect confirms the name is free (slug `learnai`, bundle
 `com.feynest.appfactory.learnai`). The factory's first game, picked by the owner on 2026-12-24.
 This replaces the v1 quiz draft after the owner's review: too much text, too quiz-like.
 

@@ -1,5 +1,5 @@
 /**
- * Nova (the guide) and Glitch (the trickster), drawn as SVG. Original art made for AI Path.
+ * Nova (the guide) and Glitch (the trickster), drawn as SVG. Original art made for AI Native.
  * Each mood is one SVG string, drawn with SvgXml from react-native-svg.
  */
 export const CHARS: Record<Who, Partial<Record<Mood, string>> & { idle: string }> = {

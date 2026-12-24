@@ -11,12 +11,12 @@ import { env } from "./config/env"
 export const factoryConfig = {
   /** Short id, saved on each user's profile as signup_app. */
   appSlug: "learnai",
-  displayName: "AI Path",
+  displayName: "AI Native",
 
   /**
    * The first TestFlight builds are for play-testing World 1, so sign-in and Pro are hidden.
    * The shared code for both stays wired; flip these once the Supabase Apple client id and
-   * the RevenueCat products for AI Path exist and the owner picks prices.
+   * the RevenueCat products for AI Native exist and the owner picks prices.
    */
   features: { signIn: false, pro: false },
 
