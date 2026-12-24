@@ -12,7 +12,7 @@ for it. Spec: [apps/learnai/SPEC.md](../../../apps/learnai/SPEC.md). Design reco
 | Home-screen name | AI Path (App Store name not picked or checked yet) |
 | Bundle id | `com.feynest.appfactory.learnai` |
 | App Store Connect Apple ID | Not created yet. Goes in `eas.json` > `submit.production.ios.ascAppId` before the first TestFlight build, since it changes the fingerprint |
-| Expo project | Not created yet. The first `[eas build ...]` tag on this branch runs `eas init`; commit `extra.eas.projectId` and `updates.url` from its log |
+| Expo project | `@jshreyansh34/learnai`, id `35154aa6-b98b-4539-8934-7a2a55ac4c9c`; update URL `https://u.expo.dev/35154aa6-b98b-4539-8934-7a2a55ac4c9c` (created by CI 2026-12-24) |
 | Slug and URL scheme | `learnai` (Supabase redirect `learnai://**` when sign-in is turned on) |
 | Paywall mode | `subscription`, entitlement `pro`; hidden in this release (`features.pro: false`) |
 | Sentry and PostHog | The factory's shared projects (as in Fotodrop and MirrorStep); every event carries `app=learnai` |
@@ -31,11 +31,12 @@ for it. Spec: [apps/learnai/SPEC.md](../../../apps/learnai/SPEC.md). Design reco
 
 **Before the first TestFlight build (owner):**
 
-1. Run `eas credentials --platform ios` for `com.feynest.appfactory.learnai` after the Expo project exists: reuse the distribution certificate, make a new provisioning profile, assign the App Store Connect API key to this app.
+1. Run `eas credentials --platform ios` in `apps/learnai` (the Expo project exists now): reuse the distribution certificate, make a new provisioning profile, assign the App Store Connect API key to this app.
 2. Create the App Store Connect app (name, SKU `learnai-001`) and send its Apple ID for `eas.json`.
 
 **Later:** App Store name, prices and products, Supabase Apple client id and redirect, levels 4, 5 and the Glitch boss (OTA), worlds 2 to 6.
 
 ## History
 
+- 2026-12-24: First build tag created the Expo project, then stopped at "Credentials are not set up" (expected, no build minutes used).
 - 2026-12-24: Draft v1 quiz spec replaced by the toy design after the owner's play-test of the prototype ("better than before, build it and bring it to TestFlight fast"). App made from the template with World 1 levels 1 to 3.
