@@ -36,7 +36,7 @@ for it. Spec: [apps/learnai/SPEC.md](../../../apps/learnai/SPEC.md). Design reco
 
 ## History
 
-- 2026-12-25: Owner confirmed the record's bundle ID is `com.feynest.appfactory.learnai` (App Information lists it as `jshreyansh34learnai <hash> - com.feynest.appfactory.learnai`). Build 3 started on the GitHub Mac for TestFlight only.
+- 2026-12-25: Owner confirmed the record's bundle ID is `com.feynest.appfactory.learnai` (App Information lists it as `jshreyansh34learnai <hash> - com.feynest.appfactory.learnai`). Build 3 (1.0.0) made on the GitHub Mac in about 22 minutes and uploaded to TestFlight; Apple accepted the delivery, with only the iOS 27 SDK warning for April 2027. Not sent for App Review.
 
 - 2026-12-25: Owner sent AI Native's own App Store Connect record (Apple ID `6851990291`, SKU `learnai-001`); `ascAppId` set to it. No build yet.
 
