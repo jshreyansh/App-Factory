@@ -30,13 +30,13 @@ for it. Spec: [apps/learnai/SPEC.md](../../../apps/learnai/SPEC.md). Design reco
 
 ## Waiting on
 
-**Before the next TestFlight build (owner):** confirm the record's bundle ID reads `com.feynest.appfactory.learnai` (App Information shows the name EAS gave it, `jshreyansh34learnai <hash>`, before the ID), then his yes to build again.
-
 **Before App Review (owner):** App Privacy answers, screenshots, age rating check, and the owner's yes to submit.
 
 **Later:** prices and products, Supabase Apple client id and redirect, levels 4, 5 and the Glitch boss (OTA), worlds 2 to 6.
 
 ## History
+
+- 2026-12-25: Owner confirmed the record's bundle ID is `com.feynest.appfactory.learnai` (App Information lists it as `jshreyansh34learnai <hash> - com.feynest.appfactory.learnai`). Build 3 started on the GitHub Mac for TestFlight only.
 
 - 2026-12-25: Owner sent AI Native's own App Store Connect record (Apple ID `6851990291`, SKU `learnai-001`); `ascAppId` set to it. No build yet.
 
