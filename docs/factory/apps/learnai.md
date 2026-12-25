@@ -36,7 +36,7 @@ for it. Spec: [apps/learnai/SPEC.md](../../../apps/learnai/SPEC.md). Design reco
 
 ## History
 
-- 2026-12-25: Owner set up iOS credentials (new provisioning profile, shared distribution certificate and App Store Connect API key) and created the App Store Connect app (SKU learnai-001). `ascAppId` added to `eas.json`; first Mac build sent to TestFlight.
+- 2026-12-25: Owner set up iOS credentials (new provisioning profile, shared distribution certificate and App Store Connect API key) and created the App Store Connect app (SKU learnai-001). `ascAppId` added to `eas.json`. Build 2 (1.0.0) made on a GitHub Mac in about 26 minutes and uploaded to TestFlight.
 - 2026-12-24: Renamed AI Path to AI Native (owner's pick). Slug `learnai` and bundle ID unchanged.
 - 2026-12-24: First build tag created the Expo project, then stopped at "Credentials are not set up" (expected, no build minutes used).
 - 2026-12-24: Draft v1 quiz spec replaced by the toy design after the owner's play-test of the prototype ("better than before, build it and bring it to TestFlight fast"). App made from the template with World 1 levels 1 to 3.
