@@ -12,7 +12,7 @@ for it. Spec: [apps/learnai/SPEC.md](../../../apps/learnai/SPEC.md). Design reco
 | Home-screen name | AI Native (owner's pick, Dec 24) |
 | App Store name | "AI Native: Learn AI easily", subtitle "Become AI native, by playing" (owner's picks, Dec 24). Listing as code in `store.config.json`, not pushed yet. A search found no app named exactly AI Native, but several use the phrase; App Store Connect confirms when the record is made |
 | Bundle id | `com.feynest.appfactory.learnai` |
-| App Store Connect Apple ID | Not set. `6849757696` turned out to be the Feynest app's record (bundle `com.feynest.mobile`), so it was taken out of `eas.json`. Waiting on AI Native's own Apple ID from the owner (App Store Connect > the "AI Native: Learn AI easily" app > App Information > Apple ID) |
+| App Store Connect Apple ID | `6851990291` ("AI Native : Learn AI easily", SKU `learnai-001`), in `eas.json` > `submit.production.ios.ascAppId`. An earlier number, `6849757696`, was the Feynest app's record and Apple refused build 2 for it |
 | Expo project | `@jshreyansh34/learnai`, id `35154aa6-b98b-4539-8934-7a2a55ac4c9c`; update URL `https://u.expo.dev/35154aa6-b98b-4539-8934-7a2a55ac4c9c` (created by CI 2026-12-24) |
 | Slug and URL scheme | `learnai` (Supabase redirect `learnai://**` when sign-in is turned on) |
 | Paywall mode | `subscription`, entitlement `pro`; hidden in this release (`features.pro: false`) |
@@ -30,13 +30,15 @@ for it. Spec: [apps/learnai/SPEC.md](../../../apps/learnai/SPEC.md). Design reco
 
 ## Waiting on
 
-**Before the next TestFlight build (owner):** AI Native's own Apple ID, then his yes to build again.
+**Before the next TestFlight build (owner):** confirm the record's bundle ID reads `com.feynest.appfactory.learnai` (App Information shows the name EAS gave it, `jshreyansh34learnai <hash>`, before the ID), then his yes to build again.
 
 **Before App Review (owner):** App Privacy answers, screenshots, age rating check, and the owner's yes to submit.
 
 **Later:** prices and products, Supabase Apple client id and redirect, levels 4, 5 and the Glitch boss (OTA), worlds 2 to 6.
 
 ## History
+
+- 2026-12-25: Owner sent AI Native's own App Store Connect record (Apple ID `6851990291`, SKU `learnai-001`); `ascAppId` set to it. No build yet.
 
 - 2026-12-25: Apple refused build 2 (ITMS-90055): Apple ID `6849757696` is the Feynest app, whose bundle ID is `com.feynest.mobile`, so the upload never reached TestFlight. `ascAppId` removed until AI Native's own Apple ID arrives. Apple also warned that from April 2027 uploads need the iOS 27 SDK (Xcode 27).
 
