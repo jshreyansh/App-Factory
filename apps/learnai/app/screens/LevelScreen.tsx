@@ -23,6 +23,9 @@ import { haptic } from "@/game/haptics"
 import { LEVELS, type StepApi } from "@/game/levels"
 import { finishLevel } from "@/game/progress"
 import { fanfare, fx, note, preloadLevel } from "@/game/sound"
+import { STAGE_L1 } from "@/game/stage/level1"
+import { STAGE_L2 } from "@/game/stage/level2"
+import { StageScreen, type StageLevel } from "@/game/stage/Stage"
 import { Avatar, Btn, C, Counter, F, Pop, Rise, Sheet, Sky, SPARK_SVG, STAR_SVG } from "@/game/ui"
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
 
@@ -46,7 +49,26 @@ const pickFrom = (list: string[], last: { current: string }) => {
 
 type Feedback = { ok: boolean; title: string; why: string }
 
-export function LevelScreen({ navigation, route }: AppStackScreenProps<"Level">) {
+/** Levels 1 and 2 play on the talking stage; the rest keep the classic step screen for now. */
+const STAGED: Record<number, StageLevel> = { 1: STAGE_L1, 2: STAGE_L2 }
+
+export function LevelScreen(props: AppStackScreenProps<"Level">) {
+  const { navigation, route } = props
+  const staged = STAGED[route.params.id]
+  if (staged) {
+    return (
+      <StageScreen
+        key={staged.id}
+        level={staged}
+        onLeave={() => navigation.goBack()}
+        onLevel={(id) => (LEVELS[id] ? navigation.replace("Level", { id }) : navigation.goBack())}
+      />
+    )
+  }
+  return <ClassicLevel {...props} />
+}
+
+function ClassicLevel({ navigation, route }: AppStackScreenProps<"Level">) {
   const level = LEVELS[route.params.id] ?? LEVELS[1]
   const insets = useSafeAreaInsets()
 
@@ -169,7 +191,9 @@ export function LevelScreen({ navigation, route }: AppStackScreenProps<"Level">)
       >
         {isRetry ? (
           <Rise style={styles.retry}>
-            <Text style={styles.retryText}>Nova’s note: you missed this one. Try it again.</Text>
+            <Text style={styles.retryText}>
+              Professor Bramble’s note: you missed this one. Try it again.
+            </Text>
           </Rise>
         ) : null}
         <View key={pos} style={{ flex: 1 }}>

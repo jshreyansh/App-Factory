@@ -1,6 +1,6 @@
 /* eslint-disable no-restricted-imports, react-native/no-inline-styles, react-native/no-color-literals -- the game draws its own look: exact game fonts, and colours and sizes that change with each press */
 /**
- * AI Native's own parts: the night sky, chunky buttons, Nova's speech line, count bars and the
+ * AI Native's own parts: the night sky, chunky buttons, a character's speech line, count bars and the
  * feedback sheet. Plain React Native styles so every pixel is under the game's control.
  */
 import { ReactNode, useEffect, useRef } from "react"
@@ -141,7 +141,7 @@ export function Avatar({
   )
 }
 
-/** Nova (or Glitch) says one short line. `sub` is a small hint under it. */
+/** Professor Bramble (or Glitch) says one short line. `sub` is a small hint under it. */
 export function Say({
   text,
   mood = "idle",

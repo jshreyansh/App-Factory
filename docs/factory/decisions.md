@@ -39,3 +39,7 @@ template is a layout in app code. Why: the first renderer hard-coded each templa
 Swift, so every look change needed a new build. Now adding, changing or removing a template ships
 as a live update, and the preview draws the same spec as the export. See
 [packages/motion-cards/README.md](../../packages/motion-cards/README.md).
+
+## AI Native levels on a stage screen (2026-12-25)
+
+Levels 1 and 2 run on one shared stage shell (`apps/learnai/app/game/stage/`): a character header that talks, a scrolling middle, one pinned main button, an answer sheet, combo and confetti. Each level is a list of small step components. Why: the owner wanted Duolingo-level polish and every screen to fit with the button pinned; one shell gives every level that for free. Level 3 stays on the older screen until it is redesigned. Sounds are bell-style dings generated offline by a script, so there is no audio licence or paid voice service.

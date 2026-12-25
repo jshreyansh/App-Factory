@@ -1,57 +1,55 @@
 /**
- * Game sounds: short tones made for AI Native (assets/sounds, generated, no third-party audio).
- * Each right move plays the next note of the level's scale, so a level plays a little tune.
- * Sounds follow the phone's silent switch. Every call is safe to make before audio is ready.
+ * Game sounds: clean bell dings made for AI Native by scripts/make-dings.mjs (sine partials and
+ * a short echo, no third-party audio, no character voices). Right answers climb in pitch with
+ * the combo. Sounds follow the phone's silent switch. Every call is safe before audio is ready.
  */
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-audio"
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const NOTES: Record<number, number[]> = {
-  1: [
-    require("../../assets/sounds/note_1_0.wav"),
-    require("../../assets/sounds/note_1_1.wav"),
-    require("../../assets/sounds/note_1_2.wav"),
-    require("../../assets/sounds/note_1_3.wav"),
-    require("../../assets/sounds/note_1_4.wav"),
-    require("../../assets/sounds/note_1_5.wav"),
-    require("../../assets/sounds/note_1_6.wav"),
-    require("../../assets/sounds/note_1_7.wav"),
-  ],
-  2: [
-    require("../../assets/sounds/note_2_0.wav"),
-    require("../../assets/sounds/note_2_1.wav"),
-    require("../../assets/sounds/note_2_2.wav"),
-    require("../../assets/sounds/note_2_3.wav"),
-    require("../../assets/sounds/note_2_4.wav"),
-    require("../../assets/sounds/note_2_5.wav"),
-    require("../../assets/sounds/note_2_6.wav"),
-    require("../../assets/sounds/note_2_7.wav"),
-  ],
-  3: [
-    require("../../assets/sounds/note_3_0.wav"),
-    require("../../assets/sounds/note_3_1.wav"),
-    require("../../assets/sounds/note_3_2.wav"),
-    require("../../assets/sounds/note_3_3.wav"),
-    require("../../assets/sounds/note_3_4.wav"),
-    require("../../assets/sounds/note_3_5.wav"),
-    require("../../assets/sounds/note_3_6.wav"),
-    require("../../assets/sounds/note_3_7.wav"),
-  ],
+const SFX = {
+  tap: require("../../assets/sounds/ding_tap.wav"),
+  select: require("../../assets/sounds/ding_select.wav"),
+  bad: require("../../assets/sounds/ding_bad.wav"),
+  tick: require("../../assets/sounds/ding_tick.wav"),
+  whoosh: require("../../assets/sounds/ding_whoosh.wav"),
+  pop: require("../../assets/sounds/ding_pop.wav"),
+  stamp: require("../../assets/sounds/ding_stamp.wav"),
+  coin: require("../../assets/sounds/ding_coin.wav"),
+  fanfare: require("../../assets/sounds/ding_fanfare.wav"),
+  streak: require("../../assets/sounds/ding_streak.wav"),
+  sad: require("../../assets/sounds/ding_sad.wav"),
+  glitch: require("../../assets/sounds/ding_glitch.wav"),
 }
-const FANFARE: Record<number, number> = {
-  1: require("../../assets/sounds/fanfare_1.wav"),
-  2: require("../../assets/sounds/fanfare_2.wav"),
-  3: require("../../assets/sounds/fanfare_3.wav"),
-}
-const FX = {
-  pluck: require("../../assets/sounds/pluck.wav"),
-  tick: require("../../assets/sounds/tick.wav"),
-  tap: require("../../assets/sounds/tap.wav"),
-  write: require("../../assets/sounds/write.wav"),
-}
+/** A right answer. Index = combo, so a streak climbs. */
+const GOOD: number[] = [
+  require("../../assets/sounds/ding_good_0.wav"),
+  require("../../assets/sounds/ding_good_1.wav"),
+  require("../../assets/sounds/ding_good_2.wav"),
+  require("../../assets/sounds/ding_good_3.wav"),
+  require("../../assets/sounds/ding_good_4.wav"),
+  require("../../assets/sounds/ding_good_5.wav"),
+  require("../../assets/sounds/ding_good_6.wav"),
+]
+/** A wooden scale, low to high: counting, writing a word, sorting a card. */
+const NOTES: number[] = [
+  require("../../assets/sounds/ding_note_0.wav"),
+  require("../../assets/sounds/ding_note_1.wav"),
+  require("../../assets/sounds/ding_note_2.wav"),
+  require("../../assets/sounds/ding_note_3.wav"),
+  require("../../assets/sounds/ding_note_4.wav"),
+  require("../../assets/sounds/ding_note_5.wav"),
+  require("../../assets/sounds/ding_note_6.wav"),
+  require("../../assets/sounds/ding_note_7.wav"),
+  require("../../assets/sounds/ding_note_8.wav"),
+  require("../../assets/sounds/ding_note_9.wav"),
+  require("../../assets/sounds/ding_note_10.wav"),
+]
 /* eslint-enable @typescript-eslint/no-require-imports */
 
-export type Fx = keyof typeof FX
+export type Sfx = keyof typeof SFX
+/** The older names some steps still use. */
+export type Fx = "pluck" | "tick" | "tap" | "write"
+const FX_MAP: Record<Fx, Sfx> = { pluck: "bad", tick: "tick", tap: "tap", write: "select" }
 
 const players = new Map<number, AudioPlayer>()
 let ready = false
@@ -86,27 +84,38 @@ export function initSound() {
   if (ready) return
   ready = true
   setAudioModeAsync({ playsInSilentMode: false, interruptionMode: "mixWithOthers" }).catch(() => {})
-  for (const s of Object.values(FX)) player(s)
-  for (const s of NOTES[1]) player(s)
+  for (const s of Object.values(SFX)) player(s)
+  for (const s of GOOD) player(s)
+}
+
+export function sfx(name: Sfx) {
+  play(SFX[name])
+}
+
+/** The right-answer ding. Pass the combo count: it climbs, and gets a sparkle from 2 in a row. */
+export function good(combo: number) {
+  play(GOOD[Math.max(0, Math.min(combo, GOOD.length - 1))])
+}
+
+/** The n-th note of the wooden scale (stays on the top note past the end). */
+export function pent(n: number) {
+  play(NOTES[Math.max(0, Math.min(n, NOTES.length - 1))])
 }
 
 export function fx(name: Fx) {
-  play(FX[name])
+  sfx(FX_MAP[name])
 }
 
-/** The i-th note of a level's scale (wraps around). */
-export function note(level: number, i: number) {
-  const scale = NOTES[level] ?? NOTES[1]
-  play(scale[((i % scale.length) + scale.length) % scale.length])
+/** The i-th note of a level's tune, for levels that play a tune. */
+export function note(_level: number, i: number) {
+  play(NOTES[((i % 8) + 8) % 8])
 }
 
-export function fanfare(level: number) {
-  play(FANFARE[level] ?? FANFARE[1])
+export function fanfare(_level?: number) {
+  sfx("fanfare")
 }
 
-/** Warms up a level's notes before it starts. */
-export function preloadLevel(level: number) {
-  for (const s of NOTES[level] ?? []) player(s)
-  const f = FANFARE[level]
-  if (f != null) player(f)
+/** Warms up the scale before a level starts. */
+export function preloadLevel(_level?: number) {
+  for (const s of NOTES) player(s)
 }

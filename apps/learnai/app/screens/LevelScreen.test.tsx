@@ -10,6 +10,9 @@ import { LevelScreen } from "./LevelScreen"
 
 jest.mock("@/game/sound", () => ({
   initSound: jest.fn(),
+  sfx: jest.fn(),
+  good: jest.fn(),
+  pent: jest.fn(),
   fx: jest.fn(),
   note: jest.fn(),
   fanfare: jest.fn(),
@@ -20,15 +23,19 @@ jest.mock("@/game/haptics", () => {
   return { haptic: { tick: fn, light: fn, right: fn, wrong: fn, press: fn, celebrate: fn } }
 })
 jest.mock("@app-factory/telemetry", () => ({ track: jest.fn() }))
+jest.mock("react-native-keyboard-controller", () =>
+  require("react-native-keyboard-controller/jest"),
+)
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }))
 
 const goBack = jest.fn()
+const replace = jest.fn()
 
 function play(id: number) {
   const props = {
-    navigation: { goBack, navigate: jest.fn() },
+    navigation: { goBack, replace, navigate: jest.fn() },
     route: { key: "Level", name: "Level", params: { id } },
   } as any
   render(<LevelScreen {...props} />)
@@ -40,82 +47,192 @@ function tap(label: string | RegExp) {
   fireEvent.press(all[all.length - 1])
 }
 
-function wait(ms = 400) {
-  act(() => {
-    jest.advanceTimersByTime(ms)
-  })
+/** Lets the talking and the spins play out: timers plus the promises waiting on them. */
+async function run(ms = 1000) {
+  for (let t = 0; t < ms; t += 50) {
+    await act(async () => {
+      jest.advanceTimersByTime(50)
+    })
+  }
 }
 
-function dial(action: "increment" | "decrement", times: number) {
-  const el = screen.getByLabelText("Creativity dial")
+/** Waits until a live (not greyed out) button with this label shows, then presses it. */
+async function go(label: string | RegExp, max = 20000) {
+  for (let t = 0; t < max; t += 100) {
+    const live = screen
+      .queryAllByLabelText(label)
+      .filter((el) => el.props.accessibilityState?.disabled !== true)
+    if (live.length) {
+      fireEvent.press(live[live.length - 1])
+      return
+    }
+    await run(100)
+  }
+  throw new Error(`No live button: ${String(label)}`)
+}
+
+function temp(action: "increment" | "decrement", times: number) {
+  const el = screen.getByLabelText("Temperature dial")
   for (let i = 0; i < times; i++) {
     fireEvent(el, "accessibilityAction", { nativeEvent: { actionName: action } })
   }
 }
 
+// The characters animate on their own timers; React's act() notes about them are noise here.
+const realError = console.error
+jest.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+  if (typeof args[0] === "string" && args[0].includes("not wrapped in act")) return
+  realError(...args)
+})
+
+jest.setTimeout(60000)
+
 beforeEach(() => {
   jest.useFakeTimers()
   resetProgress()
   goBack.mockClear()
+  replace.mockClear()
 })
 afterEach(() => {
   jest.useRealTimers()
 })
 
 describe("World 1 plays through", () => {
-  it("level 1: be the autocomplete", () => {
+  it("level 1: be the autocomplete", async () => {
     play(1)
-    tap("pizza")
-    tap("CONTINUE")
-    tap("my")
-    tap("is")
-    tap("CONTINUE")
+    await run(1000)
+    await go("START")
+    // Zara asks: pick the phone's middle guess.
+    await run(3000)
+    tap("suggestion cat")
+    await run(7000)
+    expect(screen.getByText("Aww! What is it like?")).toBeTruthy()
+    await go("OPEN IT UP")
+    // Its memory: the ten texts appear.
+    await run(5000)
+    await go("WHY CAT?")
+    // Why cat?: tap every "my".
+    await run(2000)
+    for (let i = 0; i < 10 && screen.queryAllByLabelText(/^my, in /).length; i++) {
+      fireEvent.press(screen.getAllByLabelText(/^my, in /)[0])
+    }
+    await run(6000)
+    await go("CONTINUE")
+    // Your guess.
+    await run(2000)
     tap("soft")
-    tap("CONTINUE")
-    // Be the machine: a wrong bar only shakes, the tallest one writes.
-    tap("see")
-    for (const w of ["love", "my", "cat", "is", "soft", "(end)"]) tap(w)
-    wait()
-    expect(screen.getByText(/You wrote “i love my cat is soft”/)).toBeTruthy()
-    tap("CONTINUE")
-    tap("NO, IT COUNTED WORDS")
-    tap("CONTINUE")
-    tap("soft")
-    tap("CONTINUE")
-    tap("GOT IT")
-    expect(screen.getByText("Level complete!")).toBeTruthy()
-    expect(getProgress().stars[1]).toBe(3)
-    expect(getProgress().sparks).toBe(50)
-    tap("CONTINUE")
-    expect(goBack).toHaveBeenCalled()
+    await go("CHECK")
+    await run(500)
+    await go("CONTINUE")
+    // Be the machine: a short bar shakes, the longest writes.
+    await run(2000)
+    tap(/^dog, /)
+    for (const w of [/^cat, /, /^is, /, /^soft, /, /^end, /]) tap(w)
+    await run(4000)
+    await go("AGAIN, FROM “I”")
+    // The funny one, from "i".
+    await run(2000)
+    for (const w of [/^love, /, /^my, /, /^cat, /, /^is, /, /^soft, /, /^end, /]) tap(w)
+    await run(4000)
+    tap("No")
+    await go("CHECK")
+    await run(500)
+    await go("CONTINUE")
+    // How did it pick?
+    await run(2000)
+    tap("It counted the words")
+    await go("CHECK")
+    await run(500)
+    await go("CONTINUE")
+    // Quick fire with Coach Tusk.
+    await run(2000)
+    for (const w of ["my", "dog", "my", "soft"]) {
+      tap(w)
+      await run(1000)
+    }
+    await run(3000)
+    expect(screen.getByText(/Not bad at all/)).toBeTruthy()
+    await go("CONTINUE")
+    // Name it.
+    await run(1500)
+    await go("CONTINUE")
+    // Try it today: type it yourself.
+    await run(2000)
+    fireEvent.changeText(screen.getByLabelText("Type a text"), "i love my ")
+    await run(4000)
+    await go("CONTINUE")
+    await run(3000)
+    expect(screen.getByText("Level done!")).toBeTruthy()
+    expect(getProgress().stars[1]).toBeGreaterThanOrEqual(2)
+    await go("NEXT: LEVEL 2")
+    expect(replace).toHaveBeenCalledWith("Level", { id: 2 })
   })
 
-  it("level 2: the creativity dial", () => {
+  it("level 2: the word wheel", async () => {
     play(2)
-    tap("OFTEN DIFFERENT")
-    tap("CONTINUE")
-    for (let i = 0; i < 3; i++) tap("WRITE")
-    tap("CONTINUE")
-    // Lock it in: all the way to safe, then the same sentence 3 times.
-    dial("decrement", 8)
-    for (let i = 0; i < 3; i++) tap("WRITE")
-    wait()
-    expect(screen.getByText(/Same words every time/)).toBeTruthy()
-    tap("CONTINUE")
-    // Write something new: turn it up and write until a new sentence comes.
-    dial("increment", 9)
-    for (let i = 0; i < 40 && !screen.queryByText(/is new\./); i++) {
-      tap("WRITE")
-      wait()
+    await run(1000)
+    await go("START")
+    // Ask again, three more times.
+    await run(8000)
+    for (let i = 0; i < 3; i++) {
+      await go("ASK AGAIN")
+      await run(5000)
     }
-    expect(screen.getByText(/is new\./)).toBeTruthy()
-    tap("CONTINUE")
-    tap("SURPRISING")
-    tap("SAFE")
-    expect(screen.getByText(/Facts like a low one/)).toBeTruthy()
-    tap("CONTINUE")
-    tap("GOT IT")
-    expect(screen.getByText("Level complete!")).toBeTruthy()
+    expect(screen.getByText(/Not broken/)).toBeTruthy()
+    await go("CONTINUE")
+    // Spin it 3 times.
+    await run(3000)
+    for (let i = 0; i < 3; i++) {
+      await go("SPIN")
+      await run(3500)
+    }
+    await run(3000)
+    await go("CONTINUE")
+    // Make it boring: dial all the way cool, then hungry 3 in a row.
+    await run(3000)
+    temp("decrement", 10)
+    for (let i = 0; i < 12 && !screen.queryByText(/Cool means safe/); i++) {
+      await go("SPIN")
+      await run(3500)
+    }
+    await run(3000)
+    expect(screen.getByText(/Cool means safe/)).toBeTruthy()
+    await go("CONTINUE")
+    // Make it wild: dial hot, spin until a word it never read.
+    await run(3000)
+    temp("increment", 10)
+    for (let i = 0; i < 40 && !screen.queryByText(/Hot means surprising/); i++) {
+      await go("SPIN")
+      await run(3500)
+    }
+    await run(3000)
+    expect(screen.getByText(/Hot means surprising/)).toBeTruthy()
+    await go("CONTINUE")
+    // Glitch's trick: watch, then turn it down and spin.
+    await run(16000)
+    temp("decrement", 10)
+    for (let i = 0; i < 12 && !screen.queryByText(/keep it cool. Glitch/); i++) {
+      await go("SPIN")
+      await run(6000)
+    }
+    await run(3000)
+    expect(screen.getByText(/keep it cool. Glitch/)).toBeTruthy()
+    await go("CONTINUE")
+    // Cool or hot?
+    await run(2000)
+    for (const a of ["COOL", "HOT", "COOL", "HOT", "COOL", "HOT"]) {
+      tap(a)
+      await run(600)
+    }
+    await run(3000)
+    expect(screen.getByText(/All sorted/)).toBeTruthy()
+    await go("CONTINUE")
+    await run(1500)
+    await go("CONTINUE")
+    await run(3000)
+    await go("CONTINUE")
+    await run(3000)
+    expect(screen.getByText("Level done!")).toBeTruthy()
     expect(getProgress().stars[2]).toBe(3)
   })
 
@@ -159,7 +276,7 @@ describe("World 1 plays through", () => {
     tap("NO")
     tap("CONTINUE")
     tap("GOT IT")
-    expect(screen.getByText(/Nova’s note: you missed this one/)).toBeTruthy()
+    expect(screen.getByText(/Professor Bramble’s note: you missed this one/)).toBeTruthy()
     tap("3")
     tap("CONTINUE")
     expect(screen.getByText("Level complete!")).toBeTruthy()
