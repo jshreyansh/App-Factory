@@ -49,3 +49,11 @@ describe("the path map", () => {
     expect(screen.getByText("Coming soon: Glitch’s word machine")).toBeTruthy()
   })
 })
+
+describe("the map's road link", () => {
+  it("opens the road tab", () => {
+    show()
+    fireEvent.press(screen.getByLabelText("See your road to AI Native"))
+    expect(navigate).toHaveBeenCalledWith("Road")
+  })
+})

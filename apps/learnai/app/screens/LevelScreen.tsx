@@ -4,7 +4,16 @@
  * coming back once at the end, then the done screen with the tune you played.
  */
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
+import {
+  Animated,
+  Easing,
+  LayoutAnimation,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native"
 import { track } from "@app-factory/telemetry"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import Svg, { Circle, Line, SvgXml } from "react-native-svg"
@@ -81,6 +90,8 @@ export function LevelScreen({ navigation, route }: AppStackScreenProps<"Level">)
           }
         }
         setResults((r) => (stepIndex in r ? r : { ...r, [stepIndex]: ok }))
+        // The answers sit at the bottom; lift them smoothly above the sheet.
+        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut)
         setFeedback({ ok, title: pickFrom(ok ? PRAISE : NOTQ, lastPraise), why })
       },
     }),

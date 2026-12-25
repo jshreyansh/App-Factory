@@ -79,6 +79,7 @@ function Pick({
     <View style={st.step}>
       <Say text={say} sub={sub} mood={mood} />
       {prompt ? <Rise delay={80}>{prompt}</Rise> : null}
+      <View style={st.grow} />
       <View style={[st.options, column && st.optionsColumn]}>
         {options.map((o, i) => (
           <Pop key={o.label} delay={120 + i * 60} style={column ? undefined : { flexGrow: 1 }}>
@@ -1084,7 +1085,7 @@ const st = StyleSheet.create({
   },
   miniPieceText: { color: C.white, fontFamily: F.displaySemi, fontSize: 18, lineHeight: 22 },
   options: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  optionsColumn: { flexDirection: "column" },
+  optionsColumn: { flexDirection: "column", flexWrap: "nowrap" },
   piece: {
     alignItems: "center",
     borderRadius: 16,

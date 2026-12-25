@@ -23,10 +23,10 @@ for it. Spec: [apps/learnai/SPEC.md](../../../apps/learnai/SPEC.md). Design reco
 
 - Made from the factory template with `scripts/new-app.mjs`, so sign-in (`@app-factory/auth`), purchases and paywall (`@app-factory/paywall`), crash reports and analytics (`@app-factory/telemetry`) and OTA updates (`@app-factory/updates`) all come from the shared packages. Sign-in and Pro are wired but hidden with `features: { signIn: false, pro: false }` for the play-test builds.
 - **Game code** in `app/game/`: `engine.ts` (pure: the tiny next-word model, the creativity dial, token chopping, stars), `levels.tsx` (World 1 levels 1 to 3 as step toys), `ui.tsx` (night sky, 3-layer buttons, Nova's speech line, count bars, dial, feedback sheet), `chars.ts` (Nova and Glitch, original SVG, 5 moods), `sound.ts` (expo-audio, 31 generated tones in `assets/sounds`, each right answer plays the next note of the level's scale), `haptics.ts`, `progress.ts` (stars, sparks, day streak in MMKV, no account).
-- **Screens**: `MapScreen` (Home: the winding path, START/NEXT tag, pulsing next node, locked nodes shake, Glitch boss at the end) and `LevelScreen` (steps, feedback sheet with rotating praise, a missed step comes back once at the end, done screen with stars, "your tune" replay, sparks, streak and the Keep line).
+- **Screens**: `Home` is a bottom tab bar (the game's own `TabBar`: Learn, Road, Profile). `MapScreen` (Learn: the winding path, START/NEXT tag, pulsing next node, locked nodes shake, Glitch boss at the end, and a link to the road), `RoadScreen` (the six worlds as ranks Curious, Prompter, Fact-checker, Trainer, Maker, Builder, with "you understand AI", "you're proficient" and "you're building" steps and the AI Native goal; data in `app/game/road.ts`), `ProfileScreen` (rank, % to AI Native, streak, sparks, stars, levels, and the Keep line of each finished level) and `LevelScreen` over the tabs (steps with answers pinned to the bottom, feedback sheet with rotating praise, a missed step comes back once at the end, done screen with stars, "your tune" replay, sparks, streak and the Keep line). Practice and Quests tabs aren't built yet.
 - **Events**: screen views, `level_open`, `level_start`, `level_complete` (stars, misses, seconds), `level_quit`.
 - Fonts: Fredoka and Nunito from `@expo-google-fonts` (OFL). Icon and characters are our own.
-- Checks: typecheck, lint, 28 tests (engine, progress, the map, and a full play-through of all three levels through the real screens) and the iOS bundle check pass.
+- Checks: typecheck, lint, 34 tests (engine, progress, the map, the road, the profile, the tabs, and a full play-through of all three levels through the real screens) and the iOS bundle check pass.
 
 ## Waiting on
 
@@ -35,6 +35,8 @@ for it. Spec: [apps/learnai/SPEC.md](../../../apps/learnai/SPEC.md). Design reco
 **Later:** prices and products, Supabase Apple client id and redirect, levels 4, 5 and the Glitch boss (OTA), worlds 2 to 6.
 
 ## History
+
+- 2026-12-25: Owner played build 3. By over-the-air update (same fingerprint `5c7122e2…` as build 3): no bright border on top of the answer sheet; answer buttons pinned to the bottom and full width, lifting above the sheet; new bottom tabs (Learn, Road, Profile); the road to AI Native and a profile. The tab bar was never built in build 3, not removed.
 
 - 2026-12-25: Owner confirmed the record's bundle ID is `com.feynest.appfactory.learnai` (App Information lists it as `jshreyansh34learnai <hash> - com.feynest.appfactory.learnai`). Build 3 (1.0.0) made on the GitHub Mac in about 22 minutes and uploaded to TestFlight; Apple accepted the delivery, with only the iOS 27 SDK warning for April 2027. Not sent for App Review.
 

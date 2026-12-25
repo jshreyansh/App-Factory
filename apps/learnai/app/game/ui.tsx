@@ -521,7 +521,7 @@ export function Sheet({
     <Animated.View
       style={[
         s.sheet,
-        { backgroundColor: ok ? "#203B1A" : "#3E1B26", borderTopColor: ok ? C.lime : C.red },
+        { backgroundColor: ok ? "#203B1A" : "#3E1B26" },
         {
           transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [260, 0] }) }],
         },
@@ -681,7 +681,6 @@ export const s = StyleSheet.create({
   sheet: {
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    borderTopWidth: 3,
     bottom: 0,
     gap: 10,
     left: 0,

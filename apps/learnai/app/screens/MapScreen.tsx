@@ -35,14 +35,14 @@ import {
   STAR_SVG,
   useShake,
 } from "@/game/ui"
-import type { AppStackScreenProps } from "@/navigators/navigationTypes"
+import type { TabScreenProps } from "@/navigators/navigationTypes"
 
 const XS = [50, 72, 38, 24, 58, 46]
 const GAP = 142
 const TOP = 70
 const NODE = 78
 
-export function MapScreen({ navigation }: AppStackScreenProps<"Home">) {
+export function MapScreen({ navigation }: TabScreenProps<"Learn">) {
   const insets = useSafeAreaInsets()
   const { width } = useWindowDimensions()
   const progress = useProgress()
@@ -107,7 +107,7 @@ export function MapScreen({ navigation }: AppStackScreenProps<"Home">) {
         </View>
       </View>
       <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
+        contentContainerStyle={{ paddingBottom: 40 }}
         showsVerticalScrollIndicator={false}
       >
         <Rise style={styles.world}>
@@ -119,6 +119,22 @@ export function MapScreen({ navigation }: AppStackScreenProps<"Home">) {
           <View style={styles.worldBar}>
             <View style={[styles.worldFill, { width: `${(doneCount / nodes.length) * 100}%` }]} />
           </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="See your road to AI Native"
+            hitSlop={8}
+            onPress={() => {
+              fx("tap")
+              haptic.press()
+              navigation.navigate("Road")
+            }}
+            style={styles.roadLink}
+          >
+            <Text style={styles.roadLinkText}>
+              Finish this world and you start to understand AI.{" "}
+              <Text style={styles.roadLinkMore}>See your road ›</Text>
+            </Text>
+          </Pressable>
         </Rise>
         <View style={{ height }}>
           <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
@@ -148,7 +164,7 @@ export function MapScreen({ navigation }: AppStackScreenProps<"Home">) {
         </View>
       </ScrollView>
       {toast ? (
-        <Rise key={toast} style={[styles.toast, { bottom: insets.bottom + 24 }]}>
+        <Rise key={toast} style={[styles.toast, { bottom: 24 }]}>
           <Text style={styles.toastText}>{toast}</Text>
         </Rise>
       ) : null}
@@ -307,6 +323,9 @@ const styles = StyleSheet.create({
   },
   nodeWrap: { alignItems: "center", position: "absolute", width: 180 },
   ring: { borderColor: C.cyan, borderWidth: 4, left: -11, position: "absolute", top: -11 },
+  roadLink: { marginTop: 8 },
+  roadLinkMore: { color: C.lime, fontFamily: F.bodyBold },
+  roadLinkText: { color: C.dim, fontFamily: F.bodySemi, fontSize: 14, lineHeight: 19 },
   stars: { flexDirection: "row", gap: 2, marginTop: 4 },
   tag: {
     backgroundColor: C.white,
