@@ -31,7 +31,7 @@ describe("the path map", () => {
   it("starts at level 1 and keeps the rest locked", () => {
     show()
     expect(screen.getByText("START")).toBeTruthy()
-    fireEvent.press(screen.getByLabelText(/Level 2, The creativity dial, locked/))
+    fireEvent.press(screen.getByLabelText(/Level 2, The word wheel, locked/))
     expect(screen.getByText("Finish level 1 first")).toBeTruthy()
     expect(navigate).not.toHaveBeenCalled()
     fireEvent.press(screen.getByLabelText("Level 1, Be the autocomplete"))
@@ -43,7 +43,7 @@ describe("the path map", () => {
     show()
     expect(screen.getByText("NEXT")).toBeTruthy()
     expect(screen.getByLabelText("Level 1, Be the autocomplete, 3 stars")).toBeTruthy()
-    fireEvent.press(screen.getByLabelText("Level 2, The creativity dial"))
+    fireEvent.press(screen.getByLabelText("Level 2, The word wheel"))
     expect(navigate).toHaveBeenCalledWith("Level", { id: 2 })
     fireEvent.press(screen.getByLabelText(/Level 6/))
     expect(screen.getByText("Coming soon: Glitch’s word machine")).toBeTruthy()

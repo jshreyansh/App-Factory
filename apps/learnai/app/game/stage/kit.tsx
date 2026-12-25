@@ -64,6 +64,13 @@ export const IC = {
   cup: '<svg viewBox="0 0 48 48"><path d="M10 18h24v10a10 10 0 0 1-10 10h-4a10 10 0 0 1-10-10z" fill="#FF5CA8"/><path d="M34 21h3a5 5 0 0 1 0 10h-3" stroke="#FF5CA8" stroke-width="3" fill="none"/><path d="M17 6q3 4 0 8M24 6q3 4 0 8" stroke="#C99A00" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>',
   calc: '<svg viewBox="0 0 48 48"><rect x="10" y="5" width="28" height="38" rx="5" fill="#4FD8FF"/><rect x="15" y="10" width="18" height="8" rx="2" fill="#15122E"/><g fill="#15122E"><circle cx="18" cy="25" r="2"/><circle cx="24" cy="25" r="2"/><circle cx="30" cy="25" r="2"/><circle cx="18" cy="32" r="2"/><circle cx="24" cy="32" r="2"/><circle cx="30" cy="32" r="2"/></g></svg>',
   book: '<svg viewBox="0 0 48 48"><path d="M6 10q9-4 18 2v28q-9-6-18-2z" fill="#FF5CA8"/><path d="M42 10q-9-4-18 2v28q9-6 18-2z" fill="#FF7A45"/><path d="M30 18l2 4 4 .5-3 3 .8 4-3.8-2-3.8 2 .8-4-3-3 4-.5z" fill="#FFD23F"/></svg>',
+  moon: '<svg viewBox="0 0 48 48"><path d="M30 6a18 18 0 1 0 12 30A15 15 0 0 1 30 6z" fill="#FFD23F"/><circle cx="34" cy="14" r="2" fill="#FF5CA8"/><circle cx="40" cy="24" r="1.5" fill="#4FD8FF"/></svg>',
+  heart:
+    '<svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.2 0 3.6 1.2 5.3 3.1 1.7-1.9 3.1-3.1 5.3-3.1 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z" fill="#FF4B6E"/></svg>',
+  heartOff:
+    '<svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.2 0 3.6 1.2 5.3 3.1 1.7-1.9 3.1-3.1 5.3-3.1 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z" fill="#2E2758"/></svg>',
+  target:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="#C8F560" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="#C8F560"/></svg>',
   cake: '<svg viewBox="0 0 48 48"><rect x="8" y="22" width="32" height="18" rx="4" fill="#FF5CA8"/><path d="M8 28q4 4 8 0t8 0 8 0 8 0" stroke="#FFF7D6" stroke-width="3" fill="none"/><rect x="22" y="12" width="4" height="10" fill="#4FD8FF"/><path d="M24 4q3 4 0 7-3-3 0-7z" fill="#FFD23F"/></svg>',
 }
 
@@ -180,58 +187,114 @@ export type TalkHandle = {
 
 const EMPTY_LINE: LineState = { words: [], shown: 0, subOn: false, key: 0 }
 
-/** The character and their speech bubble at the top of a step. */
+/** How long a line stays up before the next one may replace it: long enough to read. */
+export function readMs(text: string) {
+  const n = text
+    .replace(/[*_~^]/g, "")
+    .split(/\s+/)
+    .filter(Boolean).length
+  return Math.min(4200, 1100 + n * 260)
+}
+
+/** Never settles: the code after a line from a step that has gone stops there. */
+const stale = () => new Promise<void>(() => {})
+
+/**
+ * The character and their speech bubble at the top of a step. Lines queue: each one holds on
+ * screen long enough to read before the next replaces it (dots show more is waiting, a tap
+ * moves on). A new step drops anything still queued.
+ */
 export const TalkHeader = forwardRef<TalkHandle, object>(function TalkHeader(_props, ref) {
   const [who, setWho] = useState<Who | null>(null)
   const [rigKey, setRigKey] = useState(0)
   const [hidden, setHidden] = useState(true)
+  const [more, setMore] = useState(false)
   const [line, setLine] = useState<LineState>(EMPTY_LINE)
   const rigRef = useRef<RigHandle | null>(null)
   const whoRef = useRef<Who | null>(null)
   const token = useRef(0)
+  const epoch = useRef(0)
+  const queue = useRef<Promise<void>>(Promise.resolve())
+  const holdUntil = useRef(0)
+  const release = useRef<(() => void) | null>(null)
   const skip = useRef(false)
   const waiting = useRef<((r: RigHandle) => void) | null>(null)
   const bounce = useRef(new Animated.Value(1)).current
 
+  const reset = () => {
+    epoch.current++
+    token.current++
+    holdUntil.current = 0
+    queue.current = Promise.resolve()
+    release.current?.()
+    release.current = null
+    setMore(false)
+    rigRef.current?.stopTalk()
+  }
+
+  const sayNow = async (next: Who, text: string, opts: SayOpts) => {
+    const my = ++token.current
+    setHidden(false)
+    let r = rigRef.current
+    if (whoRef.current !== next || !r) {
+      whoRef.current = next
+      r = await new Promise<RigHandle>((res) => {
+        waiting.current = res
+        rigRef.current = null
+        setWho(next)
+        setRigKey((n) => n + 1)
+      })
+      if (my !== token.current) return false
+      r.move(opts.enter ?? "pop")
+      if (opts.enter === "zoom") {
+        r.glitch()
+        sfx("glitch")
+      } else sfx("pop")
+    }
+    bounce.setValue(0.92)
+    Animated.spring(bounce, {
+      toValue: 1,
+      friction: 5,
+      tension: 160,
+      useNativeDriver: true,
+    }).start()
+    await speak(r, text, opts, setLine, () => my !== token.current, skip)
+    return my === token.current
+  }
+
   useImperativeHandle(ref, () => ({
     rig: () => rigRef.current,
-    cancel: () => {
-      token.current++
-      rigRef.current?.stopTalk()
-    },
+    cancel: reset,
     hide: () => {
-      token.current++
-      rigRef.current?.stopTalk()
+      reset()
       whoRef.current = null
       setHidden(true)
     },
-    say: async (next: Who, text: string, opts: SayOpts = {}) => {
-      const my = ++token.current
-      setHidden(false)
-      let r = rigRef.current
-      if (whoRef.current !== next || !r) {
-        whoRef.current = next
-        r = await new Promise<RigHandle>((res) => {
-          waiting.current = res
-          rigRef.current = null
-          setWho(next)
-          setRigKey((n) => n + 1)
-        })
-        if (my !== token.current) return
-        r.move(opts.enter ?? "pop")
-        if (opts.enter === "zoom") {
-          r.glitch()
-          sfx("glitch")
-        } else sfx("pop")
-      }
-      bounce.setValue(0.92)
-      Animated.spring(bounce, {
-        toValue: 1,
-        friction: 5,
-        tension: 160,
-        useNativeDriver: true,
-      }).start()
-      await speak(r, text, opts, setLine, () => my !== token.current, skip)
+    say: (next: Who, text: string, opts: SayOpts = {}) => {
+      const ep = epoch.current
+      const p = queue.current.then(async () => {
+        if (ep !== epoch.current) return stale()
+        const w = holdUntil.current - Date.now()
+        if (w > 60) {
+          setMore(true)
+          await new Promise<void>((res) => {
+            const t = setTimeout(done, w)
+            function done() {
+              clearTimeout(t)
+              release.current = null
+              res()
+            }
+            release.current = done
+          })
+          setMore(false)
+        }
+        if (ep !== epoch.current) return stale()
+        const ok = await sayNow(next, text, opts)
+        if (!ok || ep !== epoch.current) return stale()
+        holdUntil.current = Date.now() + readMs(text)
+      })
+      queue.current = p.catch(() => {})
+      return p
     },
   }))
 
@@ -253,13 +316,20 @@ export const TalkHeader = forwardRef<TalkHandle, object>(function TalkHeader(_pr
       <Pressable
         style={{ flex: 1 }}
         accessibilityRole="text"
+        accessibilityHint={more ? "Tap for the next line" : undefined}
         onPress={() => {
           skip.current = true
+          release.current?.()
         }}
       >
         <Animated.View style={[k.bubble, { transform: [{ scale: bounce }] }]}>
           <View style={k.tail} />
           <BubbleText key={line.key} line={line} />
+          {more ? (
+            <View style={k.more}>
+              <Dots />
+            </View>
+          ) : null}
         </Animated.View>
       </Pressable>
     </View>
@@ -1278,6 +1348,7 @@ export const k = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 8,
   },
+  more: { bottom: 4, position: "absolute", right: 10, transform: [{ scale: 0.7 }] },
   msg: {
     borderRadius: 16,
     marginBottom: 8,

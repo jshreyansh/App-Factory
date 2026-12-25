@@ -27,7 +27,7 @@ import {
   sleep,
   TryToday,
 } from "./kit"
-import { Done, Intro, useScript } from "./parts"
+import { Done, Intro, TeachIt, useScript } from "./parts"
 import type { StageApi, StageLevel } from "./Stage"
 import { animDial, BANK, FISH, TempDial, Wheel, type WheelHandle } from "./wheel"
 
@@ -42,6 +42,8 @@ function Start({ S }: { S: StageApi }) {
       kick="WORLD 1 · LEVEL 2"
       title="The word wheel"
       sub="Why does a chatbot answer the same question in different ways?"
+      learn="Why the same ask gets a new answer each time"
+      goal="Settle the “is the chatbot moody?” argument with your friends"
     />
   )
 }
@@ -664,6 +666,25 @@ function NameIt({ S }: { S: StageApi }) {
   )
 }
 
+// ---------- Teach it ----------
+function Teach({ S }: { S: StageApi }) {
+  return (
+    <TeachIt
+      S={S}
+      who="tusk"
+      ask="My team says the chatbot is moody. Help me explain!"
+      steps={[
+        "It has a wheel of likely next words",
+        "It spins the wheel for every word",
+        "Hot spins pick rarer words, cool picks the top one",
+      ]}
+      decoys={["It forgot your question", "It gets bored of old answers"]}
+      thanks="Team’s convinced! No moods, just a spinning wheel. Good work!"
+      badge="YOU CAN EXPLAIN THE WHEEL"
+    />
+  )
+}
+
 // ---------- 9. Try it today ----------
 function TryIt({ S }: { S: StageApi }) {
   useScript(S, async () => {
@@ -700,6 +721,7 @@ export const STAGE_L2: StageLevel = {
     { name: "Glitch's trick", Comp: Trick },
     { name: "Cool or hot?", Comp: CoolHot },
     { name: "Name it", Comp: NameIt },
+    { name: "Teach it", Comp: Teach },
     { name: "Try it today", Comp: TryIt },
     { name: "Done", Comp: Finish },
   ],

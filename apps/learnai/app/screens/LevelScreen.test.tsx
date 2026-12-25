@@ -5,6 +5,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native"
 
 import { getProgress, resetProgress } from "@/game/progress"
+import { chopText } from "@/game/stage/level3"
 
 import { LevelScreen } from "./LevelScreen"
 
@@ -68,7 +69,44 @@ async function go(label: string | RegExp, max = 20000) {
     }
     await run(100)
   }
-  throw new Error(`No live button: ${String(label)}`)
+  const shown = screen
+    .queryAllByRole("button")
+    .map(
+      (b) => `${b.props.accessibilityLabel}${b.props.accessibilityState?.disabled ? " (off)" : ""}`,
+    )
+  throw new Error(`No live button: ${String(label)}. Buttons: ${shown.join(", ")}`)
+}
+
+/** Waits until this text shows. */
+async function see(text: string | RegExp, max = 20000) {
+  for (let t = 0; t < max && !screen.queryAllByText(text).length; t += 100) await run(100)
+  expect(screen.getAllByText(text).length).toBeGreaterThan(0)
+}
+
+/** Teach it: taps the idea tiles in order, checks, and waits for the badge. */
+async function teach(steps: string[]) {
+  for (const t of steps) await go(t)
+  await go("CHECK")
+  await run(6000)
+  await see("NEW BADGE")
+  await go("CONTINUE")
+}
+
+/** The step still waits for a spin (its SPIN button is there). */
+const spinning = () => screen.queryAllByLabelText("SPIN").length > 0
+
+/** Spins once the SPIN button is live; does nothing if the step ended and it went away. */
+async function spin() {
+  for (let t = 0; t < 20000 && spinning(); t += 100) {
+    const live = screen
+      .queryAllByLabelText("SPIN")
+      .filter((el) => el.props.accessibilityState?.disabled !== true)
+    if (live.length) {
+      fireEvent.press(live[live.length - 1])
+      return
+    }
+    await run(100)
+  }
 }
 
 function temp(action: "increment" | "decrement", times: number) {
@@ -104,9 +142,9 @@ describe("World 1 plays through", () => {
     await go("START")
     // Zara asks: pick the phone's middle guess.
     await run(3000)
-    tap("suggestion cat")
+    await go("suggestion cat")
     await run(7000)
-    expect(screen.getByText("Aww! What is it like?")).toBeTruthy()
+    await see("Aww! What is it like?")
     await go("OPEN IT UP")
     // Its memory: the ten texts appear.
     await run(5000)
@@ -119,50 +157,49 @@ describe("World 1 plays through", () => {
     await run(6000)
     await go("CONTINUE")
     // Your guess.
-    await run(2000)
-    tap("soft")
+    await go("soft")
     await go("CHECK")
     await run(500)
     await go("CONTINUE")
     // Be the machine: a short bar shakes, the longest writes.
-    await run(2000)
-    tap(/^dog, /)
+    await go(/^dog, /)
     for (const w of [/^cat, /, /^is, /, /^soft, /, /^end, /]) tap(w)
     await run(4000)
     await go("AGAIN, FROM “I”")
     // The funny one, from "i".
-    await run(2000)
-    for (const w of [/^love, /, /^my, /, /^cat, /, /^is, /, /^soft, /, /^end, /]) tap(w)
-    await run(4000)
-    tap("No")
+    await go(/^love, /)
+    for (const w of [/^my, /, /^cat, /, /^is, /, /^soft, /, /^end, /]) tap(w)
+    await go("No")
     await go("CHECK")
     await run(500)
     await go("CONTINUE")
     // How did it pick?
-    await run(2000)
-    tap("It counted the words")
+    await go("It counted the words")
     await go("CHECK")
     await run(500)
     await go("CONTINUE")
     // Quick fire with Coach Tusk.
     await run(2000)
-    for (const w of ["my", "dog", "my", "soft"]) {
-      tap(w)
-      await run(1000)
-    }
+    for (const w of ["my", "dog", "my", "soft"]) await go(w)
     await run(3000)
-    expect(screen.getByText(/Not bad at all/)).toBeTruthy()
+    await see(/Not bad at all/)
     await go("CONTINUE")
     // Name it.
     await run(1500)
     await go("CONTINUE")
+    // Teach it: build Mo's explanation in order.
+    await teach([
+      "It read lots of texts before",
+      "It counted which word came next most",
+      "Then it wrote the top word",
+    ])
     // Try it today: type it yourself.
     await run(2000)
     fireEvent.changeText(screen.getByLabelText("Type a text"), "i love my ")
     await run(4000)
     await go("CONTINUE")
     await run(3000)
-    expect(screen.getByText("Level done!")).toBeTruthy()
+    await see("Level done!")
     expect(getProgress().stars[1]).toBeGreaterThanOrEqual(2)
     await go("NEXT: LEVEL 2")
     expect(replace).toHaveBeenCalledWith("Level", { id: 2 })
@@ -178,7 +215,7 @@ describe("World 1 plays through", () => {
       await go("ASK AGAIN")
       await run(5000)
     }
-    expect(screen.getByText(/Not broken/)).toBeTruthy()
+    await see(/Not broken/)
     await go("CONTINUE")
     // Spin it 3 times.
     await run(3000)
@@ -191,95 +228,142 @@ describe("World 1 plays through", () => {
     // Make it boring: dial all the way cool, then hungry 3 in a row.
     await run(3000)
     temp("decrement", 10)
-    for (let i = 0; i < 12 && !screen.queryByText(/Cool means safe/); i++) {
-      await go("SPIN")
+    for (let i = 0; i < 12 && !screen.queryByText(/Cool means safe/) && spinning(); i++) {
+      await spin()
       await run(3500)
     }
     await run(3000)
-    expect(screen.getByText(/Cool means safe/)).toBeTruthy()
+    await see(/Cool means safe/)
     await go("CONTINUE")
     // Make it wild: dial hot, spin until a word it never read.
     await run(3000)
     temp("increment", 10)
-    for (let i = 0; i < 40 && !screen.queryByText(/Hot means surprising/); i++) {
-      await go("SPIN")
+    for (let i = 0; i < 40 && !screen.queryByText(/Hot means surprising/) && spinning(); i++) {
+      await spin()
       await run(3500)
     }
     await run(3000)
-    expect(screen.getByText(/Hot means surprising/)).toBeTruthy()
+    await see(/Hot means surprising/)
     await go("CONTINUE")
     // Glitch's trick: watch, then turn it down and spin.
     await run(16000)
     temp("decrement", 10)
-    for (let i = 0; i < 12 && !screen.queryByText(/keep it cool. Glitch/); i++) {
-      await go("SPIN")
+    for (let i = 0; i < 12 && !screen.queryByText(/keep it cool. Glitch/) && spinning(); i++) {
+      await spin()
       await run(6000)
     }
     await run(3000)
-    expect(screen.getByText(/keep it cool. Glitch/)).toBeTruthy()
+    await see(/keep it cool. Glitch/)
     await go("CONTINUE")
     // Cool or hot?
     await run(2000)
     for (const a of ["COOL", "HOT", "COOL", "HOT", "COOL", "HOT"]) {
-      tap(a)
+      await go(a)
       await run(600)
     }
     await run(3000)
-    expect(screen.getByText(/All sorted/)).toBeTruthy()
+    await see(/All sorted/)
     await go("CONTINUE")
+    // Name it.
     await run(1500)
     await go("CONTINUE")
+    await teach([
+      "It has a wheel of likely next words",
+      "It spins the wheel for every word",
+      "Hot spins pick rarer words, cool picks the top one",
+    ])
+    // Try it today.
     await run(3000)
     await go("CONTINUE")
     await run(3000)
-    expect(screen.getByText("Level done!")).toBeTruthy()
+    await see("Level done!")
     expect(getProgress().stars[2]).toBe(3)
   })
 
-  it("level 3: it sees pieces", () => {
+  it("level 3: the word chopper", async () => {
     play(3)
-    tap("3")
-    tap("CONTINUE")
-    tap("str")
-    tap("aw")
-    tap("berry")
-    tap("CONTINUE")
-    tap("Cut before letter 3")
-    tap("Cut before letter 8")
-    tap("CHECK")
-    expect(screen.getByText(/un \+ happi \+ ness/)).toBeTruthy()
-    tap("CONTINUE")
-    tap("4")
-    tap("CONTINUE")
-    tap("NO")
-    tap("CONTINUE")
-    tap("GOT IT")
-    expect(screen.getByText("Level complete!")).toBeTruthy()
+    await run(1000)
+    await go("START")
+    // Count the r's the old chatbot got wrong.
+    await run(6000)
+    await see(/Count them for me/)
+    await run(5000)
+    for (let i = 0; i < 3; i++) fireEvent.press(screen.getAllByLabelText("Letter r")[i])
+    await go("SEE WHAT IT SEES")
+    // Through its eyes: flip each piece into its number, then answer.
+    await run(9000)
+    for (const p of ["str", "aw", "berry"]) await go(`Piece ${p}`)
+    await go("Can’t tell")
+    await go("CHECK")
+    await run(500)
+    await go("CONTINUE")
+    // Chop it.
+    for (const c of ["sun", "play", "rain", "rainbow"]) {
+      await go(`Cut after ${c}`)
+      await run(1200)
+    }
+    await go("CONTINUE")
+    // One piece or chopped?
+    await run(2000)
+    for (const a of ["ONE PIECE", "CHOPPED", "ONE PIECE", "CHOPPED"]) {
+      await go(a)
+      await run(1500)
+    }
+    await go("CONTINUE")
+    // Your name in pieces: two tries.
+    await run(2000)
+    fireEvent.changeText(screen.getByLabelText("Type a word to chop"), "sam")
+    await run(300)
+    fireEvent.changeText(screen.getByLabelText("Type a word to chop"), "alexandra")
+    await go("CONTINUE")
+    // Guess the pieces: three rounds.
+    await run(2000)
+    for (const [r, t] of ["I love my cat", "goldfish", "supercalifragilistic"].entries()) {
+      const want = chopText(t).length
+      const start = Math.min(3, want + 1)
+      for (let i = start; i < want; i++) await go("More")
+      for (let i = start; i > want; i--) await go("Fewer")
+      await go("LOCK IN")
+      await run(5000)
+      if (r < 2) await go("NEXT ROUND")
+    }
+    await see(/of 9 stars/)
+    await go("CONTINUE")
+    // Glitch's trick: pick the ask that spells it out.
+    await run(8000)
+    await go("Spell banana one letter at a time, then write it backwards.")
+    await go("CHECK")
+    await run(500)
+    await go("CONTINUE")
+    await run(6000)
+    await see(/spell the word out first/)
+    await go("CONTINUE")
+    // Name it.
+    await run(1500)
+    await go("CONTINUE")
+    // Beat Glitch: sort the jobs.
+    await run(3000)
+    for (const a of ["TRICKY", "EASY", "EASY", "TRICKY", "EASY", "TRICKY"]) {
+      await go(a)
+      await run(800)
+    }
+    await run(3000)
+    await see(/Glitch is gone/)
+    await go("CONTINUE")
+    await teach([
+      "It chops words into pieces called tokens",
+      "Each piece becomes a number",
+      "So it never sees the single letters",
+    ])
+    // Try it today.
+    await run(2000)
+    await go("CONTINUE")
+    await run(3000)
+    await see("Level done!")
     expect(getProgress().stars[3]).toBe(3)
-  })
-
-  it("a missed step comes back once at the end", () => {
-    play(3)
-    tap("1")
-    expect(screen.getByText(/Count again/)).toBeTruthy()
-    tap("CONTINUE")
-    tap("str")
-    tap("aw")
-    tap("berry")
-    tap("CONTINUE")
-    tap("Cut before letter 3")
-    tap("Cut before letter 8")
-    tap("CHECK")
-    tap("CONTINUE")
-    tap("4")
-    tap("CONTINUE")
-    tap("NO")
-    tap("CONTINUE")
-    tap("GOT IT")
-    expect(screen.getByText(/Professor Bramble’s note: you missed this one/)).toBeTruthy()
-    tap("3")
-    tap("CONTINUE")
-    expect(screen.getByText("Level complete!")).toBeTruthy()
-    expect(getProgress().stars[3]).toBe(2)
+    // Level 4 isn't in the app yet, so the last button goes back to the map.
+    await go("BACK TO THE MAP")
+    expect(goBack).toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
   })
 })

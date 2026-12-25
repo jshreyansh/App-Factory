@@ -30,7 +30,7 @@ import {
   sleep,
   SuggestBar,
 } from "./kit"
-import { Choice, Done, Intro, Machine, useScript } from "./parts"
+import { Choice, Done, Intro, Machine, TeachIt, useScript } from "./parts"
 import type { StageApi, StageLevel } from "./Stage"
 
 const LINES = LIBRARY.map((s) => s.split(" "))
@@ -45,6 +45,8 @@ function Start({ S }: { S: StageApi }) {
       kick="WORLD 1 · LEVEL 1"
       title="Be the autocomplete"
       sub="Find out how a chatbot writes, by doing its job yourself."
+      learn="How a chatbot writes, one word at a time"
+      goal="Explain to your mum how her phone guesses the next word"
     />
   )
 }
@@ -512,6 +514,25 @@ function NameIt({ S }: { S: StageApi }) {
   )
 }
 
+// ---------- Teach it ----------
+function Teach({ S }: { S: StageApi }) {
+  return (
+    <TeachIt
+      S={S}
+      who="mo"
+      ask="Mum thinks my phone spies to guess “cat”. Help me explain!"
+      steps={[
+        "It read lots of texts before",
+        "It counted which word came next most",
+        "Then it wrote the top word",
+      ]}
+      decoys={["It knows you have a cat", "It listens to you talk"]}
+      thanks="Mum gets it now! “It counts, it doesn’t spy.” Thanks!"
+      badge="YOU CAN EXPLAIN AUTOCOMPLETE"
+    />
+  )
+}
+
 // ---------- 11. Try it today ----------
 const FIRST: Record<string, number> = {}
 const PAIRS: Record<string, Record<string, number>> = {}
@@ -661,6 +682,7 @@ export const STAGE_L1: StageLevel = {
     { name: "How did it pick?", Comp: HowPick },
     { name: "Quick fire", Comp: QuickFire },
     { name: "Name it", Comp: NameIt },
+    { name: "Teach it", Comp: Teach },
     { name: "Try it today", Comp: TryIt },
     { name: "Done", Comp: Finish },
   ],

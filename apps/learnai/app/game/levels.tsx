@@ -974,8 +974,8 @@ export const WORLD_1 = {
   blurb: "World 1. Play with the parts of an AI and see how it really thinks.",
   nodes: [
     { id: 1, title: L1.title, sub: L1.sub, playable: true },
-    { id: 2, title: L2.title, sub: L2.sub, playable: true },
-    { id: 3, title: L3.title, sub: L3.sub, playable: true },
+    { id: 2, title: "The word wheel", sub: L2.sub, playable: true },
+    { id: 3, title: "The word chopper", sub: L3.sub, playable: true },
     { id: 4, title: "Look back further", sub: "Why it forgets long chats", playable: false },
     {
       id: 5,
