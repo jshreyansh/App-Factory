@@ -23,6 +23,7 @@ import { haptic } from "@/game/haptics"
 import { LEVELS, type StepApi } from "@/game/levels"
 import { finishLevel } from "@/game/progress"
 import { fanfare, fx, note, preloadLevel } from "@/game/sound"
+import { STAGE_BOSS } from "@/game/stage/boss"
 import { STAGE_L1 } from "@/game/stage/level1"
 import { STAGE_L2 } from "@/game/stage/level2"
 import { STAGE_L3 } from "@/game/stage/level3"
@@ -52,13 +53,14 @@ const pickFrom = (list: string[], last: { current: string }) => {
 
 type Feedback = { ok: boolean; title: string; why: string }
 
-/** Levels 1 to 5 play on the talking stage. */
+/** Levels 1 to 5 and the World 1 boss play on the talking stage. */
 const STAGED: Record<number, StageLevel> = {
   1: STAGE_L1,
   2: STAGE_L2,
   3: STAGE_L3,
   4: STAGE_L4,
   5: STAGE_L5,
+  6: STAGE_BOSS,
 }
 
 export function LevelScreen(props: AppStackScreenProps<"Level">) {

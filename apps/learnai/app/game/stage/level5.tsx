@@ -1525,10 +1525,10 @@ function Finish({ S }: { S: StageApi }) {
     <Done
       S={S}
       nextId={6}
-      label="BACK TO THE MAP"
+      label="NEXT: THE BOSS"
       stickerLabel="YOUR PAGE"
       sticker={`the best thing is ${myWord(S)}`}
-      teaser="Next time, you face my word machine. All of it at once!"
+      teaser="Now you face my word machine. All of it at once!"
     />
   )
 }

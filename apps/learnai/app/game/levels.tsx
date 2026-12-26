@@ -985,7 +985,15 @@ const L5: Level = {
   steps: [],
 }
 
-export const LEVELS: Record<number, Level> = { 1: L1, 2: L2, 3: L3, 4: L4, 5: L5 }
+const L6: Level = {
+  id: 6,
+  title: "Glitch’s word machine",
+  sub: "Boss: beat the trickster",
+  keep: "A chatbot is all five ideas at once: it guesses the next word, has a heat dial, reads pieces, sees a window and becomes what it read.",
+  steps: [],
+}
+
+export const LEVELS: Record<number, Level> = { 1: L1, 2: L2, 3: L3, 4: L4, 5: L5, 6: L6 }
 
 export const WORLD_1 = {
   title: "Inside the machine",
@@ -1006,7 +1014,7 @@ export const WORLD_1 = {
       title: "Glitch’s word machine",
       sub: "Boss: beat the trickster",
       boss: true,
-      playable: false,
+      playable: true,
     },
   ] as MapNode[],
 }

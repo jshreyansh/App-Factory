@@ -1,6 +1,6 @@
 # AI Native (apps/learnai)
 
-Updated 2026-12-25. Learn-AI game, the factory's first game. Each level is one toy you play
+Updated 2026-12-26. Learn-AI game, the factory's first game. Each level is one toy you play
 (be the autocomplete, turn a creativity dial, chop a word into tokens), then you get the name
 for it. Spec: [apps/learnai/SPEC.md](../../../apps/learnai/SPEC.md). Design record: the owner's
 "AI Path plan: play it, don't read it" doc and the World 1 prototype page.
@@ -29,18 +29,20 @@ for it. Spec: [apps/learnai/SPEC.md](../../../apps/learnai/SPEC.md). Design reco
 - **How a stage level is built**: each level starts with a learn card ("You'll learn" and "By the end, you can" on the Start screen), ends with a Teach it step (a cast member asks for help; the player puts 3 idea tiles in order, 2 tiles are myths, right earns a badge), then Try it today and Done. Talking is paced: each line holds for `readMs` (1.1 s plus 0.26 s a word, up to 4.2 s) with dots while more is waiting, a tap moves on, and a new screen drops anything still queued. Every new level is checked against the [level checklist](../games/level-checklist.md).
 - **Level 3, The word chopper** (13 steps): count the r's in strawberry, see it through the machine's eyes (str, aw, berry turn into numbers), chop words from the bag, Tusk's quick fire, type your own word, guess the pieces for stars, Glitch's banana trick, name card (Tokens), beat Glitch (easy or tricky jobs, 3 hearts), Teach it, Try it today, Done. Its Done button goes to level 4.
 - **Level 4, Look back further** (12 steps, `stage/level4.tsx`): tell the chatbot your name, watch it slide out of the window, the 1 to 3 word window slider, Window watch for stars with a twist, Glitch's lost-rule trick, name card (Context window), Fresh start (pack 3 facts into a new chat), beat Glitch (keep going or fresh chat, 3 hearts), Teach it, Try it today, Done.
-- **Level 5, You are what you read** (12 steps, `stage/level5.tsx`): ask two chatbots, feed the shelf toward 3 goals, write your page, outvote the pirates, fill the gap (last answer: no book), Glitch's fake book, name card (Training data), beat Glitch (3 hearts), Teach it, Try it today, Done back to the map. The World 1 boss (node 6, Glitch's word machine) is not built.
+- **Level 5, You are what you read** (12 steps, `stage/level5.tsx`): ask two chatbots, feed the shelf toward 3 goals, write your page, outvote the pirates, fill the gap (last answer: no book), Glitch's fake book, name card (Training data), beat Glitch (3 hearts), Teach it, Try it today, Done goes on to the boss.
+- **World 1 boss, Glitch's word machine** (node 6, 11 steps, `stage/boss.tsx`): one fight across the level. Start (FACE IT); Power it up (dark stage, warning stripes, press POWER ON, the five parts slam in, the 16-point health bar fills, BOSS card); Phase 1 next word, Phase 2 heat dial, Phase 3 pieces (3 rounds each, a hit per right answer, one light on the machine goes out per phase); Reboot (red stage, angry face for the rest of the fight, heals 3 as a red shield, cages one heart, one question wins it back); Phase 4 window, Phase 5 books; Final overload (rainbow frame, 7-second fuse for a FAST bonus, a two-fixes-at-once last round, K.O.); Collapse (tap the sparking machine, it blows apart, a small sad Glitch); World complete (Curious badge, the five ideas light up, sticker, World 2 unlocked teaser, BACK TO THE MAP). Damage numbers with CRIT/FAST/K.O., sparks, cracks and a combo tag on the machine. Three hearts last the whole fight; out of hearts, only the current phase starts again. Finishing it gives level 6 stars, which the road reads as World 1 done (World 2 shows as next). Art is drawn with Views and SVG, and motion is skipped when Reduce Motion is on.
 - **Talking:** one line at a time. A line after an unread line waits for a tap on the bubble, NEXT, the main button or a touch in the play area; the play area dims and NEXT replaces the main button meanwhile. A back arrow shows the last 8 lines. A disabled main button shows the step's task. No speech bubbles in the play area.
-- Checks: typecheck, lint, 33 tests (engine, progress, the map, the road, the profile, the tabs, and a full play-through of levels 1 to 3 through the real screens) and the iOS bundle check pass.
+- Checks: typecheck, lint, 44 tests (engine, progress, the map, the road, the profile, the tabs, a full play-through of levels 1 to 3 through the real screens, and play-throughs of level 4, level 5 and the boss, the boss including a lost-hearts retry) and the iOS bundle check pass.
 
 ## Waiting on
 
 **Before App Review (owner):** App Privacy answers, screenshots, age rating check, and the owner's yes to submit.
 
-**Later:** prices and products, Supabase Apple client id and redirect, levels 4 and 5 (OTA), worlds 2 to 6.
+**Later:** prices and products, Supabase Apple client id and redirect, worlds 2 to 6.
 
 ## History
 
+- 2026-12-26: Owner said "Build it in" for the World 1 boss page. Glitch's word machine is node 6 on the map (`stage/boss.tsx`), level 5's Done goes on to it, and beating it completes World 1. JS only, no new native packages, fingerprint unchanged, over-the-air update to build 3.
 - 2026-12-26: Owner said yes to the reworked levels page: talking is now one line at a time with a NEXT gate (no timed holds), task lines on every toy step, level 2's trick lost its second bubble, and levels 4 and 5 are on the stage screen and playable on the map. JS only, fingerprint unchanged, over-the-air update to build 3.
 - 2026-12-25: Owner's review of levels 1 and 2 (lines flipped by too fast, wanted the goal up front and a teach-a-kid ending, more game). Talking lines now hold for their reading time with dots, Start screens have a learn card, levels 1 and 2 end with Teach it, and level 3 moved to the stage screen with a guess-for-stars round, a Glitch boss and Teach it. Map titles: level 2 "The word wheel", level 3 "The word chopper". JS only, fingerprint still `5c7122e2…`, so it ships by over-the-air update to build 3.
 

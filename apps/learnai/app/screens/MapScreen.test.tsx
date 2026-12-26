@@ -38,7 +38,7 @@ describe("the path map", () => {
     expect(navigate).toHaveBeenCalledWith("Level", { id: 1 })
   })
 
-  it("opens the next level once the last one is done, and says the boss is coming", () => {
+  it("opens the next level once the last one is done, and keeps the boss for last", () => {
     finishLevel(1, 3, 70)
     show()
     expect(screen.getByText("NEXT")).toBeTruthy()
@@ -46,7 +46,14 @@ describe("the path map", () => {
     fireEvent.press(screen.getByLabelText("Level 2, The word wheel"))
     expect(navigate).toHaveBeenCalledWith("Level", { id: 2 })
     fireEvent.press(screen.getByLabelText(/Level 6/))
-    expect(screen.getByText("Coming soon: Glitch’s word machine")).toBeTruthy()
+    expect(screen.getByText("Finish level 5 first")).toBeTruthy()
+  })
+
+  it("opens the boss once level 5 is done", () => {
+    for (let i = 1; i <= 5; i++) finishLevel(i, 3, 70)
+    show()
+    fireEvent.press(screen.getByLabelText(/Level 6, Glitch’s word machine/))
+    expect(navigate).toHaveBeenCalledWith("Level", { id: 6 })
   })
 })
 
