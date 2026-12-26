@@ -33,6 +33,8 @@ import { OtaUpdates, useOtaUpdates } from "@app-factory/updates"
 const { info, updateReady, applyUpdate } = useOtaUpdates()
 ```
 
+Pass `beforeReload` to free native objects (audio players and the like) just before the app restarts into an update. Objects still alive when the old runtime is torn down can crash the app on some Expo versions. AI Native uses it to release its sound players.
+
 `apply: "manual"` turns off the restart on resume, for apps that would rather show their own
 "Update ready" prompt and call `applyUpdate()`.
 

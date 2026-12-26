@@ -33,7 +33,7 @@ import { initialWindowMetrics, SafeAreaProvider } from "react-native-safe-area-c
 
 import Config from "./config"
 import { factoryConfig } from "./factory.config"
-import { initSound } from "./game/sound"
+import { initSound, releaseSounds } from "./game/sound"
 import { initI18n } from "./i18n"
 import { AppNavigator } from "./navigators/AppNavigator"
 import { useNavigationPersistence } from "./navigators/navigationUtilities"
@@ -46,6 +46,9 @@ import * as storage from "./utils/storage"
 
 // Crash reports and analytics start before the first render, so a launch crash is caught too.
 initTelemetry(factoryConfig.telemetry)
+
+/** Frees the sound players before restarting into an update (see releaseSounds). */
+const otaConfig = { ...factoryConfig.updates, beforeReload: releaseSounds }
 
 export const NAVIGATION_PERSISTENCE_KEY = "NAVIGATION_STATE"
 
@@ -114,7 +117,7 @@ export function App() {
   // providers themselves, so one bad render shows the error screen instead of closing the app.
   return (
     <ErrorBoundary catchErrors={Config.catchErrors}>
-      <OtaUpdates config={factoryConfig.updates}>
+      <OtaUpdates config={otaConfig}>
         <SafeAreaProvider initialMetrics={initialWindowMetrics}>
           <UIProvider appearance="dark">
             <KeyboardProvider>

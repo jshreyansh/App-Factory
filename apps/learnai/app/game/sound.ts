@@ -115,6 +115,23 @@ export function fanfare(_level?: number) {
   sfx("fanfare")
 }
 
+/**
+ * Frees every audio player. Called just before the app restarts into an update: players that
+ * are still alive when the old JavaScript runtime is torn down can crash the app (Expo's shared
+ * object teardown in build 3's native code). Sounds load again on first use after this.
+ */
+export function releaseSounds() {
+  for (const p of players.values()) {
+    try {
+      p.remove()
+    } catch {
+      // Already gone.
+    }
+  }
+  players.clear()
+  ready = false
+}
+
 /** Warms up the scale before a level starts. */
 export function preloadLevel(_level?: number) {
   for (const s of NOTES) player(s)
