@@ -11,8 +11,6 @@ import { haptic } from "../haptics"
 import { good, pent, sfx } from "../sound"
 import { C, F } from "../ui"
 import {
-  Bubble,
-  type BubbleHandle,
   Chat,
   Drop,
   Icon,
@@ -73,10 +71,9 @@ function AskAgain({ S }: { S: StageApi }) {
   }
 
   useScript(S, async () => {
-    S.foot("CONTINUE", { disabled: true })
-    await S.talk("mo", "My new goldfish needs a name. Let's ask the chatbot!", { mood: "happy" })
+    S.foot("CONTINUE", { disabled: true, task: "Tap ASK AGAIN" })
     await ask(0, true)
-    await S.talk("mo", "Bubbles? Hmm. Ask it again.", { mood: "ask" })
+    await S.talk("mo", "I asked for a goldfish name. Bubbles? Hmm. Ask it again!", { mood: "ask" })
     setBusy(false)
   })
 
@@ -87,20 +84,18 @@ function AskAgain({ S }: { S: StageApi }) {
     await ask(i, false)
     if (!S.alive()) return
     if (i === 1) {
-      await S.talk("mo", "Captain Splash?! Once more.", { mood: "wow" })
+      await S.talk("mo", "Captain Splash?! Once more.", { mood: "wow", now: true })
       setBusy(false)
     } else if (i === 2) {
-      await S.talk("mo", "A different one AGAIN?", { mood: "confused" })
+      await S.talk("mo", "A different one AGAIN?", { mood: "confused", now: true })
       setBusy(false)
     } else {
       S.right(10)
       S.resetCombo()
       S.rig()?.move("shake")
+      S.task("")
       await S.talk("mo", "It keeps changing! Is it broken?", { mood: "confused" })
-      await S.talk("bramble", "Not broken. It spins a wheel for every word. Come see.", {
-        mood: "happy",
-      })
-      S.ready()
+      S.ready("FIND OUT")
     }
   }
 
@@ -129,7 +124,7 @@ function SpinIt({ S }: { S: StageApi }) {
   const count = useRef(0)
   const spin = async () => {
     if (!wheel.current || wheel.current.busy() || count.current >= 3) return
-    S.foot("SPIN", { kind: "spin", disabled: true })
+    S.foot("SPIN 3 TIMES", { kind: "spin", disabled: true })
     const seg = await wheel.current.spin()
     if (!S.alive()) return
     count.current++
@@ -147,12 +142,14 @@ function SpinIt({ S }: { S: StageApi }) {
         mood: "happy",
       })
       S.ready()
-    } else S.foot("SPIN", { kind: "spin", on: () => void spin() })
+    } else S.foot("SPIN 3 TIMES", { kind: "spin", on: () => void spin() })
   }
   useScript(S, async () => {
-    S.foot("SPIN", { kind: "spin", disabled: true })
-    await S.talk("bramble", "Big slice, big chance. Spin it 3 times.", { mood: "ask" })
-    S.foot("SPIN", { kind: "spin", on: () => void spin() })
+    S.foot("SPIN 3 TIMES", { kind: "spin", disabled: true })
+    await S.talk("bramble", "Not broken. It spins a wheel for each word. Big slice, big chance.", {
+      mood: "happy",
+    })
+    S.foot("SPIN 3 TIMES", { kind: "spin", on: () => void spin() })
   })
   return (
     <View style={{ gap: 16, alignItems: "center" }}>
@@ -197,7 +194,7 @@ function Boring({ S }: { S: StageApi }) {
   const over = useRef(false)
   const spin = async () => {
     if (!wheel.current || wheel.current.busy() || over.current) return
-    S.foot("SPIN", { kind: "spin", disabled: true })
+    S.foot("SPIN · HUNGRY 3 IN A ROW", { kind: "spin", disabled: true })
     const seg = await wheel.current.spin()
     if (!S.alive()) return
     setWord(seg.w)
@@ -219,19 +216,20 @@ function Boring({ S }: { S: StageApi }) {
       setStreak(0)
       sfx("bad")
       if (dRef.current > 0.3) {
-        await S.talk("bramble", "Try turning the dial down. Cool makes the big slice bigger.", {
+        void S.talk("bramble", "Try turning the dial down. Cool makes the big slice bigger.", {
+          now: true,
           mood: "think",
         })
       }
     }
-    S.foot("SPIN", { kind: "spin", on: () => void spin() })
+    S.foot("SPIN · HUNGRY 3 IN A ROW", { kind: "spin", on: () => void spin() })
   }
   useScript(S, async () => {
-    S.foot("SPIN", { kind: "spin", disabled: true })
+    S.foot("SPIN · HUNGRY 3 IN A ROW", { kind: "spin", disabled: true })
     await S.talk("bramble", "This dial changes the wheel. Make it say *hungry* 3 times in a row.", {
       mood: "ask",
     })
-    S.foot("SPIN", { kind: "spin", on: () => void spin() })
+    S.foot("SPIN · HUNGRY 3 IN A ROW", { kind: "spin", on: () => void spin() })
   })
   return (
     <View style={{ gap: 12, alignItems: "center" }}>
@@ -269,7 +267,7 @@ function Wild({ S }: { S: StageApi }) {
   const id = useRef(0)
   const spin = async () => {
     if (!wheel.current || wheel.current.busy() || over.current) return
-    S.foot("SPIN", { kind: "spin", disabled: true })
+    S.foot("SPIN · LAND A PINK WORD", { kind: "spin", disabled: true })
     const seg = await wheel.current.spin()
     if (!S.alive()) return
     setWord(seg.w)
@@ -295,14 +293,17 @@ function Wild({ S }: { S: StageApi }) {
     }
     sfx("tick")
     if (dRef.current < 0.6) {
-      await S.talk("bramble", "Hot makes room for new words. Turn it up more.", { mood: "think" })
+      void S.talk("bramble", "Hot makes room for new words. Turn it up more.", {
+        mood: "think",
+        now: true,
+      })
     }
-    S.foot("SPIN", { kind: "spin", on: () => void spin() })
+    S.foot("SPIN · LAND A PINK WORD", { kind: "spin", on: () => void spin() })
   }
   useScript(S, async () => {
-    S.foot("SPIN", { kind: "spin", disabled: true })
+    S.foot("SPIN · LAND A PINK WORD", { kind: "spin", disabled: true })
     await S.talk("bramble", "Now turn it *hot*. Land a word it has never read.", { mood: "ask" })
-    S.foot("SPIN", { kind: "spin", on: () => void spin() })
+    S.foot("SPIN · LAND A PINK WORD", { kind: "spin", on: () => void spin() })
   })
   return (
     <View style={{ gap: 12, alignItems: "center" }}>
@@ -340,8 +341,6 @@ function Wild({ S }: { S: StageApi }) {
 // ---------- 6. Glitch's trick ----------
 function Trick({ S }: { S: StageApi }) {
   const wheel = useRef<WheelHandle>(null)
-  const tuskB = useRef<BubbleHandle>(null)
-  const glitchB = useRef<BubbleHandle>(null)
   const tusk = useRef<RigHandle | null>(null)
   const fox = useRef<RigHandle | null>(null)
   const foxReady = useRef<((r: RigHandle) => void) | null>(null)
@@ -357,54 +356,45 @@ function Trick({ S }: { S: StageApi }) {
     return tusk.current
   }
 
+  // Only the header speaks; Tusk and Glitch in the play area act it out.
   const spin = async () => {
     if (!wheel.current || wheel.current.busy() || over.current) return
-    S.foot("SPIN", { kind: "spin", disabled: true })
+    S.foot("SPIN · GET A REAL TIME", { kind: "spin", disabled: true })
     const seg = await wheel.current.spin()
     if (!S.alive()) return
     setWord(seg.w)
     if (seg.wild) {
       sfx("bad")
-      const f = fox.current
-      if (f) {
-        f.move("hop")
-        await glitchB.current?.say(f, "Ha! Still hot!", { mood: "happy" })
-      }
-      S.foot("SPIN", { kind: "spin", on: () => void spin() })
+      fox.current?.move("hop")
+      void S.talk("glitch", "Ha! Still hot!", { mood: "happy", now: true })
+      S.foot("SPIN · GET A REAL TIME", { kind: "spin", on: () => void spin() })
       return
     }
     over.current = true
     setDialOn(false)
     S.right(15)
-    const t = tusk.current
-    if (t) {
-      t.move("hop")
-      void tuskB.current?.say(t, `${seg.w}. Thank you!`, { mood: "happy" })
-    }
-    const f = fox.current
-    if (f) {
-      f.move("droop")
-      await glitchB.current?.say(f, "Hmph. You got lucky.", { mood: "oops" })
-      await sleep(300)
-      f.move("poof")
-      sfx("glitch")
-      await sleep(500)
-    }
+    tusk.current?.move("hop")
+    tusk.current?.mood("happy")
+    fox.current?.mood("oops")
+    fox.current?.move("droop")
+    await S.talk("tusk", `${seg.w}. Thank you!`, { mood: "happy" })
+    await S.talk("glitch", "Hmph. You got lucky.", { mood: "oops" })
+    if (!S.alive()) return
+    fox.current?.move("poof")
+    sfx("glitch")
+    await sleep(500)
     if (!S.alive()) return
     setFoxGone(true)
-    await S.talk("bramble", "For facts, keep it cool. Glitch loves it hot.", { mood: "happy" })
     S.ready()
   }
 
   useScript(S, async () => {
-    S.noTalk()
-    S.foot("SPIN", { kind: "spin", disabled: true })
+    S.foot("SPIN · GET A REAL TIME", { kind: "spin", disabled: true })
     const t = await waitTusk()
     if (!t || !S.alive()) return
     t.move("pop")
-    sfx("pop")
-    await tuskB.current?.say(t, "What time does the bank open?", { mood: "ask" })
-    await sleep(400)
+    await S.talk("tusk", "What time does the bank open?", { mood: "ask" })
+    await sleep(500)
     if (!S.alive()) return
     const f = await new Promise<RigHandle>((res) => {
       foxReady.current = res
@@ -413,7 +403,7 @@ function Trick({ S }: { S: StageApi }) {
     if (!S.alive()) return
     sfx("glitch")
     f.glitch()
-    await glitchB.current?.say(f, "Ooh, let me help!", { mood: "smug" })
+    f.mood("smug")
     f.arms("cheer")
     await animDial(0.1, 1, (v) => S.alive() && setD(v), 900)
     await sleep(200)
@@ -423,22 +413,23 @@ function Trick({ S }: { S: StageApi }) {
     setWord(seg.w)
     sfx("bad")
     t.move("droop")
-    await tuskB.current?.say(t, "Midnight?! That's not right.", { mood: "oops" })
+    t.mood("oops")
     f.move("hop")
-    await glitchB.current?.say(f, "Heh heh. So confident!", { mood: "happy" })
-    await S.talk("bramble", "Turn the dial *down*, then spin again!", { mood: "ask" })
+    f.mood("happy")
+    await S.talk("glitch", "Midnight! Heh heh. So confident! Turn my dial down, I dare you.", {
+      mood: "happy",
+    })
+    if (!S.alive()) return
     setDialOn(true)
-    S.foot("SPIN", { kind: "spin", on: () => void spin() })
+    S.foot("SPIN · GET A REAL TIME", {
+      kind: "spin",
+      on: () => void spin(),
+      task: "Turn the dial down, then spin",
+    })
   })
 
   return (
     <View style={{ gap: 12, alignItems: "center" }}>
-      <View style={{ alignSelf: "stretch", flexDirection: "row", gap: 8 }}>
-        <Bubble ref={tuskB} style={{ flex: 1 }} />
-        <View style={{ flex: 1, opacity: foxOn && !foxGone ? 1 : 0 }}>
-          <Bubble ref={glitchB} />
-        </View>
-      </View>
       <Sent
         key={word ?? "q"}
         words={word ? ["the", "bank", "opens", "at", word] : ["the", "bank", "opens", "at"]}
@@ -494,8 +485,10 @@ function CoolHot({ S }: { S: StageApi }) {
   const doneRef = useRef(0)
 
   useScript(S, () => {
-    S.foot("CONTINUE", { disabled: true })
-    void S.talk("bramble", "Cool or hot? Pick the right setting for each job.", { mood: "ask" })
+    S.foot("CONTINUE", { disabled: true, task: "Swipe each job: cool or hot" })
+    void S.talk("bramble", "For facts, keep it cool. Now: cool or hot for each job?", {
+      mood: "ask",
+    })
   })
 
   const answer = (hot: boolean) => {
@@ -549,7 +542,7 @@ function CoolHot({ S }: { S: StageApi }) {
         job.hot
           ? "This one should be fun and new. Turn it hot!"
           : "This one needs the one right answer. Keep it cool.",
-        { mood: "oops" },
+        { mood: "oops", now: true },
       )
     }
   }

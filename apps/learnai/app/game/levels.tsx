@@ -967,7 +967,25 @@ const L3: Level = {
   ],
 }
 
-export const LEVELS: Record<number, Level> = { 1: L1, 2: L2, 3: L3 }
+/** Levels 4 and 5 play only on the talking stage; these entries give the map, profile and
+ * "next level" buttons their title and the idea to keep. */
+const L4: Level = {
+  id: 4,
+  title: "Look back further",
+  sub: "Why it forgets long chats",
+  keep: "AI only sees a window of the chat. In a long chat, say the important thing again or start fresh.",
+  steps: [],
+}
+
+const L5: Level = {
+  id: 5,
+  title: "You are what you read",
+  sub: "Feed it new books, it changes",
+  keep: "AI becomes what it read. Missing, one-sided or fake books make it wrong, so check what matters.",
+  steps: [],
+}
+
+export const LEVELS: Record<number, Level> = { 1: L1, 2: L2, 3: L3, 4: L4, 5: L5 }
 
 export const WORLD_1 = {
   title: "Inside the machine",
@@ -976,12 +994,12 @@ export const WORLD_1 = {
     { id: 1, title: L1.title, sub: L1.sub, playable: true },
     { id: 2, title: "The word wheel", sub: L2.sub, playable: true },
     { id: 3, title: "The word chopper", sub: L3.sub, playable: true },
-    { id: 4, title: "Look back further", sub: "Why it forgets long chats", playable: false },
+    { id: 4, title: "Look back further", sub: "Why it forgets long chats", playable: true },
     {
       id: 5,
       title: "You are what you read",
       sub: "Feed it new books, it changes",
-      playable: false,
+      playable: true,
     },
     {
       id: 6,

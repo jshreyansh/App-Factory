@@ -293,7 +293,7 @@ function CountR({ S }: { S: StageApi }) {
 
   useScript(S, async () => {
     S.foot("CONTINUE", { disabled: true })
-    await S.talk("mo", "I asked an old chatbot a kids’ question.", { mood: "happy" })
+    await sleep(400)
     if (!S.alive()) return
     setMsgs((m) => [...m, { me: false, text: "", typing: true, id: 2 }])
     await sleep(900)
@@ -304,7 +304,10 @@ function CountR({ S }: { S: StageApi }) {
       { me: false, text: "There are 2 r’s in strawberry.", bold: true, id: 3 },
     ])
     await sleep(300)
-    await S.talk("mo", "Two? That sounds wrong. Count them for me!", { mood: "confused" })
+    S.task("Tap every r in strawberry")
+    await S.talk("mo", "An old chatbot said two. That sounds wrong. Count them for me!", {
+      mood: "confused",
+    })
     if (!S.alive()) return
     liveRef.current = true
     setLive(true)
@@ -338,13 +341,8 @@ function CountR({ S }: { S: StageApi }) {
     liveRef.current = false
     S.right(10)
     S.rig()?.move("shake")
-    await S.talk("mo", "Three! The chatbot got it wrong?!", { mood: "wow" })
-    await sleep(200)
-    await S.talk(
-      "bramble",
-      "It can write a poem, but it can’t count to three. Let’s look through its eyes.",
-      { mood: "happy" },
-    )
+    S.task("")
+    await S.talk("mo", "Three! It writes poems but can’t count to three?!", { mood: "wow" })
     S.ready("SEE WHAT IT SEES")
   }
 
@@ -383,6 +381,7 @@ function Eyes({ S }: { S: StageApi }) {
     }
     if (!S.alive()) return
     setTapOn(true)
+    S.task("Tap each piece to flip it")
     void S.talk("bramble", "It chops the word into pieces. Tap each piece.", { mood: "ask" })
   })
 
@@ -396,6 +395,7 @@ function Eyes({ S }: { S: StageApi }) {
     haptic.tick()
     if (next.size === BERRY_PARTS.length) {
       S.rig()?.mood("think")
+      S.task("Pick an answer")
       void S.talk("bramble", "Every piece becomes a number. Now, how many r’s?", {
         mood: "think",
       }).then(() => S.alive() && setAsk(true))
@@ -447,12 +447,10 @@ function ChopIt({ S }: { S: StageApi }) {
   const it = CHOP[Math.min(wi, CHOP.length - 1)]
 
   useScript(S, () => {
-    S.foot("CONTINUE", { disabled: true })
-    void S.talk(
-      "bramble",
-      "Your turn to chop. Tap between letters to cut it into pieces from the bag.",
-      { mood: "ask" },
-    )
+    S.foot("CONTINUE", { disabled: true, task: "Tap a gap between letters to cut" })
+    void S.talk("bramble", "Your turn to chop. Cut each word into pieces from the bag.", {
+      mood: "ask",
+    })
   })
 
   const cut = async (pos: number) => {
@@ -460,7 +458,10 @@ function ChopIt({ S }: { S: StageApi }) {
     if (!it.cuts.includes(pos)) {
       setBad((b) => ({ at: pos, n: b.n + 1 }))
       S.wrong()
-      void S.talk("bramble", "That piece isn’t in the bag. Try another gap.", { mood: "think" })
+      void S.talk("bramble", "That piece isn’t in the bag. Try another gap.", {
+        mood: "think",
+        now: true,
+      })
       setTimeout(() => S.alive() && setBad((b) => ({ ...b, at: -1 })), 700)
       return
     }
@@ -484,6 +485,7 @@ function ChopIt({ S }: { S: StageApi }) {
     if (n < CHOP.length) {
       void S.talk("bramble", n === 2 ? "This one needs two cuts." : "Nice chop. Next!", {
         mood: n === 2 ? "ask" : "happy",
+        now: true,
       })
     } else {
       await S.talk("bramble", "That’s exactly what it does to every word you type.", {
@@ -604,7 +606,7 @@ function OneOrChop({ S }: { S: StageApi }) {
   const q = QUICK[id]
 
   useScript(S, () => {
-    S.foot(`${QUICK.length} LEFT`, { disabled: true })
+    S.foot(`${QUICK.length} LEFT`, { disabled: true, task: "Pick one piece or chopped" })
     void S.talk("tusk", "Quick fire! One piece, or chopped? Go!", { mood: "stern" })
   })
 
@@ -721,7 +723,7 @@ function YourName({ S }: { S: StageApi }) {
   const words = text.trim().split(/\s+/).filter(Boolean)
 
   useScript(S, () => {
-    S.foot("CONTINUE", { disabled: true })
+    S.foot("CONTINUE", { disabled: true, task: "Type your name, then another word" })
     void S.talk("mo", "Type your name! See how the machine chops it.", { mood: "happy" })
   })
   useEffect(() => {
@@ -967,18 +969,17 @@ function Trick({ S }: { S: StageApi }) {
     sfx("whoosh")
     await sleep(500)
     S.rig()?.arms("cheer")
-    await S.talk("glitch", "“anaban”! It flipped the pieces, not the letters. Heh.", {
+    S.task("Pick the ask that fixes it")
+    await S.talk("glitch", "“anaban”! It flipped the pieces, not the letters.", {
       mood: "happy",
     })
-    await sleep(200)
-    await S.talk("bramble", "Help it. Which ask fixes this?", { mood: "ask" })
     if (S.alive()) setAsk(true)
   })
 
   const fix = async () => {
     setAsk(false)
     setFixing(true)
-    S.foot("CONTINUE", { disabled: true })
+    S.foot("CONTINUE", { disabled: true, task: "" })
     setMsgs([
       { me: true, text: "Spell banana one letter at a time, then write it backwards.", id: 2 },
     ])
@@ -1101,7 +1102,7 @@ function Boss({ S }: { S: StageApi }) {
   const livesRef = useRef(3)
 
   useScript(S, () => {
-    S.foot("CONTINUE", { disabled: true })
+    S.foot("CONTINUE", { disabled: true, task: "Swipe each card: easy or tricky" })
     void S.talk("glitch", "Rematch! Easy or tricky for a chatbot? Miss three and I win.", {
       mood: "ask",
       enter: "zoom",
@@ -1159,7 +1160,7 @@ function Boss({ S }: { S: StageApi }) {
         job.tricky
           ? "Ha! That one needs single letters. Tokens hide them."
           : "Ha! That one is about meaning. Tokens handle that fine.",
-        { mood: "smug" },
+        { mood: "smug", now: true },
       )
       if (!S.alive()) return
       if (livesRef.current <= 0) {
@@ -1324,7 +1325,6 @@ function Finish({ S }: { S: StageApi }) {
     <Done
       S={S}
       nextId={4}
-      label="BACK TO THE MAP"
       stickerLabel="YOUR NAME IN TOKENS"
       sticker={String(S.data.name ?? "str·aw·berry")}
       teaser="Clever. Next level, I make it forget what you told it."

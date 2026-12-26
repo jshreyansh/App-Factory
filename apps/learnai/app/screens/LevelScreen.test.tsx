@@ -4,6 +4,7 @@
  */
 import { act, fireEvent, render, screen } from "@testing-library/react-native"
 
+import { LEVELS } from "@/game/levels"
 import { getProgress, resetProgress } from "@/game/progress"
 import { chopText } from "@/game/stage/level3"
 
@@ -48,12 +49,19 @@ function tap(label: string | RegExp) {
   fireEvent.press(all[all.length - 1])
 }
 
+/** When a line waits to be read, a reader presses NEXT. Off for the test of the wait itself. */
+let reader = true
+
 /** Lets the talking and the spins play out: timers plus the promises waiting on them. */
 async function run(ms = 1000) {
   for (let t = 0; t < ms; t += 50) {
     await act(async () => {
       jest.advanceTimersByTime(50)
     })
+    if (reader) {
+      const nx = screen.queryAllByLabelText("NEXT")
+      if (nx.length) fireEvent.press(nx[nx.length - 1])
+    }
   }
 }
 
@@ -93,13 +101,13 @@ async function teach(steps: string[]) {
 }
 
 /** The step still waits for a spin (its SPIN button is there). */
-const spinning = () => screen.queryAllByLabelText("SPIN").length > 0
+const spinning = () => screen.queryAllByLabelText(/^SPIN/).length > 0
 
 /** Spins once the SPIN button is live; does nothing if the step ended and it went away. */
 async function spin() {
   for (let t = 0; t < 20000 && spinning(); t += 100) {
     const live = screen
-      .queryAllByLabelText("SPIN")
+      .queryAllByLabelText(/^SPIN/)
       .filter((el) => el.props.accessibilityState?.disabled !== true)
     if (live.length) {
       fireEvent.press(live[live.length - 1])
@@ -126,6 +134,7 @@ jest.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
 jest.setTimeout(60000)
 
 beforeEach(() => {
+  reader = true
   jest.useFakeTimers()
   resetProgress()
   goBack.mockClear()
@@ -215,12 +224,13 @@ describe("World 1 plays through", () => {
       await go("ASK AGAIN")
       await run(5000)
     }
-    await see(/Not broken/)
-    await go("CONTINUE")
+    await see(/Is it broken/)
+    await go("FIND OUT")
     // Spin it 3 times.
     await run(3000)
+    await see(/Not broken/)
     for (let i = 0; i < 3; i++) {
-      await go("SPIN")
+      await go("SPIN 3 TIMES")
       await run(3500)
     }
     await run(3000)
@@ -248,12 +258,12 @@ describe("World 1 plays through", () => {
     // Glitch's trick: watch, then turn it down and spin.
     await run(16000)
     temp("decrement", 10)
-    for (let i = 0; i < 12 && !screen.queryByText(/keep it cool. Glitch/) && spinning(); i++) {
+    for (let i = 0; i < 12 && !screen.queryByText(/You got lucky/) && spinning(); i++) {
       await spin()
       await run(6000)
     }
     await run(3000)
-    await see(/keep it cool. Glitch/)
+    await see(/You got lucky/)
     await go("CONTINUE")
     // Cool or hot?
     await run(2000)
@@ -361,9 +371,74 @@ describe("World 1 plays through", () => {
     await run(3000)
     await see("Level done!")
     expect(getProgress().stars[3]).toBe(3)
-    // Level 4 isn't in the app yet, so the last button goes back to the map.
-    await go("BACK TO THE MAP")
-    expect(goBack).toHaveBeenCalled()
-    expect(replace).not.toHaveBeenCalled()
+    await go("NEXT: LEVEL 4")
+    if (LEVELS[4]) expect(replace).toHaveBeenCalledWith("Level", { id: 4 })
+    else expect(goBack).toHaveBeenCalled()
+  })
+})
+
+describe("one line at a time", () => {
+  it("a second line waits for NEXT, and the play area waits with it", async () => {
+    reader = false
+    const { StageScreen } = require("@/game/stage/Stage")
+    const { useScript } = require("@/game/stage/parts")
+    const { Text } = require("react-native")
+    function Two({ S }: { S: any }) {
+      useScript(S, async () => {
+        S.foot("CONTINUE", { disabled: true, task: "Tap the toy" })
+        await S.talk("mo", "First.")
+        await S.talk("bramble", "Second.")
+        S.ready()
+      })
+      return <Text>toy</Text>
+    }
+    render(
+      <StageScreen
+        level={{ id: 9, title: "t", steps: [{ name: "Two", Comp: Two }] }}
+        onLeave={jest.fn()}
+        onLevel={jest.fn()}
+      />,
+    )
+    await run(3000)
+    await see("First.")
+    // The second line waits: NEXT shows in place of the main button, and the task is gone.
+    expect(screen.queryAllByText("Second.")).toHaveLength(0)
+    expect(screen.getAllByLabelText("NEXT")).toHaveLength(1)
+    await run(3000)
+    expect(screen.queryAllByText("Second.")).toHaveLength(0)
+    fireEvent.press(screen.getByLabelText("NEXT"))
+    await run(2000)
+    await see("Second.")
+    expect(screen.queryAllByLabelText("NEXT")).toHaveLength(0)
+    // The arrow shows the line before.
+    fireEvent.press(screen.getByLabelText("Show the line before"))
+    await see(/EARLIER/)
+  })
+
+  it("acting in the play area counts as reading the line", async () => {
+    reader = false
+    const { StageScreen } = require("@/game/stage/Stage")
+    const { useScript } = require("@/game/stage/parts")
+    const { Text } = require("react-native")
+    function Two({ S }: { S: any }) {
+      useScript(S, async () => {
+        S.task("Tap the toy")
+        await S.talk("mo", "First.")
+        await S.talk("mo", "Second.")
+      })
+      return <Text>toy</Text>
+    }
+    render(
+      <StageScreen
+        level={{ id: 9, title: "t", steps: [{ name: "Two", Comp: Two }] }}
+        onLeave={jest.fn()}
+        onLevel={jest.fn()}
+      />,
+    )
+    await run(400)
+    // A touch while the first line types counts.
+    fireEvent(screen.getByText("toy"), "touchStart")
+    await run(3000)
+    await see("Second.")
   })
 })

@@ -26,6 +26,8 @@ import { fanfare, fx, note, preloadLevel } from "@/game/sound"
 import { STAGE_L1 } from "@/game/stage/level1"
 import { STAGE_L2 } from "@/game/stage/level2"
 import { STAGE_L3 } from "@/game/stage/level3"
+import { STAGE_L4 } from "@/game/stage/level4"
+import { STAGE_L5 } from "@/game/stage/level5"
 import { StageScreen, type StageLevel } from "@/game/stage/Stage"
 import { Avatar, Btn, C, Counter, F, Pop, Rise, Sheet, Sky, SPARK_SVG, STAR_SVG } from "@/game/ui"
 import type { AppStackScreenProps } from "@/navigators/navigationTypes"
@@ -50,8 +52,14 @@ const pickFrom = (list: string[], last: { current: string }) => {
 
 type Feedback = { ok: boolean; title: string; why: string }
 
-/** Levels 1 to 3 play on the talking stage. */
-const STAGED: Record<number, StageLevel> = { 1: STAGE_L1, 2: STAGE_L2, 3: STAGE_L3 }
+/** Levels 1 to 5 play on the talking stage. */
+const STAGED: Record<number, StageLevel> = {
+  1: STAGE_L1,
+  2: STAGE_L2,
+  3: STAGE_L3,
+  4: STAGE_L4,
+  5: STAGE_L5,
+}
 
 export function LevelScreen(props: AppStackScreenProps<"Level">) {
   const { navigation, route } = props

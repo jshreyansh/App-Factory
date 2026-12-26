@@ -58,7 +58,7 @@ function ZaraAsks({ S }: { S: StageApi }) {
   const [picked, setPicked] = useState(false)
   const [glow, setGlow] = useState(false)
   useScript(S, async () => {
-    S.foot("CONTINUE", { disabled: true })
+    S.foot("CONTINUE", { disabled: true, task: "Tap a word to finish the reply" })
     await S.talk("mo", "Zara asked if I have a pet. Help me reply!", { mood: "ask" })
   })
   useEffect(() => {
@@ -98,7 +98,6 @@ function ZaraAsks({ S }: { S: StageApi }) {
     await S.talk("mo", "My phone put *cat* right in the middle. How did it know?", {
       mood: "confused",
     })
-    await S.talk("bramble", "It guessed! Let's look inside the phone.", { mood: "happy" })
     S.ready("OPEN IT UP")
   }
 
@@ -134,7 +133,11 @@ function Memory({ S }: { S: StageApi }) {
       setShown(i)
       sfx("tick")
     }
-    await S.talk("bramble", "This phone has read *only* these 10 texts.", { mood: "ask" })
+    await S.talk(
+      "bramble",
+      "It guessed from what it read. This phone read *only* these 10 texts.",
+      { mood: "ask" },
+    )
     S.ready("WHY CAT?")
   })
   return (
@@ -153,6 +156,7 @@ function WhyCat({ S }: { S: StageApi }) {
   const done = found.size >= MY_TOTAL
   const last = useRef(Date.now())
   useScript(S, () => {
+    S.task("Tap every “my” in the texts")
     void S.talk("bramble", "Tap every *my*. Watch which word comes right after it.", {
       mood: "ask",
     })
@@ -237,6 +241,7 @@ const IS_LINES = LINES.filter((ws) => ws.includes("is"))
 function YourGuess({ S }: { S: StageApi }) {
   const [filled, setFilled] = useState(false)
   useScript(S, () => {
+    S.task("Pick the word it read most")
     void S.talk("bramble", "Your turn. After *is*, which word did it read most?", { mood: "ask" })
   })
   return (
@@ -268,6 +273,7 @@ function YourGuess({ S }: { S: StageApi }) {
 // ---------- 6. Be the machine ----------
 function BeMachine({ S }: { S: StageApi }) {
   useScript(S, () => {
+    S.task("Tap the longest bar each time")
     void S.talk("bramble", "Now *you* are the machine. Tap the longest bar each time.", {
       mood: "ask",
     })
@@ -277,6 +283,7 @@ function BeMachine({ S }: { S: StageApi }) {
       S={S}
       start="my"
       onEnd={async () => {
+        S.task("")
         await S.talk(
           "bramble",
           "You wrote a sentence. And you never needed to know what a cat is.",
@@ -294,6 +301,7 @@ function BeMachine({ S }: { S: StageApi }) {
 function FunnyOne({ S }: { S: StageApi }) {
   const [asked, setAsked] = useState(false)
   useScript(S, () => {
+    S.task("Tap the longest bar each time")
     void S.talk("bramble", "Again! This time start from *i*.", { mood: "ask" })
   })
   return (
@@ -303,6 +311,7 @@ function FunnyOne({ S }: { S: StageApi }) {
         start="i"
         onEnd={async (sentence) => {
           S.data.sentence = sentence
+          S.task("Pick yes or no")
           await sleep(400)
           if (!S.alive()) return
           S.rig()?.react("wow")
@@ -333,6 +342,7 @@ function FunnyOne({ S }: { S: StageApi }) {
 // ---------- 8. How did it pick? ----------
 function HowPick({ S }: { S: StageApi }) {
   useScript(S, () => {
+    S.task("Pick how it chose “soft”")
     void S.talk("bramble", "Big question. How did it pick *soft*?", { mood: "think" })
   })
   return (
@@ -393,6 +403,7 @@ function QuickFire({ S }: { S: StageApi }) {
 
   useScript(S, () => {
     S.foot(`${QUICK.length} LEFT`, { disabled: true })
+    S.task("Tap the word that comes next")
     void S.talk("tusk", "Quick fire! What comes next? Go!", { mood: "stern" })
   })
 
@@ -595,7 +606,7 @@ function TryIt({ S }: { S: StageApi }) {
   const g = useMemo(() => guess(text), [text])
   const seenUnknown = useRef<string | null>(null)
   useScript(S, () => {
-    S.foot("CONTINUE", { disabled: true })
+    S.foot("CONTINUE", { disabled: true, task: "Type a text, tap the guesses" })
     void S.talk("mo", "Your turn! Type a text and watch it guess.", { mood: "happy" })
   })
   useEffect(() => {

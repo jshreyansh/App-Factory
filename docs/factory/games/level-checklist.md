@@ -48,4 +48,9 @@ What we learned building World 1 levels 1 to 3, from Shreyansh's play-tests and 
 - [ ] **Reduce motion is respected**, and every control has an accessibility label.
 - [ ] **Play it through end to end** on a phone-size screen before showing it, including the wrong paths.
 
-Copied from the AI Native design notes on 2026-12-25. Keep this file current as new levels teach us more.
+## Talking, one line at a time (Dec 25 evening, from his review)
+31. One speaker, one line at a time, all in the header. No second speech bubble in the play area; other characters act, they don't speak there.
+32. No timers on lines. A line that follows an unread line waits until the player taps the bubble or NEXT, or acts in the play area. While it waits, the play area dims and the main button becomes NEXT.
+33. At most 2 story lines before the toy is live. Mid-move lines only as a direct reaction to that move. Idle nudges skip the wait.
+34. Every toy screen shows its task on the disabled main button, verb first, under ~38 characters.
+35. Keep a way back: the arrow by the speaker shows earlier lines.

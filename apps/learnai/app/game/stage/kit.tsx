@@ -27,7 +27,7 @@ import {
 } from "react-native"
 import { SvgXml } from "react-native-svg"
 
-import { visemesFor, type Mood, type Who } from "../cast/cast"
+import { CAST, visemesFor, type Mood, type Who } from "../cast/cast"
 import { Rig, type RigHandle } from "../cast/Rig"
 import { haptic } from "../haptics"
 import { sfx } from "../sound"
@@ -104,7 +104,14 @@ export function parseLine(text: string): Word[] {
   return out
 }
 
-export type SayOpts = { mood?: Mood; sub?: string; after?: Mood; enter?: "pop" | "zoom" }
+export type SayOpts = {
+  mood?: Mood
+  sub?: string
+  after?: Mood
+  enter?: "pop" | "zoom"
+  /** Skip the wait for the line before to be read (idle nudges). */
+  now?: boolean
+}
 
 type LineState = { words: Word[]; shown: number; sub?: string; subOn: boolean; key: number }
 
@@ -183,220 +190,272 @@ export type TalkHandle = {
   rig: () => RigHandle | null
   /** Stops a line part way, for a new step. */
   cancel: () => void
+  /** The player acted (play area, main button): the line on screen counts as read. */
+  ack: () => void
+  /** The NEXT button: lets the waiting line come. */
+  next: () => void
 }
 
 const EMPTY_LINE: LineState = { words: [], shown: 0, subOn: false, key: 0 }
 
-/** How long a line stays up before the next one may replace it: long enough to read. */
-export function readMs(text: string) {
-  const n = text
-    .replace(/[*_~^]/g, "")
-    .split(/\s+/)
-    .filter(Boolean).length
-  return Math.min(4200, 1100 + n * 260)
-}
-
 /** Never settles: the code after a line from a step that has gone stops there. */
 const stale = () => new Promise<void>(() => {})
 
+const BACK =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="#A49DD4" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>'
+
 /**
- * The character and their speech bubble at the top of a step. Lines queue: each one holds on
- * screen long enough to read before the next replaces it (dots show more is waiting, a tap
- * moves on). A new step drops anything still queued.
+ * The character and their speech bubble at the top of a step. One speaker, one line at a time,
+ * and no timers: a line that follows another waits until the player has read the first (they tap
+ * the bubble or NEXT, or act in the play area). While it waits, `onGate(true)` lets the stage dim
+ * the play area and swap the main button for NEXT, so nothing changes while they look elsewhere.
+ * The arrow on the speaker shows earlier lines. A new step drops anything still queued.
  */
-export const TalkHeader = forwardRef<TalkHandle, object>(function TalkHeader(_props, ref) {
-  const [who, setWho] = useState<Who | null>(null)
-  const [rigKey, setRigKey] = useState(0)
-  const [hidden, setHidden] = useState(true)
-  const [more, setMore] = useState(false)
-  const [line, setLine] = useState<LineState>(EMPTY_LINE)
-  const rigRef = useRef<RigHandle | null>(null)
-  const whoRef = useRef<Who | null>(null)
-  const token = useRef(0)
-  const epoch = useRef(0)
-  const queue = useRef<Promise<void>>(Promise.resolve())
-  const holdUntil = useRef(0)
-  const release = useRef<(() => void) | null>(null)
-  const skip = useRef(false)
-  const waiting = useRef<((r: RigHandle) => void) | null>(null)
-  const bounce = useRef(new Animated.Value(1)).current
+export const TalkHeader = forwardRef<TalkHandle, { onGate?: (waiting: boolean) => void }>(
+  function TalkHeader({ onGate }, ref) {
+    const [who, setWho] = useState<Who | null>(null)
+    const [rigKey, setRigKey] = useState(0)
+    const [hidden, setHidden] = useState(true)
+    const [more, setMore] = useState(false)
+    const [line, setLine] = useState<LineState>(EMPTY_LINE)
+    const [pastI, setPastI] = useState(-1)
+    const [histN, setHistN] = useState(0)
+    const rigRef = useRef<RigHandle | null>(null)
+    const whoRef = useRef<Who | null>(null)
+    const token = useRef(0)
+    const epoch = useRef(0)
+    const queue = useRef<Promise<void>>(Promise.resolve())
+    const acked = useRef(true)
+    const gateFin = useRef<(() => void) | null>(null)
+    const hist = useRef<{ who: Who; text: string }[]>([])
+    const skip = useRef(false)
+    const waiting = useRef<((r: RigHandle) => void) | null>(null)
+    const gateCb = useRef(onGate)
+    gateCb.current = onGate
+    const bounce = useRef(new Animated.Value(1)).current
 
-  const reset = () => {
-    epoch.current++
-    token.current++
-    holdUntil.current = 0
-    queue.current = Promise.resolve()
-    release.current?.()
-    release.current = null
-    setMore(false)
-    rigRef.current?.stopTalk()
-  }
-
-  const sayNow = async (next: Who, text: string, opts: SayOpts) => {
-    const my = ++token.current
-    setHidden(false)
-    let r = rigRef.current
-    if (whoRef.current !== next || !r) {
-      whoRef.current = next
-      r = await new Promise<RigHandle>((res) => {
-        waiting.current = res
-        rigRef.current = null
-        setWho(next)
-        setRigKey((n) => n + 1)
-      })
-      if (my !== token.current) return false
-      r.move(opts.enter ?? "pop")
-      if (opts.enter === "zoom") {
-        r.glitch()
-        sfx("glitch")
-      } else sfx("pop")
-    }
-    bounce.setValue(0.92)
-    Animated.spring(bounce, {
-      toValue: 1,
-      friction: 5,
-      tension: 160,
-      useNativeDriver: true,
-    }).start()
-    await speak(r, text, opts, setLine, () => my !== token.current, skip)
-    return my === token.current
-  }
-
-  useImperativeHandle(ref, () => ({
-    rig: () => rigRef.current,
-    cancel: reset,
-    hide: () => {
-      reset()
-      whoRef.current = null
-      setHidden(true)
-    },
-    say: (next: Who, text: string, opts: SayOpts = {}) => {
-      const ep = epoch.current
-      const p = queue.current.then(async () => {
-        if (ep !== epoch.current) return stale()
-        const w = holdUntil.current - Date.now()
-        if (w > 60) {
-          setMore(true)
-          await new Promise<void>((res) => {
-            const t = setTimeout(done, w)
-            function done() {
-              clearTimeout(t)
-              release.current = null
-              res()
-            }
-            release.current = done
-          })
+    const gate = () =>
+      new Promise<void>((res) => {
+        let done = false
+        const fin = () => {
+          if (done) return
+          done = true
+          gateFin.current = null
+          acked.current = true
           setMore(false)
+          gateCb.current?.(false)
+          res()
         }
-        if (ep !== epoch.current) return stale()
-        const ok = await sayNow(next, text, opts)
-        if (!ok || ep !== epoch.current) return stale()
-        holdUntil.current = Date.now() + readMs(text)
+        gateFin.current = fin
+        setPastI(-1)
+        setMore(true)
+        gateCb.current?.(true)
       })
-      queue.current = p.catch(() => {})
-      return p
-    },
-  }))
 
-  if (hidden || !who) return null
-  return (
-    <View style={k.talk}>
-      <View style={k.who}>
-        <Rig
-          key={rigKey}
-          who={who}
-          size={88}
-          onReady={(h) => {
-            rigRef.current = h
-            waiting.current?.(h)
-            waiting.current = null
-          }}
-        />
-      </View>
-      <Pressable
-        style={{ flex: 1 }}
-        accessibilityRole="text"
-        accessibilityHint={more ? "Tap for the next line" : undefined}
-        onPress={() => {
-          skip.current = true
-          release.current?.()
-        }}
-      >
-        <Animated.View style={[k.bubble, { transform: [{ scale: bounce }] }]}>
-          <View style={k.tail} />
-          <BubbleText key={line.key} line={line} />
-          {more ? (
-            <View style={k.more}>
-              <Dots />
-            </View>
-          ) : null}
-        </Animated.View>
-      </Pressable>
-    </View>
-  )
-})
+    const reset = () => {
+      epoch.current++
+      token.current++
+      queue.current = Promise.resolve()
+      acked.current = true
+      gateFin.current?.()
+      hist.current = []
+      setHistN(0)
+      setPastI(-1)
+      setMore(false)
+      rigRef.current?.stopTalk()
+    }
 
-export type BubbleHandle = { say: (rig: RigHandle, text: string, opts?: SayOpts) => Promise<void> }
-
-/** A small bubble for a character standing in the play area (Glitch's trick). */
-export const Bubble = forwardRef<BubbleHandle, { style?: StyleProp<ViewStyle> }>(function Bubble(
-  { style },
-  ref,
-) {
-  const [line, setLine] = useState<LineState>(EMPTY_LINE)
-  const token = useRef(0)
-  const skip = useRef(false)
-  const alive = useRef(true)
-  useEffect(
-    () => () => {
-      alive.current = false
-    },
-    [],
-  )
-  useImperativeHandle(ref, () => ({
-    say: (rig, text, opts = {}) => {
+    const sayNow = async (next: Who, text: string, opts: SayOpts) => {
       const my = ++token.current
-      return speak(rig, text, opts, setLine, () => !alive.current || my !== token.current, skip)
-    },
-  }))
-  return (
-    <Pressable style={[k.miniBubble, style]} onPress={() => (skip.current = true)}>
-      <BubbleText key={line.key} line={line} size={14.5} />
-    </Pressable>
-  )
-})
+      setHidden(false)
+      let r = rigRef.current
+      if (whoRef.current !== next || !r) {
+        whoRef.current = next
+        r = await new Promise<RigHandle>((res) => {
+          waiting.current = res
+          rigRef.current = null
+          setWho(next)
+          setRigKey((n) => n + 1)
+        })
+        if (my !== token.current) return false
+        r.move(opts.enter ?? "pop")
+        if (opts.enter === "zoom") {
+          r.glitch()
+          sfx("glitch")
+        } else sfx("pop")
+      }
+      bounce.setValue(0.92)
+      Animated.spring(bounce, {
+        toValue: 1,
+        friction: 5,
+        tension: 160,
+        useNativeDriver: true,
+      }).start()
+      await speak(r, text, opts, setLine, () => my !== token.current, skip)
+      return my === token.current
+    }
+
+    useImperativeHandle(ref, () => ({
+      rig: () => rigRef.current,
+      cancel: reset,
+      ack: () => {
+        if (!gateFin.current) acked.current = true
+      },
+      next: () => gateFin.current?.(),
+      hide: () => {
+        reset()
+        whoRef.current = null
+        setHidden(true)
+      },
+      say: (next: Who, text: string, opts: SayOpts = {}) => {
+        const ep = epoch.current
+        const p = queue.current.then(async () => {
+          if (ep !== epoch.current) return stale()
+          if (!acked.current && !opts.now) await gate()
+          if (ep !== epoch.current) return stale()
+          hist.current.push({ who: next, text })
+          if (hist.current.length > 8) hist.current.shift()
+          setHistN(hist.current.length)
+          setPastI(-1)
+          // Set before the words start, so a tap while they type counts as read.
+          acked.current = false
+          const ok = await sayNow(next, text, opts)
+          if (!ok || ep !== epoch.current) return stale()
+        })
+        queue.current = p.catch(() => {})
+        return p
+      },
+    }))
+
+    if (hidden || !who) return null
+    const past = pastI >= 0 ? hist.current[hist.current.length - 2 - pastI] : undefined
+    const pastLine: LineState | null = past
+      ? { words: parseLine(past.text), shown: 999, subOn: false, key: -1 - pastI }
+      : null
+    return (
+      <View style={k.talk}>
+        <View style={k.who}>
+          <Rig
+            key={rigKey}
+            who={who}
+            size={88}
+            onReady={(h) => {
+              rigRef.current = h
+              waiting.current?.(h)
+              waiting.current = null
+            }}
+          />
+          {histN >= 2 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Show the line before"
+              hitSlop={8}
+              style={k.back}
+              onPress={() => {
+                sfx("tap")
+                setPastI((i) => Math.min(hist.current.length - 2, i + 1))
+              }}
+            >
+              <Icon xml={BACK} size={16} />
+            </Pressable>
+          ) : null}
+        </View>
+        <Pressable
+          style={{ flex: 1 }}
+          accessibilityRole="text"
+          accessibilityHint={more ? "Tap for the next line" : undefined}
+          onPress={() => {
+            if (gateFin.current) gateFin.current()
+            else if (pastI >= 0) setPastI(-1)
+            else {
+              skip.current = true
+              acked.current = true
+            }
+          }}
+        >
+          <Animated.View
+            style={[
+              k.bubble,
+              more && k.bubbleMore,
+              pastLine && k.bubblePast,
+              { transform: [{ scale: bounce }] },
+            ]}
+          >
+            <View style={[k.tail, more && k.tailMore]} />
+            {pastLine && past ? (
+              <>
+                <Text style={k.pastLabel}>EARLIER · {CAST[past.who].name.toUpperCase()}</Text>
+                <BubbleText key={pastLine.key} line={pastLine} />
+              </>
+            ) : (
+              <BubbleText key={line.key} line={line} />
+            )}
+            {more ? (
+              <View style={k.more}>
+                <Dots />
+              </View>
+            ) : null}
+          </Animated.View>
+        </Pressable>
+      </View>
+    )
+  },
+)
 
 // ---------- main button ----------
 
-export type FootKind = "lime" | "pink" | "spin"
+export type FootKind = "lime" | "pink" | "spin" | "next"
 export type FootState = {
   label: string
   disabled?: boolean
+  /** What to do on this step, shown on the button while it waits for the player. */
+  task?: string
   kind?: FootKind
   hide?: boolean
   on?: () => void
 }
 
+const HAND =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="#A49DD4" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5a2 2 0 0 1 4 0v6"/><path d="M13 10a2 2 0 0 1 4 0v2a2 2 0 0 1 4 0v3a7 7 0 0 1-7 7h-1a7 7 0 0 1-6-3l-3-5a2 2 0 0 1 3-2l2 2V9a2 2 0 0 1 4 0"/></svg>'
+
 export function Cta({
   label,
   disabled,
   kind = "lime",
+  task,
   onPress,
   style,
 }: {
   label: string
   disabled?: boolean
   kind?: FootKind
+  task?: string
   onPress?: () => void
   style?: StyleProp<ViewStyle>
 }) {
+  if (disabled && task && kind !== "spin") {
+    return (
+      <View
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint={task}
+        accessibilityState={{ disabled: true }}
+        style={[k.cta, k.ctaTask, style]}
+      >
+        <Icon xml={HAND} size={18} />
+        <Text style={k.ctaTaskText}>{task}</Text>
+      </View>
+    )
+  }
   const [face, edge, ink] = disabled
     ? [C.s2, "#1A1636", C.dim]
     : kind === "pink"
       ? [C.pink, C.pinkB, C.white]
       : kind === "spin"
         ? [C.sun, C.sunB, C.night]
-        : [C.lime, C.limeB, C.night]
+        : kind === "next"
+          ? [C.cyan, C.cyanB, C.night]
+          : [C.lime, C.limeB, C.night]
   return (
     <Pressable
       accessibilityRole="button"
@@ -1242,6 +1301,19 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
 }
 
 export const k = StyleSheet.create({
+  back: {
+    alignItems: "center",
+    backgroundColor: C.s2,
+    borderColor: C.line,
+    borderRadius: 13,
+    borderWidth: 2,
+    bottom: 2,
+    height: 26,
+    justifyContent: "center",
+    left: -4,
+    position: "absolute",
+    width: 26,
+  },
   bar: {
     alignItems: "center",
     backgroundColor: C.s1,
@@ -1273,6 +1345,8 @@ export const k = StyleSheet.create({
     paddingHorizontal: 15,
     paddingVertical: 11,
   },
+  bubbleMore: { borderColor: C.cyan },
+  bubblePast: { borderStyle: "dashed" },
   bubbleSub: {
     color: C.dim,
     fontFamily: F.bodySemi,
@@ -1309,6 +1383,21 @@ export const k = StyleSheet.create({
     minHeight: 54,
     paddingHorizontal: 18,
   },
+  ctaTask: {
+    backgroundColor: "transparent",
+    borderColor: C.line,
+    borderStyle: "dashed",
+    borderWidth: 2,
+    gap: 8,
+  },
+  ctaTaskText: {
+    color: C.dim,
+    flexShrink: 1,
+    fontFamily: F.bodyBold,
+    fontSize: 16,
+    lineHeight: 20,
+    textAlign: "center",
+  },
   ctaText: { fontFamily: F.display, fontSize: 18, letterSpacing: 1 },
   dot: { backgroundColor: C.dim, borderRadius: 4, height: 7, width: 7 },
   dots: { flexDirection: "row", gap: 4, paddingHorizontal: 2, paddingVertical: 5 },
@@ -1337,16 +1426,6 @@ export const k = StyleSheet.create({
     borderWidth: 3,
     padding: 12,
     width: 290,
-  },
-  miniBubble: {
-    backgroundColor: C.s1,
-    borderColor: C.line,
-    borderRadius: 16,
-    borderWidth: 2,
-    flex: 1,
-    minHeight: 44,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
   },
   more: { bottom: 4, position: "absolute", right: 10, transform: [{ scale: 0.7 }] },
   msg: {
@@ -1401,6 +1480,13 @@ export const k = StyleSheet.create({
     paddingVertical: 8,
   },
   optText: { color: C.white, fontFamily: F.display, fontSize: 20, textAlign: "center" },
+  pastLabel: {
+    color: C.dim,
+    fontFamily: F.display,
+    fontSize: 11,
+    letterSpacing: 1.2,
+    marginBottom: 2,
+  },
   pill: {
     alignItems: "center",
     alignSelf: "center",
@@ -1487,6 +1573,7 @@ export const k = StyleSheet.create({
     transform: [{ rotate: "45deg" }],
     width: 16,
   },
+  tailMore: { borderBottomColor: C.cyan, borderLeftColor: C.cyan },
   talk: {
     alignItems: "flex-end",
     flexDirection: "row",

@@ -145,7 +145,7 @@ export function TeachIt({
   }
 
   useScript(S, () => {
-    S.foot("CHECK", { disabled: true })
+    S.foot("CHECK", { disabled: true, task: "Tap the real ideas, in order" })
     void S.talk(who, ask, { mood: "ask" })
   })
 
@@ -211,7 +211,7 @@ export function TeachIt({
       myth
         ? "One of those is a myth. Swap it for a real idea."
         : "Right ideas, wrong order. What happens first?",
-      { mood: "oops" },
+      { mood: "oops", now: true },
     )
   }
 

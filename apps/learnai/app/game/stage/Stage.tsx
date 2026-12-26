@@ -43,10 +43,16 @@ export type StageApi = {
   /** The character talking at the top, if any. */
   rig: () => RigHandle | null
   mood: (m: Mood) => void
+  /**
+   * The main button. A disabled button shows the step's task instead of its label; the task
+   * stays for the step until a new one is given.
+   */
   foot: (
     label: string,
-    opts?: { disabled?: boolean; kind?: FootKind; hide?: boolean; on?: () => void },
+    opts?: { disabled?: boolean; kind?: FootKind; hide?: boolean; on?: () => void; task?: string },
   ) => void
+  /** What to do on this step, in a few words, verb first ("Tap every r in strawberry"). */
+  task: (text: string) => void
   ready: (label?: string, on?: () => void) => void
   next: () => void
   right: (xp?: number) => void
@@ -98,6 +104,9 @@ export function StageScreen({
   const [sheet, setSheet] = useState<SheetState | null>(null)
   const [xp, setXp] = useState(0)
   const [hot, setHot] = useState(false)
+  // A line waits to be read: the play area dims and the main button becomes NEXT.
+  const [gating, setGating] = useState(false)
+  const taskRef = useRef("")
 
   const talk = useRef<TalkHandle>(null)
   const comboRef = useRef<ComboHandle>(null)
@@ -155,9 +164,16 @@ export function StageScreen({
       noTalk: guard(() => talk.current?.hide()),
       rig: () => (alive() ? (talk.current?.rig() ?? null) : null),
       mood: guard((m: Mood) => talk.current?.rig()?.mood(m)),
-      foot: guard((label: string, o = {}) => setFoot({ label, ...o })),
+      foot: guard((label: string, o: Omit<FootState, "label"> = {}) => {
+        if (o.task !== undefined) taskRef.current = o.task
+        setFoot({ label, ...o, task: taskRef.current })
+      }),
+      task: guard((text: string) => {
+        taskRef.current = text
+        setFoot((f) => ({ ...f, task: text }))
+      }),
       ready: guard((label?: string, on?: () => void) =>
-        setFoot({ label: label ?? "CONTINUE", on }),
+        setFoot({ label: label ?? "CONTINUE", on, task: taskRef.current }),
       ),
       next: guard(() => advance()),
       award: guard(award),
@@ -260,6 +276,8 @@ export function StageScreen({
   function advance() {
     setSheet(null)
     talk.current?.cancel()
+    taskRef.current = ""
+    setGating(false)
     scroll.current?.scrollTo({ y: 0, animated: false })
     setFoot({ label: "CONTINUE", disabled: true })
     // Missed questions come back once, just before the last screen.
@@ -292,10 +310,13 @@ export function StageScreen({
           <Counter svg={SPARK_SVG} value={xp} color={C.sun} bump={xp} />
         </View>
         <ComboToast ref={comboRef} top={insets.top + 50} />
-        <TalkHeader ref={talk} />
+        <TalkHeader ref={talk} onGate={setGating} />
         <Animated.View
+          pointerEvents={gating ? "none" : "auto"}
+          onTouchStart={() => talk.current?.ack()}
           style={{
             flex: 1,
+            opacity: gating ? 0.45 : 1,
             transform: [
               {
                 translateX: shake.interpolate({
@@ -323,15 +344,28 @@ export function StageScreen({
             <Comp key={pos} S={api} />
           </ScrollView>
         </Animated.View>
-        {foot.hide ? null : (
+        {gating ? (
+          <View style={[styles.foot, { paddingBottom: insets.bottom + 14 }]}>
+            <Cta
+              label="NEXT"
+              kind="next"
+              onPress={() => {
+                sfx("tap")
+                talk.current?.next()
+              }}
+            />
+          </View>
+        ) : foot.hide ? null : (
           <View style={[styles.foot, { paddingBottom: insets.bottom + 14 }]}>
             <Cta
               label={foot.label}
               disabled={foot.disabled}
               kind={foot.kind}
+              task={foot.task}
               onPress={() => {
                 if (foot.disabled) return
                 sfx("tap")
+                talk.current?.ack()
                 if (foot.on) foot.on()
                 else advance()
               }}
@@ -347,6 +381,7 @@ export function StageScreen({
           bottom={insets.bottom}
           onGo={() => {
             sfx("tap")
+            talk.current?.ack()
             const go = sheet.onGo
             setSheet(null)
             if (go) go()
