@@ -38,6 +38,11 @@ export interface OtaConfig {
   apply?: "resume" | "manual";
   /** Look of the short screen shown while the app restarts into an update. */
   reloadScreen?: ReloadScreenOptions;
+  /**
+   * Runs just before the app restarts into an update. Release native objects here (audio
+   * players and the like), so none is torn down mid-restart. Errors are ignored.
+   */
+  beforeReload?: () => void | Promise<void>;
   /** Timeouts and retries for each check. */
   check?: CheckOptions;
 }
@@ -74,6 +79,7 @@ export function OtaUpdates({
     resumeIntervalMs = 15 * 60_000,
     apply = "resume",
     reloadScreen,
+    beforeReload,
     check,
   } = config;
 
@@ -90,13 +96,18 @@ export function OtaUpdates({
   const applyUpdate = useCallback(async () => {
     if (!Updates.isEnabled) return;
     try {
+      await beforeReload?.();
+    } catch {
+      // Never let cleanup stop the update.
+    }
+    try {
       await Updates.reloadAsync(
         reloadScreen ? { reloadScreenOptions: reloadScreen } : undefined,
       );
     } catch {
       // Keep running the current version; the update applies on the next cold start.
     }
-  }, [reloadScreen]);
+  }, [reloadScreen, beforeReload]);
 
   const checkNow = useCallback(() => {
     if (inFlight.current) return inFlight.current;
