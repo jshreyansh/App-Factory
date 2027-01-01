@@ -11,7 +11,7 @@ Updated 2027-01-01. Philosophy and psychology library you walk in 3D. Spec:
 | App Store name | Not set. "Lantern" alone is likely taken; suggested record name "Lantern: Philosophy Library" (owner decides when making the record) |
 | Bundle id | `com.feynest.appfactory.lantern` |
 | App Store Connect Apple ID | Not made yet. Must be Lantern's own record: not `6849757696` (Feynest) or `6851990291` (AI Native) |
-| Expo project | Created by the first CI build |
+| Expo project | `@jshreyansh34/lantern`, id `53acc728-8bb6-41a2-bcce-82d320ccd959` |
 | Slug and URL scheme | `lantern` |
 | Paywall mode | `one_time`, hidden (`features.pro: false`). Free app; ads later |
 | Sentry and PostHog | The factory's shared projects; every event carries `app=lantern` |
@@ -36,4 +36,4 @@ Connect API key) and the App Store Connect record, then its Apple ID for `ascApp
 
 ## History
 
-- 2027-01-01: App made from the factory template; 3D library, Index and richer look built.
+- 2027-01-01: App made from the factory template; 3D library, Index and richer look built. PR #7. First CI build made the Expo project and stopped at "Credentials are not set up", as expected.
