@@ -1,0 +1,94 @@
+/*
+ * This app's look. Change the colours, fonts and radius here; components come from
+ * @app-factory/ui. Instrument Serif and Manrope are Google Fonts loaded in app/theme/typography.ts.
+ */
+@theme {
+  --font-display: "instrumentSerif";
+  --font-sans: "manropeRegular";
+  --font-sans-medium: "manropeMedium";
+  --font-sans-semibold: "manropeSemiBold";
+  --font-sans-bold: "manropeBold";
+
+  --radius: 0.625rem;
+  --field-radius: 1rem;
+}
+
+@layer theme {
+  :root {
+    @variant light {
+      --background: #f7f7f5;
+      --foreground: #16130f;
+
+      --surface: #ffffff;
+      --surface-foreground: #16130f;
+      --surface-secondary: #eeeeec;
+      --surface-secondary-foreground: #16130f;
+      --surface-tertiary: #e2e2df;
+      --surface-tertiary-foreground: #16130f;
+
+      --overlay: #ffffff;
+      --overlay-foreground: #16130f;
+      --backdrop: rgba(22, 19, 15, 0.32);
+
+      --muted: #7a7a74;
+      --default: #ececea;
+      --default-foreground: #16130f;
+
+      --accent: #16130f;
+      --accent-foreground: #fbf7f1;
+
+      --brand: #5b5bf6;
+      --brand-2: #a855f7;
+      --brand-foreground: #ffffff;
+
+      --field-background: #ffffff;
+      --field-foreground: #16130f;
+      --field-placeholder: #a3a39d;
+      --field-border: transparent;
+
+      --segment: #ffffff;
+      --segment-foreground: #16130f;
+      --fill: rgba(22, 19, 15, 0.06);
+      --fill-hover: rgba(22, 19, 15, 0.09);
+
+      --border: #e4e4e0;
+      --separator: #d0d0cb;
+      --focus: #5b5bf6;
+      --link: #16130f;
+
+      --success: #2f9e6b;
+      --success-foreground: #ffffff;
+      --danger: #d9412f;
+      --danger-foreground: #ffffff;
+
+      --surface-shadow: 0 1px 2px 0 rgba(60, 40, 20, 0.05), 0 8px 24px -12px rgba(60, 40, 20, 0.18);
+      --overlay-shadow: 0 16px 40px -12px rgba(60, 40, 20, 0.25);
+      --field-shadow: 0 0 0 1px rgba(60, 40, 20, 0.06);
+    }
+
+    @variant dark {
+      --background: #12100d;
+      --foreground: #f6f1ea;
+      --surface: #1d1a16;
+      --surface-foreground: #f6f1ea;
+      --surface-secondary: #26221d;
+      --surface-secondary-foreground: #f6f1ea;
+      --surface-tertiary: #2f2a24;
+      --surface-tertiary-foreground: #f6f1ea;
+      --overlay: #1d1a16;
+      --overlay-foreground: #f6f1ea;
+      --muted: #a59a8d;
+      --default: #2a2620;
+      --default-foreground: #f6f1ea;
+      --accent: #f6f1ea;
+      --accent-foreground: #16130f;
+      --brand: #7070ff;
+      --brand-2: #b46bff;
+      --brand-foreground: #ffffff;
+      --field-background: #1d1a16;
+      --field-foreground: #f6f1ea;
+      --border: #332e27;
+      --separator: #443d34;
+    }
+  }
+}
