@@ -8,13 +8,12 @@
   "icon": "./assets/images/app-icon-all.png",
   "updates": {
     "fallbackToCacheTimeout": 0,
-    "checkAutomatically": "NEVER"
+    "checkAutomatically": "NEVER",
+    "url": "https://u.expo.dev/53acc728-8bb6-41a2-bcce-82d320ccd959"
   },
   "newArchEnabled": true,
   "jsEngine": "hermes",
-  "assetBundlePatterns": [
-    "**/*"
-  ],
+  "assetBundlePatterns": ["**/*"],
   "android": {
     "icon": "./assets/images/app-icon-android-legacy.png",
     "package": "com.feynest.appfactory.lantern",
@@ -34,9 +33,7 @@
       "NSPrivacyAccessedAPITypes": [
         {
           "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
-          "NSPrivacyAccessedAPITypeReasons": [
-            "CA92.1"
-          ]
+          "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]
         }
       ]
     },
@@ -77,6 +74,9 @@
   "extra": {
     "ignite": {
       "version": "11.5.0"
+    },
+    "eas": {
+      "projectId": "53acc728-8bb6-41a2-bcce-82d320ccd959"
     }
   },
   "runtimeVersion": {
