@@ -23,3 +23,4 @@ Dated one-liners of builds, renames and big changes.
 | App | Week | Status |
 | --- | --- | --- |
 | [Fotodrop](fotodrop.md) (`apps/carousel`) | 1 | TestFlight build 7, listing pushed; owner steps before review |
+| [Lantern](lantern.md) (`apps/lantern`) | 5 | Built on `app/lantern`; waits on its App Store Connect record |

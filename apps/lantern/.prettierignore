@@ -1,0 +1,12 @@
+node_modules
+ios
+android
+.expo
+.vscode
+ignite/ignite.json
+package.json
+.eslintignore
+*.ejs
+uniwind-types.d.ts
+app/world/worldHtml.ts
+world/vendor
